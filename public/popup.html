@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <title>운명의 주사위</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <main>
+      <header>
+        <h1>운명의 주사위</h1>
+        <button id="toggle" type="button" role="switch" aria-checked="true" aria-label="운명의 주사위 켜기">
+          <span class="thumb"></span>
+        </button>
+      </header>
+      <p id="state" class="state"></p>
+      <section aria-labelledby="rules-title">
+        <h2 id="rules-title">12면체 주사위 하나로 판정해요</h2>
+        <ol id="rules"></ol>
+        <p id="luck" class="luck"></p>
+      </section>
+    </main>
+    <script src="popup.js"></script>
+  </body>
+</html>

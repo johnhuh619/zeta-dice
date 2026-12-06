@@ -1,0 +1,94 @@
+"use strict";
+(() => {
+  // src/core/dice-table.ts
+  var MAX_LUCK = 3;
+  var ANSWERS = [
+    {
+      id: "no-and",
+      name: "아니, 그리고",
+      family: "no",
+      from: 1,
+      to: 1,
+      verdict: "[판정: 이 시도는 실패한다. 게다가 상황이 전보다 나빠진다.]",
+      note: "실패하고, 상황이 전보다 나빠져요."
+    },
+    {
+      id: "no",
+      name: "아니",
+      family: "no",
+      from: 2,
+      to: 3,
+      verdict: "[판정: 이 시도는 실패한다.]",
+      note: "이번 시도는 실패해요."
+    },
+    {
+      id: "no-but",
+      name: "아니, 하지만",
+      family: "no",
+      from: 4,
+      to: 5,
+      verdict: "[판정: 이 시도는 실패한다. 다만 실패 속에서 작은 수확이 하나 생긴다.]",
+      note: "실패하지만, 작은 수확이 하나 생겨요."
+    },
+    {
+      id: "yes-but",
+      name: "예, 하지만",
+      family: "yes",
+      from: 6,
+      to: 8,
+      verdict: "[판정: 이 시도는 성공한다. 다만 작은 문제가 하나 따라온다.]",
+      note: "성공하지만, 작은 문제가 하나 따라와요."
+    },
+    {
+      id: "yes",
+      name: "예",
+      family: "yes",
+      from: 9,
+      to: 11,
+      verdict: "[판정: 이 시도는 성공한다.]",
+      note: "이번 시도는 성공해요."
+    },
+    {
+      id: "yes-and",
+      name: "예, 그리고",
+      family: "yes",
+      from: 12,
+      to: 12,
+      verdict: "[판정: 이 시도는 성공한다. 게다가 뜻밖의 좋은 일이 하나 더 생긴다.]",
+      note: "성공하고, 뜻밖의 좋은 일이 하나 더 생겨요."
+    }
+  ];
+
+  // src/popup/popup.ts
+  var ENABLED_KEY = "enabled";
+  var toggle = document.querySelector("#toggle");
+  var state = document.querySelector("#state");
+  var rules = document.querySelector("#rules");
+  var luck = document.querySelector("#luck");
+  function renderRules() {
+    if (!rules) return;
+    rules.innerHTML = [...ANSWERS].reverse().map((a) => {
+      const faces = a.from === a.to ? `${a.from}` : `${a.from}~${a.to}`;
+      return `<li><span class="faces">${faces}</span><span class="name">${a.name}</span><span class="note">${a.note}</span></li>`;
+    }).join("");
+    if (luck) {
+      luck.textContent = `“아니”가 나온 메시지를 보내면 운을 하나 얻어요(최대 ${MAX_LUCK}개). 굴리기 전에 운을 걸면 나온 눈에 1을 더해요.`;
+    }
+  }
+  function renderToggle(on) {
+    toggle?.setAttribute("aria-checked", String(on));
+    if (state) state.textContent = on ? "켜져 있어요. 제타 채팅 입력창에 주사위 버튼이 보여요." : "꺼져 있어요. 제타 화면은 원래대로예요.";
+  }
+  async function main() {
+    renderRules();
+    const items = await chrome.storage.local.get(ENABLED_KEY);
+    let on = items[ENABLED_KEY] !== false;
+    renderToggle(on);
+    toggle?.addEventListener("click", async () => {
+      on = !on;
+      renderToggle(on);
+      await chrome.storage.local.set({ [ENABLED_KEY]: on });
+    });
+  }
+  void main();
+})();

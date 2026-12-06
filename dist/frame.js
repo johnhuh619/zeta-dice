@@ -1,0 +1,1254 @@
+"use strict";
+(() => {
+  // src/core/dice-table.ts
+  var DIE_FACES = 12;
+  var MAX_LUCK = 3;
+  var ANSWERS = [
+    {
+      id: "no-and",
+      name: "아니, 그리고",
+      family: "no",
+      from: 1,
+      to: 1,
+      verdict: "[판정: 이 시도는 실패한다. 게다가 상황이 전보다 나빠진다.]",
+      note: "실패하고, 상황이 전보다 나빠져요."
+    },
+    {
+      id: "no",
+      name: "아니",
+      family: "no",
+      from: 2,
+      to: 3,
+      verdict: "[판정: 이 시도는 실패한다.]",
+      note: "이번 시도는 실패해요."
+    },
+    {
+      id: "no-but",
+      name: "아니, 하지만",
+      family: "no",
+      from: 4,
+      to: 5,
+      verdict: "[판정: 이 시도는 실패한다. 다만 실패 속에서 작은 수확이 하나 생긴다.]",
+      note: "실패하지만, 작은 수확이 하나 생겨요."
+    },
+    {
+      id: "yes-but",
+      name: "예, 하지만",
+      family: "yes",
+      from: 6,
+      to: 8,
+      verdict: "[판정: 이 시도는 성공한다. 다만 작은 문제가 하나 따라온다.]",
+      note: "성공하지만, 작은 문제가 하나 따라와요."
+    },
+    {
+      id: "yes",
+      name: "예",
+      family: "yes",
+      from: 9,
+      to: 11,
+      verdict: "[판정: 이 시도는 성공한다.]",
+      note: "이번 시도는 성공해요."
+    },
+    {
+      id: "yes-and",
+      name: "예, 그리고",
+      family: "yes",
+      from: 12,
+      to: 12,
+      verdict: "[판정: 이 시도는 성공한다. 게다가 뜻밖의 좋은 일이 하나 더 생긴다.]",
+      note: "성공하고, 뜻밖의 좋은 일이 하나 더 생겨요."
+    }
+  ];
+
+  // src/core/dice.ts
+  var cryptoRandomUint32 = () => crypto.getRandomValues(new Uint32Array(1))[0] ?? 0;
+  function rollFace(random = cryptoRandomUint32) {
+    const limit = Math.floor(4294967296 / DIE_FACES) * DIE_FACES;
+    for (; ; ) {
+      const value = random() >>> 0;
+      if (value < limit) return value % DIE_FACES + 1;
+    }
+  }
+  function applyLuck(face, luckUsed) {
+    return Math.min(DIE_FACES, face + (luckUsed ? 1 : 0));
+  }
+  function answerForFace(face) {
+    const answer = ANSWERS.find((a) => face >= a.from && face <= a.to);
+    if (!answer) throw new RangeError(`눈은 1부터 ${DIE_FACES} 사이여야 해요: ${face}`);
+    return answer;
+  }
+  function answerById(id) {
+    const answer = ANSWERS.find((a) => a.id === id);
+    if (!answer) throw new RangeError(`없는 답이에요: ${id}`);
+    return answer;
+  }
+  function oddsFor(luckUsed) {
+    const counts = /* @__PURE__ */ new Map();
+    for (let face = 1; face <= DIE_FACES; face++) {
+      const id = answerForFace(applyLuck(face, luckUsed)).id;
+      counts.set(id, (counts.get(id) ?? 0) + 1);
+    }
+    return ANSWERS.map((answer) => ({
+      answer,
+      percent: Math.round((counts.get(answer.id) ?? 0) / DIE_FACES * 100)
+    }));
+  }
+
+  // src/core/room-state.ts
+  var HISTORY_LIMIT = 50;
+  function emptyRoom() {
+    return { luck: 0, pending: null, history: [] };
+  }
+  function startRoll(state, req) {
+    if (state.pending) return { ok: false, reason: "pending" };
+    if (req.luckUsed && state.luck < 1) return { ok: false, reason: "no-luck" };
+    const final = applyLuck(req.face, req.luckUsed);
+    const pending = {
+      id: req.id,
+      face: req.face,
+      luckUsed: req.luckUsed,
+      final,
+      answerId: answerForFace(final).id,
+      rolledAt: req.rolledAt,
+      afterIndex: req.afterIndex
+    };
+    return {
+      ok: true,
+      pending,
+      state: { ...state, luck: state.luck - (req.luckUsed ? 1 : 0), pending }
+    };
+  }
+  function confirmSent(state, rollId, at) {
+    const pending = state.pending;
+    if (!pending || pending.id !== rollId) return state;
+    const gain = answerById(pending.answerId).family === "no" ? 1 : 0;
+    return {
+      luck: Math.min(MAX_LUCK, state.luck + gain),
+      pending: null,
+      history: pushHistory(state.history, toRecord(pending, "sent", at))
+    };
+  }
+  function dropPending(state, at) {
+    if (!state.pending) return state;
+    return {
+      ...state,
+      pending: null,
+      history: pushHistory(state.history, toRecord(state.pending, "dropped", at))
+    };
+  }
+  function attachMessageKey(state, rollId, key) {
+    if (state.history.some((r) => r.messageKey === key)) return state;
+    const target = state.history.find((r) => r.id === rollId);
+    if (!target || target.messageKey) return state;
+    return {
+      ...state,
+      history: state.history.map((r) => r.id === rollId ? { ...r, messageKey: key } : r)
+    };
+  }
+  function recordForMessage(state, key) {
+    return state.history.find((r) => r.messageKey === key);
+  }
+  function normalizeRoom(raw) {
+    if (!isObject(raw)) return emptyRoom();
+    const luck = typeof raw.luck === "number" && Number.isFinite(raw.luck) ? raw.luck : 0;
+    return {
+      luck: Math.max(0, Math.min(MAX_LUCK, Math.floor(luck))),
+      pending: isPending(raw.pending) ? raw.pending : null,
+      history: Array.isArray(raw.history) ? raw.history.filter(isRecord).slice(-HISTORY_LIMIT) : []
+    };
+  }
+  function toRecord(p, outcome, at) {
+    const { afterIndex: _unused, ...roll } = p;
+    return { ...roll, outcome, endedAt: at };
+  }
+  function pushHistory(history, record) {
+    return [...history, record].slice(-HISTORY_LIMIT);
+  }
+  function isObject(v) {
+    return typeof v === "object" && v !== null;
+  }
+  function isRoll(v) {
+    return isObject(v) && typeof v.id === "string" && typeof v.face === "number" && typeof v.final === "number" && typeof v.luckUsed === "boolean" && typeof v.answerId === "string" && typeof v.rolledAt === "number" && v.final >= 1 && v.final <= DIE_FACES;
+  }
+  function isPending(v) {
+    return isRoll(v) && typeof v.afterIndex === "number";
+  }
+  function isRecord(v) {
+    return isRoll(v) && (v.outcome === "sent" || v.outcome === "dropped") && typeof v.endedAt === "number";
+  }
+
+  // src/core/verdict.ts
+  function appendVerdict(text, verdict) {
+    return { value: `${text} ${verdict}`, caret: text.length };
+  }
+  function isBlankAttempt(text) {
+    return text.trim() === "";
+  }
+  function findVerdicts(text) {
+    const matches = [];
+    for (const answer of ANSWERS) {
+      let from = 0;
+      for (; ; ) {
+        const start = text.indexOf(answer.verdict, from);
+        if (start < 0) break;
+        matches.push({ answer, start, end: start + answer.verdict.length });
+        from = start + answer.verdict.length;
+      }
+    }
+    return matches.sort((a, b) => a.start - b.start);
+  }
+
+  // src/frame/icons.ts
+  function polygon(sides, radius, cx, cy) {
+    return Array.from({ length: sides }, (_, i) => {
+      const angle = (-90 + 360 / sides * i) * Math.PI / 180;
+      return [cx + radius * Math.cos(angle), cy + radius * Math.sin(angle)];
+    });
+  }
+  var points = (ps) => ps.map(([x, y]) => `${x.toFixed(2)},${y.toFixed(2)}`).join(" ");
+  function diceIcon() {
+    const outer = polygon(10, 10, 12, 12);
+    const inner = polygon(5, 5, 12, 12);
+    const spokes = inner.map(([x, y], i) => {
+      const [ox, oy] = outer[i * 2] ?? [x, y];
+      return `M${x.toFixed(2)} ${y.toFixed(2)}L${ox.toFixed(2)} ${oy.toFixed(2)}`;
+    }).join("");
+    return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><polygon points="${points(outer)}"/><polygon points="${points(inner)}"/><path d="${spokes}"/></svg>`;
+  }
+  function dieFace() {
+    return `<svg viewBox="0 0 64 64" aria-hidden="true"><polygon points="${points(polygon(5, 28, 32, 34))}" fill="currentColor" stroke="currentColor" stroke-width="6" stroke-linejoin="round"/></svg>`;
+  }
+  function luckPip(filled) {
+    return `<svg class="pip" viewBox="0 0 12 12" aria-hidden="true"><polygon points="${points(polygon(5, 4.6, 6, 6.4))}" fill="${filled ? "currentColor" : "none"}" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/></svg>`;
+  }
+  function closeIcon() {
+    return '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg>';
+  }
+
+  // src/frame/shadow.ts
+  function createShadowHost(doc, tagName, css) {
+    const host = doc.createElement(tagName);
+    const root = host.attachShadow({ mode: "open" });
+    const SheetCtor = doc.defaultView?.CSSStyleSheet;
+    try {
+      if (!SheetCtor || !("adoptedStyleSheets" in root)) throw new Error("constructable stylesheet 없음");
+      const sheet = new SheetCtor();
+      sheet.replaceSync(css);
+      root.adoptedStyleSheets = [sheet];
+    } catch {
+      const style = doc.createElement("style");
+      style.textContent = css;
+      root.append(style);
+    }
+    return host;
+  }
+
+  // src/zeta/selectors.ts
+  var ZETA = {
+    /** 입력 영역 전체. 굴림 패널을 이 요소 위쪽에 띄웁니다. */
+    bottomDock: '[data-testid="chat-bottom-dock"]',
+    /** 둥근 입력 상자. 안에 textarea와 버튼 묶음이 있습니다. */
+    composer: '[data-testid="composer-input-box"]',
+    /** 입력 상자 안에서 찾지 못할 때 쓰는 입력창 선택자 */
+    textareaFallback: 'textarea[name="message"], textarea[placeholder="내용 입력하기"]',
+    sendButton: '[data-testid="chat-send-button"]',
+    /** 가상 목록의 메시지 한 개. 스크롤하면 사라졌다가 새 요소로 다시 생깁니다. */
+    messageItem: "[data-index][data-key]",
+    /** 메시지 안의 프로필 이미지 버튼 */
+    avatarImage: "button img"
+  };
+  var SAVED_MESSAGE_KEY_PREFIX = "message-";
+  var OURS = {
+    buttonHost: "zeta-dice-button",
+    panelHost: "zeta-dice-panel",
+    badgeHost: "zeta-dice-badge",
+    verdictAttr: "data-zeta-dice-verdict",
+    verdictWrap: "span[data-zeta-dice-verdict]"
+  };
+  function findComposer(root) {
+    return root.querySelector(ZETA.composer);
+  }
+  function findBottomDock(root) {
+    return root.querySelector(ZETA.bottomDock);
+  }
+  function findTextarea(root) {
+    return findComposer(root)?.querySelector("textarea") ?? root.querySelector(ZETA.textareaFallback);
+  }
+  function findSendButton(root) {
+    return root.querySelector(ZETA.sendButton);
+  }
+  function listMessageItems(root) {
+    return [...root.querySelectorAll(ZETA.messageItem)];
+  }
+  function messageIndex(item) {
+    const value = Number.parseInt(item.getAttribute("data-index") ?? "", 10);
+    return Number.isFinite(value) ? value : -1;
+  }
+  function messageKey(item) {
+    return item.getAttribute("data-key") ?? "";
+  }
+  function isSavedMessageKey(key) {
+    return key.startsWith(SAVED_MESSAGE_KEY_PREFIX);
+  }
+  function isCharacterMessage(item) {
+    const avatar = item.querySelector(ZETA.avatarImage);
+    const paragraphs = item.querySelectorAll("p");
+    const lastParagraph = paragraphs[paragraphs.length - 1];
+    if (!avatar || !lastParagraph) return false;
+    return Boolean(avatar.compareDocumentPosition(lastParagraph) & Node.DOCUMENT_POSITION_FOLLOWING);
+  }
+
+  // src/frame/badges.ts
+  var VISUALLY_HIDDEN = "position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap;border:0;";
+  var BADGE_CSS = `
+:host { display: inline-flex; vertical-align: -0.2em; margin: 0 2px; user-select: none; }
+span.badge {
+  display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 8px 0 6px;
+  border-radius: 999px; background: rgba(255, 255, 255, 0.1); color: rgba(255, 255, 255, 0.9);
+  font: 600 12px/1 var(--zd-font, inherit); white-space: nowrap; letter-spacing: -0.01em;
+}
+svg { width: 14px; height: 14px; color: rgba(255, 255, 255, 0.6); }
+b { font-weight: 600; font-variant-numeric: tabular-nums; color: rgba(255, 255, 255, 0.6); }
+`;
+  var splits = /* @__PURE__ */ new WeakMap();
+  function scanBadges(doc, recordFor) {
+    const found = [];
+    for (const item of listMessageItems(doc)) {
+      if (isCharacterMessage(item)) continue;
+      wrapVerdicts(item);
+      const key = messageKey(item);
+      for (const wrap of item.querySelectorAll(OURS.verdictWrap)) {
+        const answerId = wrap.getAttribute(OURS.verdictAttr);
+        updateBadge(wrap, answerId, recordFor(key));
+        found.push({ key, index: messageIndex(item), answerId });
+      }
+    }
+    return found;
+  }
+  function removeBadges(doc) {
+    const wraps = [...doc.querySelectorAll(OURS.verdictWrap)].reverse();
+    for (const wrap of wraps) {
+      const badge = wrap.previousElementSibling;
+      if (badge?.localName === OURS.badgeHost) badge.remove();
+      const split = splits.get(wrap);
+      const verdict = wrap.textContent ?? "";
+      if (split?.anchor.isConnected) {
+        split.anchor.appendData(verdict + (split.tail?.data ?? ""));
+        split.tail?.remove();
+        wrap.remove();
+      } else {
+        wrap.replaceWith(doc.createTextNode(verdict));
+      }
+    }
+    doc.querySelectorAll(OURS.badgeHost).forEach((b) => b.remove());
+  }
+  function wrapVerdicts(item) {
+    const doc = item.ownerDocument;
+    const walker = doc.createTreeWalker(item, NodeFilter.SHOW_TEXT);
+    const texts = [];
+    while (walker.nextNode()) {
+      const node = walker.currentNode;
+      if (!node.parentElement?.closest(OURS.verdictWrap)) texts.push(node);
+    }
+    for (const text of texts) wrapFirstVerdict(text);
+  }
+  function wrapFirstVerdict(anchor) {
+    const match = findVerdicts(anchor.data)[0];
+    if (!match) return;
+    const doc = anchor.ownerDocument;
+    const full = anchor.data;
+    const after = full.slice(match.end);
+    const wrap = doc.createElement("span");
+    wrap.setAttribute(OURS.verdictAttr, match.answer.id);
+    wrap.style.cssText = VISUALLY_HIDDEN;
+    wrap.append(doc.createTextNode(full.slice(match.start, match.end)));
+    const tail = after ? doc.createTextNode(after) : null;
+    anchor.data = full.slice(0, match.start);
+    anchor.after(createBadge(doc), wrap, ...tail ? [tail] : []);
+    splits.set(wrap, { anchor, tail });
+    if (tail) wrapFirstVerdict(tail);
+  }
+  function createBadge(doc) {
+    const host = createShadowHost(doc, OURS.badgeHost, BADGE_CSS);
+    host.setAttribute("aria-hidden", "true");
+    const badge = doc.createElement("span");
+    badge.className = "badge";
+    host.shadowRoot?.append(badge);
+    return host;
+  }
+  function updateBadge(wrap, answerId, record) {
+    const host = wrap.previousElementSibling;
+    if (host?.localName !== OURS.badgeHost) return;
+    const name = answerById(answerId).name;
+    const label = record ? `${name}|${record.final}` : name;
+    if (host.getAttribute("data-label") === label) return;
+    host.setAttribute("data-label", label);
+    host.setAttribute("title", record ? `주사위 ${record.final} · ${name}` : `주사위 · ${name}`);
+    const badge = host.shadowRoot?.querySelector(".badge");
+    if (badge) {
+      badge.innerHTML = diceIcon() + `<span>${name}</span>` + (record ? `<b>${record.final}</b>` : "");
+    }
+  }
+
+  // src/frame/theme.ts
+  var FALLBACK_THEME = {
+    surface: "#232325",
+    accent: "#5B33F0"
+  };
+  var lastAccent = null;
+  function applyTheme(host) {
+    const doc = host.ownerDocument;
+    const view = doc.defaultView;
+    const composer = findComposer(doc);
+    const send = findSendButton(doc);
+    const textarea = findTextarea(doc);
+    const read = (el, prop) => el && view ? view.getComputedStyle(el)[prop] : "";
+    if (send && !send.disabled) lastAccent = opaque(read(send, "backgroundColor")) ?? lastAccent;
+    host.style.setProperty("--zd-surface", opaque(read(composer, "backgroundColor")) ?? FALLBACK_THEME.surface);
+    host.style.setProperty("--zd-accent", lastAccent ?? FALLBACK_THEME.accent);
+    const font = read(textarea, "fontFamily");
+    if (font) host.style.setProperty("--zd-font", font);
+  }
+  function opaque(color) {
+    const value = color.trim();
+    if (!value || value === "transparent") return null;
+    const rgba = /^rgba\(([^)]+)\)$/.exec(value);
+    const alphaText = rgba ? rgba[1]?.split(",")[3] : /\/\s*([\d.]+%?)\s*\)$/.exec(value)?.[1];
+    if (alphaText === void 0) return value;
+    const alpha = alphaText.trim().endsWith("%") ? Number.parseFloat(alphaText) / 100 : Number.parseFloat(alphaText);
+    return alpha >= 0.95 ? value : null;
+  }
+
+  // src/frame/dice-button.ts
+  var BUTTON_CSS = `
+:host { display: flex; flex-shrink: 0; }
+button {
+  all: unset; box-sizing: border-box; cursor: pointer;
+  width: 32px; height: 32px; display: grid; place-items: center; border-radius: 999px;
+  color: rgba(255, 255, 255, 0.7);
+  transition: color 120ms ease-out, background-color 120ms ease-out;
+}
+button:hover { color: #fff; background: rgba(255, 255, 255, 0.08); }
+button[aria-expanded="true"] { color: #fff; background: rgba(255, 255, 255, 0.12); }
+button:focus-visible { outline: 2px solid var(--zd-accent, #5B33F0); outline-offset: 1px; }
+svg { width: 20px; height: 20px; }
+`;
+  function ensureDiceButton(doc, onPress, expanded) {
+    const composer = findComposer(doc);
+    const send = composer ? findSendButton(composer) : null;
+    const hosts = [...doc.querySelectorAll(OURS.buttonHost)];
+    if (!composer || !send) {
+      hosts.forEach((h) => h.remove());
+      return;
+    }
+    const { parent, before } = slotBeforeSend(composer, send);
+    let host = hosts.find((h) => h.parentElement === parent) ?? null;
+    for (const h of hosts) if (h !== host) h.remove();
+    if (!host) host = createButtonHost(doc, onPress);
+    if (host.parentElement !== parent || host.nextElementSibling !== before) {
+      parent.insertBefore(host, before);
+      applyTheme(host);
+    }
+    const button = host.shadowRoot?.querySelector("button");
+    if (button && button.getAttribute("aria-expanded") !== String(expanded)) {
+      button.setAttribute("aria-expanded", String(expanded));
+    }
+  }
+  function removeDiceButtons(doc) {
+    doc.querySelectorAll(OURS.buttonHost).forEach((h) => h.remove());
+  }
+  function slotBeforeSend(composer, send) {
+    let group = send;
+    while (group.parentElement && group.parentElement !== composer) group = group.parentElement;
+    if (group === send) return { parent: composer, before: send };
+    let slot = send;
+    while (slot.parentElement && slot.parentElement !== group) slot = slot.parentElement;
+    return { parent: group, before: slot };
+  }
+  function createButtonHost(doc, onPress) {
+    const host = createShadowHost(doc, OURS.buttonHost, BUTTON_CSS);
+    const button = doc.createElement("button");
+    button.type = "button";
+    button.setAttribute("aria-label", "주사위 굴리기");
+    button.setAttribute("aria-haspopup", "dialog");
+    button.setAttribute("aria-expanded", "false");
+    button.innerHTML = diceIcon();
+    button.addEventListener("click", () => onPress());
+    host.shadowRoot?.append(button);
+    return host;
+  }
+
+  // src/frame/insert-verdict.ts
+  var HOLD_CHECK_MS = 150;
+  var setWithNativeSetter = (textarea, value) => {
+    const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set;
+    if (!setter) throw new Error("value setter를 찾지 못했어요");
+    setter.call(textarea, value);
+    textarea.dispatchEvent(new Event("input", { bubbles: true }));
+  };
+  var insertWithExecCommand = (textarea, value) => {
+    textarea.focus();
+    textarea.select();
+    if (!textarea.ownerDocument.execCommand("insertText", false, value)) {
+      throw new Error("insertText를 쓸 수 없어요");
+    }
+  };
+  var STRATEGIES = [setWithNativeSetter, insertWithExecCommand];
+  async function insertVerdict(doc, verdict) {
+    await waitForComposition();
+    const first = findTextarea(doc);
+    if (!first || first.disabled || first.readOnly) return copyToClipboard(doc, verdict);
+    const original = first.value;
+    if (original.includes(verdict)) {
+      placeCaret(first, Math.max(0, original.indexOf(verdict) - 1));
+      return "inserted";
+    }
+    const { value, caret } = appendVerdict(original, verdict);
+    for (const strategy of STRATEGIES) {
+      const textarea = findTextarea(doc);
+      if (!textarea) break;
+      try {
+        strategy(textarea, value);
+      } catch {
+        continue;
+      }
+      if (await valueHolds(doc, verdict)) {
+        const current = findTextarea(doc);
+        if (current) placeCaret(current, caret);
+        return "inserted";
+      }
+    }
+    return copyToClipboard(doc, verdict);
+  }
+  async function valueHolds(doc, verdict) {
+    await sleep(HOLD_CHECK_MS);
+    return findTextarea(doc)?.value.includes(verdict) ?? false;
+  }
+  function placeCaret(textarea, caret) {
+    textarea.focus({ preventScroll: true });
+    textarea.setSelectionRange(caret, caret);
+  }
+  async function copyToClipboard(doc, text) {
+    try {
+      await doc.defaultView?.navigator.clipboard.writeText(text);
+      return "copied";
+    } catch {
+    }
+    try {
+      const helper = doc.createElement("textarea");
+      helper.value = text;
+      helper.setAttribute("readonly", "");
+      helper.style.cssText = "position:fixed;top:0;left:0;opacity:0;pointer-events:none;";
+      doc.body.appendChild(helper);
+      helper.select();
+      const ok = doc.execCommand("copy");
+      helper.remove();
+      if (ok) return "copied";
+    } catch {
+    }
+    return "manual";
+  }
+  var composing = false;
+  var composeEndWaiters = [];
+  function trackComposition(doc) {
+    doc.addEventListener("compositionstart", () => composing = true, true);
+    doc.addEventListener(
+      "compositionend",
+      () => {
+        composing = false;
+        composeEndWaiters.forEach((resolve) => resolve());
+        composeEndWaiters = [];
+      },
+      true
+    );
+  }
+  function waitForComposition(timeoutMs = 500) {
+    if (!composing) return Promise.resolve();
+    return new Promise((resolve) => {
+      composeEndWaiters.push(resolve);
+      setTimeout(resolve, timeoutMs);
+    });
+  }
+  var sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+  // src/frame/panel-view.ts
+  function renderView(view) {
+    switch (view.kind) {
+      case "hint":
+        return {
+          main: message("시도를 먼저 써 주세요.", "입력창에 하려는 행동을 쓰고 주사위를 눌러 주세요."),
+          foot: ""
+        };
+      case "blocked":
+        return {
+          main: message("지금은 입력할 수 없어요.", "입력창이 다시 열리면 굴릴 수 있어요."),
+          foot: ""
+        };
+      case "ready":
+        return { main: readyMain(view.luck, view.bet), foot: readyFoot(view.luck, view.bet) };
+      case "rolling":
+        return {
+          main: `<div class="result"><div class="die" data-state="rolling">${dieFace()}<b></b></div><div class="result-text"><p class="answer waiting">굴리는 중이에요</p></div></div>`,
+          foot: ""
+        };
+      case "result":
+        return { main: resultMain(view.pending, view.luck), foot: resultFoot(view) };
+    }
+  }
+  function readyMain(luck, bet) {
+    const base = new Map(oddsFor(false).map((o) => [o.answer.id, o.percent]));
+    const rows = oddsFor(bet).reverse().map(({ answer, percent }) => {
+      const faces = answer.from === answer.to ? `${answer.from}` : `${answer.from}~${answer.to}`;
+      const flags = (percent === 0 ? " data-zero" : "") + (percent !== base.get(answer.id) ? " data-changed" : "");
+      return `<li${flags}><span class="name">${answer.name}</span><span class="faces">${faces}</span><span class="bar"><i data-width="${percent}"></i></span><span class="pct">${percent}%</span></li>`;
+    }).join("");
+    const pips = Array.from({ length: MAX_LUCK }, (_, i) => {
+      const owned = i < luck;
+      const svg = luckPip(owned);
+      return bet && i === luck - 1 ? svg.replace('class="pip"', 'class="pip" data-spent') : svg;
+    }).join("");
+    return `<ol class="odds" aria-label="결과별 확률">${rows}</ol><div class="luck"><div class="luck-count"><span class="label">운</span><span class="pips" role="img" aria-label="운 ${luck}개, 최대 ${MAX_LUCK}개">${pips}</span></div><button type="button" class="bet" data-action="toggle-bet" aria-pressed="${bet}"${luck < 1 ? " disabled" : ""}>${bet ? "운 하나 걸었어요" : "운 하나 걸기"}</button></div>`;
+  }
+  function readyFoot(luck, bet) {
+    const hint = bet ? "나온 눈에 1을 더해요. 건 운은 굴리는 순간 써요." : luck < 1 ? "“아니”가 나온 메시지를 보내면 운을 하나 얻어요." : "운을 걸면 나온 눈에 1을 더해요.";
+    return `<button type="button" class="roll" data-action="roll">굴리기</button><p class="hint">${hint}</p>`;
+  }
+  function resultMain(pending, luck) {
+    const answer = answerById(pending.answerId);
+    const crit = pending.final === 12 ? "high" : pending.final === 1 ? "low" : "";
+    const detail = pending.luckUsed ? `눈 ${pending.face} + 운 1 = ${pending.final}` : `눈 ${pending.final}`;
+    const critLabel = crit === "high" ? " · 가장 좋은 눈" : crit === "low" ? " · 가장 나쁜 눈" : "";
+    const gain = answer.family === "no" ? `<p class="gain">${luck < MAX_LUCK ? "이 메시지를 보내면 운을 하나 얻어요." : "운은 이미 가득 찼어요."}</p>` : "";
+    return `<div class="result"><div class="die" data-crit="${crit}">${dieFace()}<b>${pending.final}</b></div><div class="result-text"><p class="answer">${answer.name}</p><p class="detail">${detail}${critLabel}</p><p class="note">${answer.note}</p>${gain}</div></div>`;
+  }
+  var STATUS_TEXT = {
+    inserting: "입력창에 지문을 붙이고 있어요.",
+    inserted: "입력창 끝에 지문을 붙였어요. 그대로 보내거나 이어 써 주세요.",
+    copied: "지문을 붙이지 못해 복사해 뒀어요. 입력창 끝에 붙여넣어 주세요.",
+    manual: "지문을 붙이지 못했어요. 아래 문장을 복사해서 입력창 끝에 붙여넣어 주세요.",
+    present: "지문이 입력창에 있어요. 메시지를 보내면 다음 판정을 굴릴 수 있어요.",
+    missing: "입력창에서 지문이 지워졌어요. 같은 결과를 다시 붙일 수 있어요.",
+    blocked: "지금은 입력할 수 없어요. 입력창이 열리면 지문을 다시 붙일 수 있어요."
+  };
+  function resultFoot(view) {
+    const { status, confirmDrop, pending } = view;
+    if (status === "inserting") return `<p class="status">${STATUS_TEXT.inserting}</p>`;
+    const verdictBox = status === "copied" || status === "manual" ? `<p class="verdict-copy">${answerById(pending.answerId).verdict}</p>` : "";
+    const canReinsert = status === "missing" || status === "copied" || status === "manual";
+    const actions = confirmDrop ? `<div class="confirm"><p>판정을 내려놓으면 건 운은 돌아오지 않고, “아니”였어도 운을 얻지 못해요.</p><div class="actions"><button type="button" class="secondary" data-action="drop">내려놓기</button><button type="button" class="ghost" data-action="cancel-drop">취소</button></div></div>` : `<div class="actions">` + (canReinsert ? `<button type="button" class="secondary" data-action="reinsert">지문 다시 붙이기</button>` : "") + `<button type="button" class="ghost" data-action="ask-drop">이 판정 내려놓기</button></div>`;
+    return `<p class="status">${STATUS_TEXT[status]}</p>${verdictBox}${actions}`;
+  }
+  function message(title, sub) {
+    return `<p class="message">${title}</p><p class="sub">${sub}</p>`;
+  }
+  function announceText(pending) {
+    const answer = answerById(pending.answerId);
+    return `주사위 결과 ${pending.final}, ${answer.name}. ${answer.note}`;
+  }
+
+  // src/frame/panel-styles.ts
+  var PANEL_CSS = `
+:host {
+  all: initial;
+  position: absolute; left: 8px; right: 8px; bottom: calc(100% + 4px);
+  display: flex; justify-content: flex-end; pointer-events: none; z-index: 1;
+  font-family: var(--zd-font, -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Pretendard", sans-serif);
+  --text: #fff;
+  --muted: rgba(255, 255, 255, 0.6);
+  --line: rgba(255, 255, 255, 0.08);
+}
+* { box-sizing: border-box; }
+p, h2, ol { margin: 0; }
+
+.panel {
+  pointer-events: auto; width: min(100%, 360px); max-height: min(72vh, 480px); overflow: auto;
+  padding: 12px 14px 14px; border-radius: 18px;
+  background: var(--zd-surface, #232325); color: var(--text);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.06), 0 2px 6px rgba(0, 0, 0, 0.3), 0 16px 40px rgba(0, 0, 0, 0.45);
+  transform-origin: bottom right;
+  animation: panel-in 160ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  font-size: 13px; line-height: 1.45; word-break: keep-all; overflow-wrap: anywhere;
+}
+@keyframes panel-in { from { opacity: 0; transform: translateY(6px) scale(0.98); } }
+
+header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+.title { font-size: 14px; font-weight: 600; letter-spacing: -0.01em; }
+button { font: inherit; color: inherit; cursor: pointer; }
+button:focus-visible { outline: 2px solid var(--zd-accent, #5B33F0); outline-offset: 2px; }
+button:disabled { cursor: default; opacity: 0.4; }
+.icon-btn {
+  width: 28px; height: 28px; display: grid; place-items: center; border: 0; border-radius: 8px;
+  background: transparent; color: var(--muted); transition: background-color 120ms ease-out, color 120ms ease-out;
+}
+.icon-btn:hover { background: var(--line); color: var(--text); }
+.icon-btn svg { width: 16px; height: 16px; }
+
+.odds { list-style: none; padding: 0; display: grid; gap: 1px; }
+.odds li {
+  display: grid; grid-template-columns: minmax(0, 1fr) 36px 56px 34px; align-items: center; gap: 8px;
+  padding: 5px 4px; border-radius: 8px;
+}
+.odds .name { white-space: nowrap; }
+.odds .faces, .odds .pct { text-align: right; font-variant-numeric: tabular-nums; }
+.odds .faces { color: var(--muted); font-size: 12px; }
+.odds .bar { height: 4px; border-radius: 2px; background: var(--line); overflow: hidden; }
+.odds .bar i { display: block; height: 100%; background: rgba(255, 255, 255, 0.5); transition: width 200ms ease-out; }
+.odds li[data-zero] { color: var(--muted); }
+.odds li[data-changed] .pct { font-weight: 700; }
+
+.luck {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line);
+}
+.luck-count { display: flex; align-items: center; gap: 8px; }
+.luck-count .label { color: var(--muted); }
+.pips { display: inline-flex; gap: 3px; color: rgba(255, 255, 255, 0.85); }
+.pip { width: 13px; height: 13px; }
+.pip[data-spent] { opacity: 0.35; }
+.bet {
+  height: 30px; padding: 0 12px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, 0.14);
+  background: transparent; font-size: 12.5px; transition: background-color 120ms ease-out, border-color 120ms ease-out;
+}
+.bet:hover:not(:disabled) { background: var(--line); }
+.bet[aria-pressed="true"] { background: rgba(255, 255, 255, 0.14); border-color: transparent; }
+
+.roll {
+  width: 100%; height: 42px; margin-top: 12px; border: 0; border-radius: 999px;
+  background: var(--zd-accent, #5B33F0); color: #fff; font-size: 14px; font-weight: 600;
+  transition: filter 120ms ease-out, transform 80ms ease-out;
+}
+.roll:hover { filter: brightness(1.08); }
+.roll:active { transform: scale(0.98); }
+.hint { margin-top: 8px; color: var(--muted); font-size: 12px; text-align: center; }
+
+.message { font-size: 14px; font-weight: 600; }
+.sub { margin-top: 4px; color: var(--muted); font-size: 12.5px; }
+
+.result { display: flex; align-items: center; gap: 14px; padding: 4px 0 2px; }
+.die { position: relative; flex: none; width: 64px; height: 64px; color: var(--zd-accent, #5B33F0); }
+.die svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.die b {
+  position: absolute; inset: 0; display: grid; place-items: center; padding-top: 6px;
+  font-size: 24px; font-weight: 700; color: #fff; font-variant-numeric: tabular-nums; letter-spacing: -0.02em;
+}
+.die[data-state="rolling"] { color: rgba(255, 255, 255, 0.14); animation: tumble 720ms cubic-bezier(0.3, 0.7, 0.4, 1); }
+@keyframes tumble {
+  0% { transform: rotate(-150deg) scale(0.8); }
+  70% { transform: rotate(12deg) scale(1.04); }
+  100% { transform: rotate(0deg) scale(1); }
+}
+.die[data-crit="high"] { animation: crit-high 340ms cubic-bezier(0.2, 0.8, 0.2, 1); filter: drop-shadow(0 0 10px var(--zd-accent, #5B33F0)); }
+@keyframes crit-high { 0% { transform: scale(1); } 45% { transform: scale(1.16); } 100% { transform: scale(1); } }
+.die[data-crit="low"] { color: rgba(255, 255, 255, 0.16); animation: crit-low 320ms ease-out; }
+.die[data-crit="low"] b { color: rgba(255, 255, 255, 0.85); }
+@keyframes crit-low {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-5px) rotate(-4deg); }
+  45% { transform: translateX(4px) rotate(3deg); }
+  70% { transform: translateX(-2px); }
+}
+.result-text { min-width: 0; }
+.answer { font-size: 18px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.3; }
+.answer.waiting { color: var(--muted); font-size: 15px; font-weight: 600; }
+.detail { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.note { margin-top: 2px; }
+.gain { margin-top: 2px; color: var(--muted); font-size: 12px; }
+
+.status { margin-top: 12px; color: var(--muted); font-size: 12.5px; }
+.verdict-copy {
+  margin-top: 8px; padding: 8px 10px; border-radius: 10px; background: rgba(0, 0, 0, 0.28);
+  font-size: 12px; user-select: all; -webkit-user-select: all;
+}
+.actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.secondary, .ghost {
+  flex: 1 1 auto; min-height: 36px; padding: 0 14px; border: 0; border-radius: 999px; font-size: 13px;
+  transition: background-color 120ms ease-out, color 120ms ease-out;
+}
+.secondary { background: rgba(255, 255, 255, 0.1); }
+.secondary:hover { background: rgba(255, 255, 255, 0.16); }
+.ghost { background: transparent; color: var(--muted); }
+.ghost:hover { background: var(--line); color: var(--text); }
+.confirm { margin-top: 12px; padding: 10px; border-radius: 12px; background: rgba(0, 0, 0, 0.22); font-size: 12.5px; }
+.confirm .actions { margin-top: 8px; }
+
+.sr {
+  position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden;
+  clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+`;
+
+  // src/frame/roll-panel.ts
+  var ROLL_TICKS = [40, 40, 45, 50, 55, 65, 80, 95, 115, 135];
+  var RollPanel = class {
+    host;
+    main;
+    foot;
+    live;
+    last = { main: "", foot: "" };
+    constructor(doc, onAction) {
+      this.host = createShadowHost(doc, OURS.panelHost, PANEL_CSS);
+      const root = this.host.shadowRoot;
+      const panel = doc.createElement("section");
+      panel.className = "panel";
+      panel.setAttribute("role", "dialog");
+      panel.setAttribute("aria-label", "운명의 주사위");
+      panel.innerHTML = `<header><h2 class="title">운명의 주사위</h2><button type="button" class="icon-btn" data-action="close" aria-label="닫기">${closeIcon()}</button></header><div class="main"></div><div class="foot"></div><div class="sr" role="status" aria-live="polite"></div>`;
+      root.append(panel);
+      this.main = panel.querySelector(".main");
+      this.foot = panel.querySelector(".foot");
+      this.live = panel.querySelector(".sr");
+      panel.addEventListener("click", (event) => {
+        const button = event.target.closest("button[data-action]");
+        if (button && !button.disabled) onAction(button.dataset.action);
+      });
+    }
+    get isOpen() {
+      return this.host.isConnected;
+    }
+    /** 입력 영역이 다시 그려졌으면 새 입력 영역으로 옮겨 붙입니다. */
+    mount(dock) {
+      if (this.host.parentElement === dock) return;
+      dock.append(this.host);
+      applyTheme(this.host);
+    }
+    unmount() {
+      this.host.remove();
+      this.last = { main: "", foot: "" };
+      this.live.textContent = "";
+    }
+    /** 바뀐 부분만 다시 그립니다. 결과의 눈이 그대로면 연출도 다시 돌지 않습니다. */
+    render(view) {
+      const parts = renderView(view);
+      if (parts.main !== this.last.main) {
+        this.main.innerHTML = parts.main;
+        this.main.querySelectorAll("[data-width]").forEach((bar) => {
+          bar.style.width = `${bar.dataset.width}%`;
+        });
+      }
+      if (parts.foot !== this.last.foot) this.foot.innerHTML = parts.foot;
+      this.last = parts;
+    }
+    focusFirstAction() {
+      this.host.shadowRoot?.querySelector('.roll, [data-action="reinsert"], [data-action="ask-drop"], [data-action="close"]')?.focus({ preventScroll: true });
+    }
+    announce(text) {
+      this.live.textContent = text;
+    }
+    /** 주사위를 굴리는 연출입니다. 숫자가 점점 느리게 바뀌다가 멈춥니다. 연출을 줄이는 설정이면 건너뜁니다. */
+    async playRoll(final, reducedMotion) {
+      if (reducedMotion) return;
+      this.render({ kind: "rolling" });
+      const number = this.main.querySelector(".die b");
+      let shown = final;
+      let due = performance.now();
+      for (const delay of ROLL_TICKS) {
+        shown = (shown + 4 + Math.floor(Math.random() * 6)) % 12 + 1;
+        if (number) number.textContent = String(shown);
+        due += delay;
+        await new Promise((resolve) => setTimeout(resolve, Math.max(0, due - performance.now())));
+      }
+    }
+  };
+
+  // src/frame/send-watch.ts
+  var CLEAR_WAIT_MS = 4e3;
+  var POLL_MS = 100;
+  function watchSends(doc, currentPending, onSent) {
+    let timer;
+    const arm = () => {
+      const pending = currentPending();
+      const textarea = findTextarea(doc);
+      if (!pending || !textarea?.value.includes(pending.verdict)) return;
+      clearInterval(timer);
+      const startedAt = Date.now();
+      timer = setInterval(() => {
+        const now = findTextarea(doc);
+        const stillSame = currentPending()?.rollId === pending.rollId;
+        if (stillSame && now && now.value.trim() === "") {
+          clearInterval(timer);
+          onSent(pending.rollId);
+        } else if (!stillSame || Date.now() - startedAt > CLEAR_WAIT_MS) {
+          clearInterval(timer);
+        }
+      }, POLL_MS);
+    };
+    doc.addEventListener(
+      "click",
+      (event) => {
+        const target = event.target;
+        if (target instanceof Element && target.closest(ZETA.sendButton)) arm();
+      },
+      true
+    );
+    doc.addEventListener(
+      "keydown",
+      (event) => {
+        const isSendKey = event.key === "Enter" && !event.shiftKey && !event.isComposing;
+        if (isSendKey && event.target instanceof HTMLTextAreaElement) arm();
+      },
+      true
+    );
+  }
+
+  // src/frame/storage.ts
+  var ENABLED_KEY = "enabled";
+  var roomKey = (roomId) => `room:${roomId}`;
+  async function loadRoom(roomId) {
+    try {
+      const key = roomKey(roomId);
+      const items = await chrome.storage.local.get(key);
+      return normalizeRoom(items[key]);
+    } catch {
+      return normalizeRoom(null);
+    }
+  }
+  async function saveRoom(roomId, state) {
+    try {
+      await chrome.storage.local.set({ [roomKey(roomId)]: state });
+    } catch {
+    }
+  }
+  async function loadEnabled() {
+    try {
+      const items = await chrome.storage.local.get(ENABLED_KEY);
+      return items[ENABLED_KEY] !== false;
+    } catch {
+      return true;
+    }
+  }
+  function watchStorage(listener) {
+    try {
+      chrome.storage.onChanged.addListener((changes, area) => {
+        if (area !== "local") return;
+        for (const [key, change] of Object.entries(changes)) listener(key, change.newValue);
+      });
+    } catch {
+    }
+  }
+
+  // src/frame/dice-app.ts
+  var HINT_CLOSE_MS = 2400;
+  var DiceApp = class {
+    constructor(doc, random = cryptoRandomUint32) {
+      this.doc = doc;
+      this.random = random;
+      this.panel = new RollPanel(doc, (action) => void this.onPanelAction(action));
+      watchSends(doc, () => this.pendingVerdict(), (rollId) => void this.markSent(rollId, null));
+      doc.addEventListener("pointerdown", (event) => this.onPointerDown(event), true);
+      doc.addEventListener("keydown", (event) => {
+        if (event.key === "Escape" && this.mode !== "closed") this.close(true);
+      }, true);
+      doc.addEventListener("input", () => this.refreshPanel(), true);
+    }
+    doc;
+    random;
+    roomId = null;
+    room = emptyRoom();
+    enabled = false;
+    mode = "closed";
+    bet = false;
+    busy = false;
+    status = "present";
+    confirmDrop = false;
+    maxSeenIndex = -1;
+    /** 전송은 확인했지만 아직 말풍선(data-key)과 잇지 못한 굴림 */
+    sentAwaitingKey = null;
+    hintTimer;
+    /** 내가 저장한 값이 저장소 변경 알림으로 되돌아올 때 무시하려고 기억합니다. */
+    ownWrites = /* @__PURE__ */ new Set();
+    panel;
+    /* ---------- 바깥에서 부르는 것 ---------- */
+    setEnabled(on) {
+      this.enabled = on;
+      this.sync();
+    }
+    async setRoom(roomId) {
+      if (roomId === this.roomId) return;
+      this.roomId = roomId;
+      this.close(false);
+      this.room = roomId ? await loadRoom(roomId) : emptyRoom();
+      this.maxSeenIndex = -1;
+      this.sentAwaitingKey = null;
+      this.sync();
+    }
+    /** 다른 탭이나 팝업에서 저장소가 바뀌었을 때 */
+    onStoredRoom(key, value) {
+      if (!this.roomId || key !== roomKey(this.roomId)) return;
+      const json = JSON.stringify(value);
+      if (this.ownWrites.delete(json)) return;
+      this.room = normalizeRoom(value);
+      this.refreshPanel();
+      this.sync();
+    }
+    /** 화면이 바뀔 때마다 불립니다. 여러 번 불러도 결과가 같아야 합니다. */
+    sync() {
+      if (!this.enabled || !this.roomId) {
+        this.teardown();
+        return;
+      }
+      ensureDiceButton(this.doc, () => this.onPress(), this.mode !== "closed");
+      if (this.mode !== "closed") {
+        const dock = findBottomDock(this.doc);
+        if (dock) this.panel.mount(dock);
+        else this.panel.unmount();
+      }
+      const found = scanBadges(this.doc, (key) => recordForMessage(this.room, key));
+      this.followMessages(found);
+    }
+    /* ---------- 버튼과 패널 ---------- */
+    onPress() {
+      if (this.mode !== "closed") {
+        this.close(true);
+        return;
+      }
+      const textarea = findTextarea(this.doc);
+      if (this.room.pending) {
+        if (!this.busy) this.status = this.pendingStatus();
+        this.open("result");
+      } else if (!textarea) {
+        return;
+      } else if (isBlankAttempt(textarea.value) && !textarea.disabled) {
+        this.open("hint");
+        this.hintTimer = setTimeout(() => this.mode === "hint" && this.close(false), HINT_CLOSE_MS);
+      } else {
+        this.open("ready");
+      }
+    }
+    async onPanelAction(action) {
+      switch (action) {
+        case "close":
+          return this.close(true);
+        case "toggle-bet":
+          this.bet = !this.bet;
+          return this.render();
+        case "roll":
+          return this.roll();
+        case "reinsert":
+          return this.reinsert();
+        case "ask-drop":
+        case "cancel-drop":
+          this.confirmDrop = action === "ask-drop";
+          return this.render();
+        case "drop":
+          this.room = dropPending(this.room, Date.now());
+          this.confirmDrop = false;
+          this.mode = "ready";
+          this.render();
+          return this.save();
+      }
+    }
+    open(mode) {
+      const dock = findBottomDock(this.doc);
+      if (!dock) return;
+      clearTimeout(this.hintTimer);
+      this.mode = mode;
+      this.panel.mount(dock);
+      this.render();
+      ensureDiceButton(this.doc, () => this.onPress(), true);
+      if (mode !== "hint") this.panel.focusFirstAction();
+    }
+    close(returnFocus) {
+      clearTimeout(this.hintTimer);
+      if (this.mode === "closed") return;
+      this.mode = "closed";
+      this.confirmDrop = false;
+      this.panel.unmount();
+      if (this.enabled && this.roomId) ensureDiceButton(this.doc, () => this.onPress(), false);
+      if (returnFocus) findTextarea(this.doc)?.focus({ preventScroll: true });
+    }
+    onPointerDown(event) {
+      if (this.mode === "closed") return;
+      const path = event.composedPath();
+      const inside = path.some(
+        (node) => node === this.panel.host || node instanceof Element && node.localName === OURS.buttonHost
+      );
+      if (!inside) this.close(false);
+    }
+    view() {
+      const pending = this.room.pending;
+      if (pending) {
+        return { kind: "result", pending, status: this.status, confirmDrop: this.confirmDrop, luck: this.room.luck };
+      }
+      if (this.mode === "hint") return { kind: "hint" };
+      const textarea = findTextarea(this.doc);
+      if (!textarea || textarea.disabled || textarea.readOnly) return { kind: "blocked" };
+      return { kind: "ready", luck: this.room.luck, bet: this.bet && this.room.luck > 0 };
+    }
+    render() {
+      if (this.mode !== "closed") this.panel.render(this.view());
+    }
+    /** 입력창이 바뀌면(지문을 지웠거나 입력이 막혔으면) 패널 문구를 맞춥니다. */
+    refreshPanel() {
+      if (this.mode === "closed" || this.busy) return;
+      if (this.room.pending) {
+        const now = this.pendingStatus();
+        const keepCurrent = now === "present" && this.status === "inserted" || (this.status === "copied" || this.status === "manual") && now !== "present";
+        if (!keepCurrent) this.status = now;
+      }
+      this.render();
+    }
+    pendingStatus() {
+      const pending = this.room.pending;
+      const textarea = findTextarea(this.doc);
+      if (!pending) return "present";
+      if (!textarea || textarea.disabled || textarea.readOnly) return "blocked";
+      return textarea.value.includes(answerById(pending.answerId).verdict) ? "present" : "missing";
+    }
+    /* ---------- 굴림 ---------- */
+    async roll() {
+      if (this.busy || this.room.pending || !this.roomId) return;
+      const textarea = findTextarea(this.doc);
+      if (!textarea || textarea.disabled || textarea.readOnly) return this.render();
+      if (isBlankAttempt(textarea.value)) {
+        this.mode = "hint";
+        return this.render();
+      }
+      const outcome = startRoll(this.room, {
+        id: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
+        face: rollFace(this.random),
+        luckUsed: this.bet && this.room.luck > 0,
+        rolledAt: Date.now(),
+        afterIndex: this.currentMaxIndex()
+      });
+      if (!outcome.ok) return this.render();
+      this.room = outcome.state;
+      this.bet = false;
+      this.busy = true;
+      this.mode = "result";
+      this.status = "inserting";
+      this.confirmDrop = false;
+      await this.save();
+      await this.panel.playRoll(outcome.pending.final, prefersReducedMotion(this.doc));
+      this.panel.render(this.view());
+      this.panel.announce(announceText(outcome.pending));
+      this.status = await insertVerdict(this.doc, answerById(outcome.pending.answerId).verdict);
+      this.busy = false;
+      this.render();
+    }
+    async reinsert() {
+      const pending = this.room.pending;
+      if (!pending || this.busy) return;
+      this.busy = true;
+      this.status = "inserting";
+      this.render();
+      this.status = await insertVerdict(this.doc, answerById(pending.answerId).verdict);
+      this.busy = false;
+      this.render();
+    }
+    /* ---------- 전송 확인 ---------- */
+    pendingVerdict() {
+      const pending = this.room.pending;
+      if (!this.enabled || !pending) return null;
+      return { rollId: pending.id, verdict: answerById(pending.answerId).verdict };
+    }
+    /**
+     * 보조 신호: 굴린 시점보다 큰 data-index를 가진 내 말풍선에 그 지문이 나타났다면 전송된 것으로 봅니다.
+     * 이미 다른 굴림과 이어진 말풍선은 지난 판정이므로 셈하지 않습니다.
+     * 전송을 확인한 뒤에는 그 말풍선의 data-key를 굴림 기록에 이어 배지에 눈을 보여 줍니다.
+     */
+    followMessages(found) {
+      this.maxSeenIndex = this.currentMaxIndex();
+      const isFresh = (f, answerId, afterIndex) => f.answerId === answerId && f.index > afterIndex && !recordForMessage(this.room, f.key);
+      const pending = this.room.pending;
+      if (pending && !this.busy) {
+        const hit = found.find((f) => isFresh(f, pending.answerId, pending.afterIndex));
+        if (hit) void this.markSent(pending.id, hit.key);
+      }
+      const sent = this.sentAwaitingKey;
+      if (sent) {
+        const hit = found.find((f) => isFresh(f, sent.answerId, sent.afterIndex) && isSavedMessageKey(f.key));
+        if (hit) {
+          this.sentAwaitingKey = null;
+          this.room = attachMessageKey(this.room, sent.rollId, hit.key);
+          void this.save();
+          scanBadges(this.doc, (key) => recordForMessage(this.room, key));
+        }
+      }
+    }
+    async markSent(rollId, messageKey2) {
+      const pending = this.room.pending;
+      if (!pending || pending.id !== rollId) return;
+      this.room = confirmSent(this.room, rollId, Date.now());
+      if (messageKey2 && isSavedMessageKey(messageKey2)) {
+        this.room = attachMessageKey(this.room, rollId, messageKey2);
+      } else {
+        this.sentAwaitingKey = { rollId, answerId: pending.answerId, afterIndex: pending.afterIndex };
+      }
+      if (this.mode === "result") this.close(false);
+      await this.save();
+      this.sync();
+    }
+    /* ---------- 그 밖 ---------- */
+    currentMaxIndex() {
+      return listMessageItems(this.doc).reduce((max, item) => Math.max(max, messageIndex(item)), this.maxSeenIndex);
+    }
+    async save() {
+      if (!this.roomId) return;
+      this.ownWrites.add(JSON.stringify(this.room));
+      await saveRoom(this.roomId, this.room);
+    }
+    /** 끄면 버튼, 패널, 배지를 모두 걷어 제타 화면을 원래대로 돌려놓습니다. */
+    teardown() {
+      this.close(false);
+      removeDiceButtons(this.doc);
+      removeBadges(this.doc);
+    }
+  };
+  function prefersReducedMotion(doc) {
+    return doc.defaultView?.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+  }
+
+  // src/frame/room-link.ts
+  function watchRoomId(onRoom) {
+    let heardPush = false;
+    try {
+      chrome.runtime.onMessage.addListener((message2) => {
+        if (message2?.type !== "room") return;
+        heardPush = true;
+        onRoom(message2.roomId);
+      });
+      const ask = { type: "get-room" };
+      chrome.runtime.sendMessage(ask).then((reply) => {
+        if (!heardPush) onRoom(reply?.roomId ?? null);
+      }).catch(() => {
+      });
+    } catch {
+      onRoom(null);
+    }
+  }
+
+  // src/frame/main.ts
+  function boot() {
+    const scope = window;
+    if (scope.__zetaDiceLoaded) return;
+    scope.__zetaDiceLoaded = true;
+    trackComposition(document);
+    const app = new DiceApp(document);
+    let scheduled = false;
+    const schedule = () => {
+      if (scheduled) return;
+      scheduled = true;
+      requestAnimationFrame(() => {
+        scheduled = false;
+        app.sync();
+      });
+    };
+    new MutationObserver(schedule).observe(document.documentElement, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+      attributeFilter: ["data-key", "data-index", "disabled", "readonly"]
+    });
+    watchStorage((key, value) => {
+      if (key === ENABLED_KEY) app.setEnabled(value !== false);
+      else app.onStoredRoom(key, value);
+    });
+    watchRoomId((roomId) => void app.setRoom(roomId));
+    void loadEnabled().then((on) => app.setEnabled(on));
+  }
+  boot();
+})();

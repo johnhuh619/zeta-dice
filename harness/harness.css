@@ -1,0 +1,76 @@
+/* 연습용 페이지의 보기용 스타일입니다. 제타의 어두운 화면을 대략 흉내 냅니다. */
+:root { color-scheme: dark; --frame-width: 720px; }
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body {
+  display: flex; flex-direction: column; background: #0c0c0d; color: #fff;
+  font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Pretendard", sans-serif;
+}
+
+#harness-tools {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 8px 12px;
+  background: #1d1d20; border-bottom: 1px solid #2c2c30; font-size: 12px;
+}
+#harness-tools button, #harness-tools select {
+  font: inherit; color: #fff; background: #2c2c30; border: 1px solid #3a3a40; border-radius: 6px; padding: 4px 8px;
+}
+#harness-tools button[aria-pressed="true"] { background: #4a3a8a; }
+#harness-tools .readout { color: rgba(255, 255, 255, 0.6); max-width: 100%; overflow-wrap: anywhere; }
+#harness-tools output { color: #fff; }
+
+#zeta {
+  position: relative; display: flex; flex-direction: column; flex: 1; min-height: 0;
+  width: min(100%, var(--frame-width)); margin: 0 auto; background: #151516;
+  border-inline: 1px solid #222;
+}
+.scroller { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column-reverse; }
+.list { margin-bottom: auto; padding: 8px 0; }
+
+.msg-item { display: flex; flex-direction: column; }
+.msg { position: relative; display: flex; flex-direction: column; }
+.row { display: flex; align-items: flex-start; gap: 6px; padding: 8px; }
+.row-user { margin-left: auto; padding-left: 72px; }
+.row-ai { padding-right: 72px; }
+.col { display: flex; min-width: 0; flex-direction: column; gap: 4px; }
+.col-user { align-items: flex-end; }
+.nick { font-size: 12px; color: rgba(255, 255, 255, 0.7); }
+.bubble { width: fit-content; padding: 8px 12px; max-width: 612px; }
+.bubble-user { border-radius: 12px 0 12px 12px; background: #3b2f86; }
+.bubble-ai { border-radius: 0 12px 12px 12px; background: #232325; }
+.narration { display: flex; gap: 8px; border-radius: 12px; padding: 8px 12px; background: #1c1c1e; margin: 4px 8px; }
+.chat { white-space: pre-wrap; overflow-wrap: anywhere; }
+.chat p { margin: 0; }
+.chat-narration { color: #d0d0d4; }
+.em-user { padding-right: 4px; color: rgba(255, 255, 255, 0.7); }
+.em-narration { color: rgba(255, 255, 255, 0.6); }
+.avatar { flex-shrink: 0; padding: 0; border: 0; background: none; }
+.avatar img { display: block; width: 32px; height: 32px; border-radius: 50%; }
+
+.dock { position: relative; z-index: 20; display: flex; flex-direction: column; }
+.dock-fade { background: linear-gradient(to bottom, rgba(21, 21, 22, 0), #151516); }
+.dock-row { display: flex; align-items: flex-end; gap: 6px; padding: 8px; }
+.composer {
+  position: relative; display: flex; flex: 1; min-width: 0; align-items: center; gap: 4px;
+  overflow: hidden; padding: 8px; border-radius: 24px; background: #232325; box-shadow: 0 0 6px #151516;
+}
+.left-group, .right-group { display: flex; flex-shrink: 0; align-items: center; gap: 4px; }
+.right-group { gap: 0; }
+.slot { position: relative; display: flex; flex-shrink: 0; }
+.contents { display: contents; }
+.composer button { display: flex; align-items: center; justify-content: center; border: 0; color: #fff; cursor: pointer; }
+.round-btn { width: 32px; height: 32px; border-radius: 50%; background: rgba(255, 255, 255, 0.05); }
+.pill-btn { height: 32px; gap: 2px; padding: 0 12px; border-radius: 999px; background: rgba(255, 255, 255, 0.05); font-size: 12px; font-weight: 600; }
+.plain-btn { width: 32px; height: 32px; padding: 4px; background: none; color: rgba(255, 255, 255, 0.7) !important; }
+.send-btn { width: 32px; height: 32px; border-radius: 50%; background: #5B33F0; }
+.send-btn:disabled { background: #2e2e33; cursor: default; }
+textarea {
+  flex: 1; width: 0; min-height: 0; height: 31px; padding: 6px 8px; resize: none; border: 0; outline: none;
+  background: transparent; color: #fff; caret-color: #9f87ff; font: inherit;
+}
+textarea::placeholder { color: rgba(255, 255, 255, 0.5); }
+textarea:disabled { opacity: 0.5; }
+.mirror { position: absolute; top: 0; left: 0; visibility: hidden; pointer-events: none; white-space: pre; }
+
+.ad-overlay { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; background: rgba(0, 0, 0, 0.72); }
+.ad-card { padding: 24px; border-radius: 16px; background: #232325; text-align: center; }
+.ad-card button { margin-top: 12px; padding: 8px 16px; border: 0; border-radius: 999px; background: #5B33F0; color: #fff; font: inherit; }

@@ -1,0 +1,43 @@
+import { DiceApp } from './dice-app';
+import { trackComposition } from './insert-verdict';
+import { watchRoomId } from './room-link';
+import { ENABLED_KEY, loadEnabled, watchStorage } from './storage';
+
+/**
+ * 채팅 프레임(https://frame.pingpong.ai/v1/index.html)에서 도는 콘텐츠 스크립트의 시작점입니다.
+ * 제타는 입력 영역과 메시지 목록을 수시로 다시 그리므로, MutationObserver로 바뀜을 따라가며
+ * 한 프레임에 한 번씩 app.sync()를 부릅니다.
+ */
+function boot(): void {
+  const scope = window as unknown as { __zetaDiceLoaded?: boolean };
+  if (scope.__zetaDiceLoaded) return;
+  scope.__zetaDiceLoaded = true;
+
+  trackComposition(document);
+  const app = new DiceApp(document);
+
+  let scheduled = false;
+  const schedule = () => {
+    if (scheduled) return;
+    scheduled = true;
+    requestAnimationFrame(() => {
+      scheduled = false;
+      app.sync();
+    });
+  };
+  new MutationObserver(schedule).observe(document.documentElement, {
+    subtree: true,
+    childList: true,
+    attributes: true,
+    attributeFilter: ['data-key', 'data-index', 'disabled', 'readonly'],
+  });
+
+  watchStorage((key, value) => {
+    if (key === ENABLED_KEY) app.setEnabled(value !== false);
+    else app.onStoredRoom(key, value);
+  });
+  watchRoomId((roomId) => void app.setRoom(roomId));
+  void loadEnabled().then((on) => app.setEnabled(on));
+}
+
+boot();

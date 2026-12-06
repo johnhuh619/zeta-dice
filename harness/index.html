@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>운명의 주사위 연습용 페이지</title>
+    <link rel="stylesheet" href="harness.css" />
+  </head>
+  <body>
+    <!--
+      제타 채팅 프레임을 흉내 냅니다. 먼저 npm run build를 실행해 주세요.
+      1. chrome-stub.js: chrome API 대역
+      2. fake-zeta.js: 스냅샷 구조를 따르는 가짜 채팅 화면
+      3. ../dist/frame.js: 익스텐션의 콘텐츠 스크립트 묶음을 그대로 불러옵니다.
+    -->
+    <script src="build/chrome-stub.js"></script>
+    <script src="build/fake-zeta.js"></script>
+    <script src="../dist/frame.js"></script>
+  </body>
+</html>

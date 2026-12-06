@@ -1,0 +1,87 @@
+<!--
+  제타 웹 채팅 프레임(frame.pingpong.ai/v1/index.html)의 DOM 구조 스냅샷입니다.
+  2026-12-07에 실제 화면에서 수집했고, 다음을 손봤습니다.
+  - svg 내용, 이미지 주소는 비웠습니다.
+  - 대화 본문과 닉네임은 예시 문장으로 바꿨습니다.
+  - AI 메시지는 스와이퍼 래퍼 일부를 줄였습니다.
+  클래스 이름은 제타의 Tailwind 빌드 결과라서 여기서는 스타일이 적용되지 않습니다.
+  선택자를 잡을 때는 data-testid, data-key, aria-label, placeholder만 믿으세요.
+-->
+<body>
+  <div id="zeta">
+    <!-- 메시지 스크롤 영역: flex-col-reverse 스크롤러 안에 높이가 고정된 가상 목록이 있습니다. -->
+    <div class="-mb-[var(--floating-bottom-height,0px)] flex flex-1 basis-auto flex-col-reverse overflow-x-clip overflow-y-auto [overflow-anchor:none]">
+      <div class="relative mb-auto w-full shrink-0" style="height: 7986px;">
+
+        <!-- 유저 메시지: 화면에 보이는 항목만 DOM에 있습니다. 스크롤하면 항목이 사라졌다가 다시 만들어집니다. -->
+        <div data-index="24" data-key="message-MESSAGE-8203426865879-dA38" class="absolute top-0 left-0 flex w-full flex-col" style="transform: translate3d(0px, 7265px, 0px);">
+          <div id="message-MESSAGE-8203426865879-dA38" class="relative flex flex-col">
+            <div class="ml-auto flex flex-row items-start gap-1.5 py-2 pr-2 pl-[72px]">
+              <div class="flex min-w-0 flex-col items-end gap-1">
+                <span class="caption1 text-primary-200/70">유저</span>
+                <div class="relative flex min-w-0 flex-row self-end">
+                  <div class="flex w-fit flex-col px-3 py-2 native:shrink self-end rounded-l-xl rounded-br-xl bg-bubble-user max-w-[612px] message-context-menu-trigger">
+                    <div class="[overflow-wrap:anywhere] whitespace-pre-wrap text-white chat"><p><em class="pr-1 leading-[1.3em] text-white/70">"저녁은 내가 직접 요리해 줄게"라고 큰소리치며 냉장고를 연다.</em> [판정: 이 시도는 실패한다. 게다가 상황이 전보다 나빠진다.]</p></div>
+                  </div>
+                </div>
+              </div>
+              <button type="button" class="shrink-0"><img width="32" height="32" class="aspect-square size-8 shrink-0 rounded-full object-cover" alt="유저" src=""></button>
+            </div>
+          </div>
+        </div>
+
+        <!-- AI 메시지: 생성 중인 답변은 data-key가 local-reply-N이고, 저장된 뒤에는 message-MESSAGE-...로 바뀝니다. -->
+        <div data-index="25" data-key="local-reply-4" class="absolute top-0 left-0 flex w-full flex-col" style="transform: translate3d(0px, 7375px, 0px);">
+          <div class="relative flex flex-col">
+            <!-- 서술(나레이션) 블록 -->
+            <div class="flex flex-row items-start px-2 py-3">
+              <div class="flex flex-row gap-2 rounded-12 p-2 pr-3 bg-gray-main message-context-menu-trigger">
+                <svg></svg>
+                <div class="flex flex-[0_1_auto] flex-col">
+                  <div class="chat [overflow-wrap:anywhere] whitespace-pre-wrap text-gray-200"><p><em class="pr-1 leading-[1.3em] text-white/60">냉장고 안은 처참했다. 시들어가는 파 한 줌만이 쓸쓸하게 자리를 차지하고 있었다.</em></p></div>
+                </div>
+              </div>
+            </div>
+            <!-- 캐릭터 대사 블록 -->
+            <div class="flex flex-row items-start gap-1.5 py-2 pr-[72px] pl-2">
+              <button type="button" class="shrink-0"><img width="32" height="32" class="aspect-square size-8 shrink-0 rounded-full object-cover" alt="캐릭터" src=""></button>
+              <div class="flex min-w-0 flex-col gap-1">
+                <div class="flex min-w-0 flex-row items-center gap-1"><span class="min-w-0 caption1 wrap-break-word text-white/70">캐릭터</span></div>
+                <div class="relative min-w-0 self-start">
+                  <div class="flex w-fit flex-col px-3 py-2 native:shrink self-start rounded-r-xl rounded-bl-xl bg-gray-sub1 max-w-[612px] message-context-menu-trigger">
+                    <div class="[overflow-wrap:anywhere] whitespace-pre-wrap text-white chat"><p><em class="pr-1 leading-[1.3em] text-white/70">뒤에서 슬쩍 냉장고 안을 들여다보다가</em></p> <p>...야.</p> <p>이게 냉장고야 쓰레기통이야?</p></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+
+    <!-- 입력 영역 -->
+    <div data-testid="chat-bottom-dock" class="relative z-20 flex flex-col">
+      <div class="flex flex-col bg-linear-to-b from-gray-main/0 to-gray-main">
+        <div class="relative flex flex-row items-end gap-1.5 p-2">
+          <div data-testid="composer-input-box" class="relative flex min-w-0 flex-1 flex-row items-center gap-x-1 gap-y-2 overflow-hidden rounded-[24px] bg-gray-sub1 p-2 shadow-[0_0_6px_#151516]">
+            <!-- 왼쪽 버튼 묶음: 플롯과 상황에 따라 버튼이 없거나 달라집니다. 광고를 본 뒤에는 통째로 비어 있기도 했습니다. -->
+            <div class="flex shrink-0 flex-row items-center gap-1 not-has-[&gt;:not(:empty)]:hidden">
+              <div data-testid="action-panel-button" class="relative flex shrink-0 empty:hidden [&amp;_button]:bg-white/5"><button type="button" aria-label="웹툰" class="flex size-8 shrink-0 flex-row items-center justify-center rounded-full bg-gray-800"><svg></svg></button></div>
+              <div class="relative flex shrink-0 transition-opacity opacity-100"><button type="button" aria-label="Suggested replies" class="flex h-8 shrink-0 flex-row items-center justify-center gap-0.5 rounded-full bg-white/5 outline-hidden px-3"><svg></svg><span class="caption1 font-semibold whitespace-nowrap text-gray-200">무료</span></button></div>
+            </div>
+            <textarea name="message" aria-label="내용 입력하기" placeholder="내용 입력하기" maxlength="5000" class="scrollbar-hide min-h-0 resize-none bg-transparent px-2 py-1.5 chat !text-white caret-primary-300 outline-hidden placeholder:text-white/50 w-0 flex-1" rows="1" autocomplete="on" style="height: 31px !important;"></textarea>
+            <!-- 오른쪽 버튼 묶음: 별표 삽입 버튼과 전송 버튼. 각각 32px 원형입니다. -->
+            <div class="flex shrink-0 flex-row items-center">
+              <span class="relative flex shrink-0"><button class="flex-row p-1 transition-colors flex size-8 shrink-0 items-center justify-center outline-hidden" type="button" aria-label="Insert asterisk"><svg></svg></button></span>
+              <span class="contents"><button class="group flex min-w-max flex-row items-center justify-center font-medium text-white transition-colors bg-primary-400 hover:bg-primary-500 body14 size-8 shrink-0 rounded-full p-0 disabled:bg-gray-900" type="button" aria-label="Send" data-testid="chat-send-button"><svg></svg></button></span>
+            </div>
+            <!-- 입력 높이를 재는 숨은 거울 요소입니다. 입력창을 비워도 이전 글이 남아 있었으므로 값의 근거로 쓰면 안 됩니다. -->
+            <span aria-hidden="true" class="pointer-events-none invisible absolute top-0 left-0 chat whitespace-pre"></span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div id="portal-container"></div>
+</body>

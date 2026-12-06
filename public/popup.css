@@ -1,0 +1,36 @@
+:root { color-scheme: dark; }
+* { box-sizing: border-box; }
+body {
+  margin: 0; width: 320px; background: #151516; color: #fff;
+  font: 13px/1.45 -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Pretendard", sans-serif;
+  word-break: keep-all;
+}
+main { padding: 16px; }
+header { display: flex; align-items: center; justify-content: space-between; }
+h1 { margin: 0; font-size: 16px; font-weight: 700; letter-spacing: -0.02em; }
+h2 { margin: 16px 0 6px; font-size: 12px; font-weight: 600; color: rgba(255, 255, 255, 0.6); }
+.state { margin: 6px 0 0; color: rgba(255, 255, 255, 0.6); font-size: 12.5px; }
+
+#toggle {
+  position: relative; width: 40px; height: 24px; padding: 0; border: 0; border-radius: 999px;
+  background: rgba(255, 255, 255, 0.18); cursor: pointer; transition: background-color 150ms ease-out;
+}
+#toggle .thumb {
+  position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff;
+  transition: transform 150ms ease-out;
+}
+#toggle[aria-checked="true"] { background: #5B33F0; }
+#toggle[aria-checked="true"] .thumb { transform: translateX(16px); }
+#toggle:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+
+ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+li {
+  display: grid; grid-template-columns: 34px 76px 1fr; gap: 8px; align-items: baseline;
+  padding: 6px 8px; border-radius: 8px; background: #232325;
+}
+.faces { color: rgba(255, 255, 255, 0.6); font-variant-numeric: tabular-nums; text-align: right; }
+.name { font-weight: 600; white-space: nowrap; }
+.note { color: rgba(255, 255, 255, 0.75); font-size: 12px; }
+.luck { margin: 10px 0 0; color: rgba(255, 255, 255, 0.6); font-size: 12px; }
+
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
