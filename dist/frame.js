@@ -3,6 +3,8 @@
   // src/core/dice-table.ts
   var DIE_FACES = 12;
   var MAX_LUCK = 3;
+  var DAILY_LUCK = 1;
+  var DAY_STARTS_AT_HOUR = 9;
   var SUCCESS = "[판정: 이 시도는 성공한다. 성공에 이르는 과정은 네가 사건과 묘사로 만든다. 다만 이 답변이 끝날 때는 ";
   var FAILURE = "[판정: 이 시도는 실패한다. 실패에 이르는 과정은 네가 사건과 묘사로 만든다. 다만 이 답변이 끝날 때는 ";
   var ANSWERS = [
@@ -83,8 +85,8 @@
       if (value < limit) return value % DIE_FACES + 1;
     }
   }
-  function applyLuck(face, luckUsed) {
-    return Math.min(DIE_FACES, face + (luckUsed ? 1 : 0));
+  function finalFace(face, second) {
+    return second === void 0 ? face : Math.max(face, second);
   }
   function answerForFace(face) {
     const answer = ANSWERS.find((a) => face >= a.from && face <= a.to);
@@ -98,13 +100,19 @@
   }
   function oddsFor(luckUsed) {
     const counts = /* @__PURE__ */ new Map();
-    for (let face = 1; face <= DIE_FACES; face++) {
-      const id = answerForFace(applyLuck(face, luckUsed)).id;
+    let total = 0;
+    const count = (final) => {
+      const id = answerForFace(final).id;
       counts.set(id, (counts.get(id) ?? 0) + 1);
+      total += 1;
+    };
+    for (let face = 1; face <= DIE_FACES; face++) {
+      if (!luckUsed) count(finalFace(face));
+      else for (let second = 1; second <= DIE_FACES; second++) count(finalFace(face, second));
     }
     return ANSWERS.map((answer) => ({
       answer,
-      percent: Math.round((counts.get(answer.id) ?? 0) / DIE_FACES * 100)
+      percent: Math.round((counts.get(answer.id) ?? 0) / total * 100)
     }));
   }
 
@@ -116,10 +124,13 @@
   function startRoll(state, req) {
     if (state.pending) return { ok: false, reason: "pending" };
     if (req.luckUsed && state.luck < 1) return { ok: false, reason: "no-luck" };
-    const final = applyLuck(req.face, req.luckUsed);
+    if (req.luckUsed && req.second === void 0) return { ok: false, reason: "no-second" };
+    const second = req.luckUsed ? req.second : void 0;
+    const final = finalFace(req.face, second);
     const pending = {
       id: req.id,
       face: req.face,
+      ...second === void 0 ? {} : { second },
       luckUsed: req.luckUsed,
       final,
       answerId: answerForFace(final).id,
@@ -137,6 +148,7 @@
     if (!pending || pending.id !== rollId) return state;
     const gain = answerById(pending.answerId).family === "no" ? 1 : 0;
     return {
+      ...state,
       luck: Math.min(MAX_LUCK, state.luck + gain),
       pending: null,
       history: pushHistory(state.history, toRecord(pending, "sent", at))
@@ -149,6 +161,15 @@
       pending: null,
       history: pushHistory(state.history, toRecord(state.pending, "dropped", at))
     };
+  }
+  function luckDayOf(at) {
+    const d = new Date(at - DAY_STARTS_AT_HOUR * 60 * 60 * 1e3);
+    const two = (n) => String(n).padStart(2, "0");
+    return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
+  }
+  function refillDaily(state, day) {
+    if (state.luckDay === day) return state;
+    return { ...state, luck: Math.max(state.luck, DAILY_LUCK), luckDay: day };
   }
   function attachMessageKey(state, rollId, key) {
     if (state.history.some((r) => r.messageKey === key)) return state;
@@ -167,6 +188,7 @@
     const luck = typeof raw.luck === "number" && Number.isFinite(raw.luck) ? raw.luck : 0;
     return {
       luck: Math.max(0, Math.min(MAX_LUCK, Math.floor(luck))),
+      ...typeof raw.luckDay === "string" && /^\d{4}-\d{2}-\d{2}$/.test(raw.luckDay) ? { luckDay: raw.luckDay } : {},
       pending: isPending(raw.pending) ? raw.pending : null,
       history: Array.isArray(raw.history) ? raw.history.filter(isRecord).slice(-HISTORY_LIMIT) : []
     };
@@ -182,7 +204,7 @@
     return typeof v === "object" && v !== null;
   }
   function isRoll(v) {
-    return isObject(v) && typeof v.id === "string" && typeof v.face === "number" && typeof v.final === "number" && typeof v.luckUsed === "boolean" && typeof v.answerId === "string" && typeof v.rolledAt === "number" && v.final >= 1 && v.final <= DIE_FACES;
+    return isObject(v) && typeof v.id === "string" && typeof v.face === "number" && typeof v.final === "number" && (v.second === void 0 || typeof v.second === "number" && v.second >= 1 && v.second <= DIE_FACES) && typeof v.luckUsed === "boolean" && typeof v.answerId === "string" && typeof v.rolledAt === "number" && v.final >= 1 && v.final <= DIE_FACES;
   }
   function isPending(v) {
     return isRoll(v) && typeof v.afterIndex === "number";
@@ -602,11 +624,13 @@ svg { width: 20px; height: 20px; }
         };
       case "ready":
         return { main: readyMain(view.luck, view.bet), foot: readyFoot(view.luck, view.bet) };
-      case "rolling":
+      case "rolling": {
+        const die = `<div class="die" data-state="rolling">${dieFace()}<b></b></div>`;
         return {
-          main: `<div class="result"><div class="die" data-state="rolling">${dieFace()}<b></b></div><div class="result-text"><p class="answer waiting">굴리는 중이에요</p></div></div>`,
+          main: `<div class="result">${view.dice === 2 ? `<div class="dice-pair">${die}${die}</div>` : die}<div class="result-text"><p class="answer waiting">굴리는 중이에요</p></div></div>`,
           foot: ""
         };
+      }
       case "result":
         return { main: resultMain(view.pending, view.luck), foot: resultFoot(view) };
     }
@@ -626,16 +650,31 @@ svg { width: 20px; height: 20px; }
     return `<ol class="odds" aria-label="결과별 확률">${rows}</ol><div class="luck"><div class="luck-count"><span class="label">운</span><span class="pips" role="img" aria-label="운 ${luck}개, 최대 ${MAX_LUCK}개">${pips}</span></div><button type="button" class="bet" data-action="toggle-bet" aria-pressed="${bet}"${luck < 1 ? " disabled" : ""}>${bet ? "운 하나 걸었어요" : "운 하나 걸기"}</button></div>`;
   }
   function readyFoot(luck, bet) {
-    const hint = bet ? "나온 눈에 1을 더해요. 건 운은 굴리는 순간 써요." : luck < 1 ? "실패가 나온 메시지를 보내면 운을 하나 얻어요." : "운을 걸면 나온 눈에 1을 더해요.";
+    const hint = bet ? "주사위를 하나 더 굴려 높은 눈을 써요. 건 운은 굴리는 순간 써요." : luck < 1 ? "실패가 나온 메시지를 보내면 운을 하나 얻어요. 날마다 하나는 채워져요." : "운을 걸면 주사위를 하나 더 굴려 높은 눈을 써요.";
     return `<button type="button" class="roll" data-action="roll">굴리기</button><p class="hint">${hint}</p>`;
   }
   function resultMain(pending, luck) {
     const answer = answerById(pending.answerId);
     const crit = pending.final === 12 ? "high" : pending.final === 1 ? "low" : "";
-    const detail = pending.luckUsed ? `눈 ${pending.face} + 운 1 = ${pending.final}` : `눈 ${pending.final}`;
+    const detail = rollDetail(pending);
     const critLabel = crit === "high" ? " · 가장 좋은 눈" : crit === "low" ? " · 가장 나쁜 눈" : "";
     const gain = answer.family === "no" ? `<p class="gain">${luck < MAX_LUCK ? "이 메시지를 보내면 운을 하나 얻어요." : "운은 이미 가득 찼어요."}</p>` : "";
-    return `<div class="result"><div class="die" data-crit="${crit}">${dieFace()}<b>${pending.final}</b></div><div class="result-text"><p class="answer">${answer.name}</p><p class="detail">${detail}${critLabel}</p><p class="note">${answer.note}</p>${gain}</div></div>`;
+    return `<div class="result">${diceMarkup(pending, crit)}<div class="result-text"><p class="answer">${answer.name}</p><p class="detail">${detail}${critLabel}</p><p class="note">${answer.note}</p>${gain}</div></div>`;
+  }
+  function rollDetail(pending) {
+    if (pending.second !== void 0) {
+      return pending.face === pending.second ? `눈 ${pending.face} · ${pending.second}` : `눈 ${pending.face} · ${pending.second} 가운데 높은 ${pending.final}`;
+    }
+    if (pending.luckUsed) return `눈 ${pending.face} + 운 1 = ${pending.final}`;
+    return `눈 ${pending.final}`;
+  }
+  function diceMarkup(pending, crit) {
+    if (pending.second === void 0) {
+      return `<div class="die" data-crit="${crit}">${dieFace()}<b>${pending.final}</b></div>`;
+    }
+    const firstWins = pending.face >= pending.second;
+    const die = (face, chosen) => `<div class="die" ${chosen ? `data-crit="${crit}"` : "data-dropped"}>${dieFace()}<b>${face}</b></div>`;
+    return `<div class="dice-pair">${die(pending.face, firstWins)}${die(pending.second, !firstWins)}</div>`;
   }
   var STATUS_TEXT = {
     inserting: "입력창에 지문을 붙이고 있어요.",
@@ -659,7 +698,8 @@ svg { width: 20px; height: 20px; }
   }
   function announceText(pending) {
     const answer = answerById(pending.answerId);
-    return `주사위 결과 ${pending.final}, ${answer.name}. ${answer.note}`;
+    const pair = pending.second === void 0 ? "" : ` (주사위 둘: ${pending.face}, ${pending.second})`;
+    return `주사위 결과 ${pending.final}${pair}, ${answer.name}. ${answer.note}`;
   }
 
   // src/frame/panel-styles.ts
@@ -764,6 +804,12 @@ button:disabled { cursor: default; opacity: 0.4; }
   70% { transform: translateX(-2px); }
 }
 .result-text { min-width: 0; }
+/* 운을 건 굴림: 주사위 두 개를 나란히, 쓰지 않은 쪽은 작고 흐리게 */
+.dice-pair { display: flex; align-items: center; gap: 4px; flex: none; }
+.dice-pair .die { width: 50px; height: 50px; }
+.dice-pair .die b { font-size: 19px; padding-top: 5px; }
+.die[data-dropped] { color: rgba(255, 255, 255, 0.16); opacity: 0.55; transform: scale(0.84); }
+.die[data-dropped] b { color: rgba(255, 255, 255, 0.8); }
 .answer { font-size: 18px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.3; }
 .answer.waiting { color: var(--muted); font-size: 15px; font-weight: 600; }
 .detail { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
@@ -856,16 +902,21 @@ button:disabled { cursor: default; opacity: 0.4; }
     announce(text) {
       this.live.textContent = text;
     }
-    /** 주사위를 굴리는 연출입니다. 숫자가 점점 느리게 바뀌다가 멈춥니다. 연출을 줄이는 설정이면 건너뜁니다. */
-    async playRoll(final, reducedMotion) {
+    /**
+     * 주사위를 굴리는 연출입니다. 숫자가 점점 느리게 바뀌다가 멈춥니다. 연출을 줄이는 설정이면 건너뜁니다.
+     * 운을 건 굴림(second가 있음)은 주사위 두 개가 함께 돕니다.
+     */
+    async playRoll(roll, reducedMotion) {
       if (reducedMotion) return;
-      this.render({ kind: "rolling" });
-      const number = this.main.querySelector(".die b");
-      let shown = final;
+      this.render({ kind: "rolling", dice: roll.second === void 0 ? 1 : 2 });
+      const numbers = [...this.main.querySelectorAll(".die b")];
+      let shown = roll.final;
       let due = performance.now();
       for (const delay of ROLL_TICKS) {
         shown = (shown + 4 + Math.floor(Math.random() * 6)) % 12 + 1;
-        if (number) number.textContent = String(shown);
+        numbers.forEach((number, i) => {
+          number.textContent = String((shown + i * 5 - 1) % 12 + 1);
+        });
         due += delay;
         await new Promise((resolve) => setTimeout(resolve, Math.max(0, due - performance.now())));
       }
@@ -1023,6 +1074,7 @@ button:disabled { cursor: default; opacity: 0.4; }
         this.close(true);
         return;
       }
+      this.refill();
       const textarea = findTextarea(this.doc);
       if (this.room.pending) {
         if (!this.busy) this.status = this.pendingStatus();
@@ -1125,10 +1177,14 @@ button:disabled { cursor: default; opacity: 0.4; }
         this.mode = "hint";
         return this.render();
       }
+      this.refill();
+      const bet = this.bet && this.room.luck > 0;
       const outcome = startRoll(this.room, {
         id: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
         face: rollFace(this.random),
-        luckUsed: this.bet && this.room.luck > 0,
+        // 운을 걸면 주사위를 하나 더 굴립니다. 판정에는 높은 눈을 씁니다.
+        ...bet ? { second: rollFace(this.random) } : {},
+        luckUsed: bet,
         rolledAt: Date.now(),
         afterIndex: this.currentMaxIndex()
       });
@@ -1140,7 +1196,7 @@ button:disabled { cursor: default; opacity: 0.4; }
       this.status = "inserting";
       this.confirmDrop = false;
       await this.save();
-      await this.panel.playRoll(outcome.pending.final, prefersReducedMotion(this.doc));
+      await this.panel.playRoll(outcome.pending, prefersReducedMotion(this.doc));
       this.panel.render(this.view());
       this.panel.announce(announceText(outcome.pending));
       this.status = await insertVerdict(this.doc, answerById(outcome.pending.answerId).verdict);
@@ -1201,6 +1257,14 @@ button:disabled { cursor: default; opacity: 0.4; }
       this.sync();
     }
     /* ---------- 그 밖 ---------- */
+    /** 하루의 첫 굴림 전에 운이 없으면 하나 채웁니다. 날짜가 그대로면 아무 일도 하지 않습니다. */
+    refill() {
+      if (!this.roomId) return;
+      const next = refillDaily(this.room, luckDayOf(Date.now()));
+      if (next === this.room) return;
+      this.room = next;
+      void this.save();
+    }
     currentMaxIndex() {
       return listMessageItems(this.doc).reduce((max, item) => Math.max(max, messageIndex(item)), this.maxSeenIndex);
     }

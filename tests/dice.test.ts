@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { answerForFace, applyLuck, oddsFor, rollFace } from '../src/core/dice';
+import { answerForFace, finalFace, oddsFor, rollFace } from '../src/core/dice';
 import { ANSWERS, DIE_FACES } from '../src/core/dice-table';
 
 /** PRD 4장의 지문 원문입니다. 표의 문장이 글자 하나라도 바뀌면 이 테스트가 실패합니다. */
@@ -70,11 +70,12 @@ describe('굴림', () => {
     expect([...seen].sort((a, b) => a - b)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
   });
 
-  it('운을 걸면 눈에 1을 더하고 12를 넘지 않아요', () => {
-    expect(applyLuck(5, false)).toBe(5);
-    expect(applyLuck(5, true)).toBe(6);
-    expect(applyLuck(11, true)).toBe(12);
-    expect(applyLuck(12, true)).toBe(12);
+  it('주사위가 하나면 그 눈을, 둘이면 높은 눈을 써요', () => {
+    expect(finalFace(5)).toBe(5);
+    expect(finalFace(5, 9)).toBe(9);
+    expect(finalFace(9, 5)).toBe(9);
+    expect(finalFace(7, 7)).toBe(7);
+    expect(finalFace(1, 1)).toBe(1);
   });
 });
 
@@ -85,7 +86,7 @@ describe('확률 표시', () => {
     expect(percents(false)).toEqual([8, 17, 17, 25, 25, 8]);
   });
 
-  it('운을 하나 걸면 0, 17, 17, 25, 25, 17퍼센트예요', () => {
-    expect(percents(true)).toEqual([0, 17, 17, 25, 25, 17]);
+  it('운을 하나 걸면(주사위 둘 가운데 높은 눈) 1, 6, 11, 27, 40, 16퍼센트예요', () => {
+    expect(percents(true)).toEqual([1, 6, 11, 27, 40, 16]);
   });
 });

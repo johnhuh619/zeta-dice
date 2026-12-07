@@ -55,8 +55,10 @@ const stored = () =>
 const forceFace = (face) => page.evaluate((f) => window.__forcedFaces.push(f), face);
 const badgeCount = () => page.locator('zeta-dice-badge').count();
 const statusText = () => panel.locator('.status').textContent();
-async function rollWith(face, { bet = false } = {}) {
+// 운을 걸면 주사위를 둘 굴리므로 두 번째 눈(second)도 정해 둡니다.
+async function rollWith(face, { bet = false, second = 1 } = {}) {
   await forceFace(face);
+  if (bet) await forceFace(second);
   if (!(await panel.isVisible())) await diceButton.click();
   if (bet) await panel.locator('[data-action="toggle-bet"]').click();
   await panel.locator('[data-action="roll"]').click();
@@ -85,7 +87,11 @@ await textarea.fill(attempt);
 await diceButton.click();
 const pcts = await panel.locator('.odds .pct').allTextContents();
 check(pcts.join(',') === '8%,25%,25%,17%,17%,8%', '운 없이 확률을 보여 줘요(대성공부터)', pcts.join(','));
-check(await panel.locator('[data-action="toggle-bet"]').isDisabled(), '운이 없으면 운 걸기를 누를 수 없어요');
+// 하루의 첫 굴림 전에는 운이 하나 채워집니다(패널을 여는 순간).
+check(!(await panel.locator('[data-action="toggle-bet"]').isDisabled()), '하루의 첫 굴림에는 운 하나가 채워져 있어 걸 수 있어요');
+await page.waitForTimeout(150);
+let room = await stored();
+check(room.luck === 1 && /^\d{4}-\d{2}-\d{2}$/.test(room.luckDay ?? ''), '채운 운과 채운 날짜가 저장돼요', JSON.stringify({ luck: room.luck, luckDay: room.luckDay }));
 await page.waitForTimeout(250);
 await page.screenshot({ path: 'artifacts/1-ready.png' });
 
@@ -134,8 +140,8 @@ check((await lastUser.locator('zeta-dice-badge').count()) === 1, '보낸 말풍�
 await page.waitForTimeout(300);
 check((await lastUser.locator('zeta-dice-badge').getAttribute('data-label')) === '실패|2', '배지에 답 이름과 눈이 보여요');
 check((await lastUser.textContent()).includes(VERDICT.no), '원래 지문 글자는 말풍선에 그대로 남아 있어요(복사, 낭독기)');
-let room = await stored();
-check(room.luck === 1 && room.pending === null, '"실패"를 보내 운이 1이 되고 대기가 풀렸어요', JSON.stringify({ luck: room.luck, pending: room.pending }));
+room = await stored();
+check(room.luck === 2 && room.pending === null, '"실패"를 보내 운이 하나 늘고(1 → 2) 대기가 풀렸어요', JSON.stringify({ luck: room.luck, pending: room.pending }));
 await page.screenshot({ path: 'artifacts/3-sent.png' });
 
 section('수용 기준 5: 입력 영역을 통째로 다시 그려도 버튼은 하나');
@@ -177,21 +183,25 @@ await textarea.fill('*문을 박차고 들어간다.*');
 await diceButton.click();
 await panel.locator('[data-action="toggle-bet"]').click();
 const betPcts = await panel.locator('.odds .pct').allTextContents();
-check(betPcts.join(',') === '17%,25%,25%,17%,17%,0%', '운을 걸면 확률이 바뀌어요', betPcts.join(','));
+check(betPcts.join(',') === '16%,40%,27%,11%,6%,1%', '운을 걸면 확률이 바뀌어요(주사위 둘 가운데 높은 눈)', betPcts.join(','));
 await page.screenshot({ path: 'artifacts/4-bet.png' });
-await forceFace(11);
+await forceFace(4);
+await forceFace(12);
 await panel.locator('[data-action="roll"]').click();
 await panel.locator('.status').filter({ hasNotText: '붙이고 있어요' }).waitFor();
-check((await panel.locator('.answer').textContent()) === '대성공', '눈 11에 운 1을 더해 12, "대성공"이에요');
-check((await panel.locator('.detail').textContent()).startsWith('눈 11 + 운 1 = 12'), '나온 눈과 최종 눈을 함께 보여 줘요');
-check((await panel.locator('.die').getAttribute('data-crit')) === 'high', '12는 다른 연출(data-crit=high)을 써요');
+check((await panel.locator('.answer').textContent()) === '대성공', '눈 4와 12 가운데 높은 12를 써서 "대성공"이에요');
+check((await panel.locator('.detail').textContent()).startsWith('눈 4 · 12 가운데 높은 12'), '두 눈과 쓰인 눈을 함께 보여 줘요');
+const pair = await panel.locator('.dice-pair .die').evaluateAll((dice) =>
+  dice.map((d) => `${d.querySelector('b').textContent}${d.hasAttribute('data-dropped') ? ':버림' : ''}${d.getAttribute('data-crit') === 'high' ? ':크게' : ''}`),
+);
+check(pair.join(',') === '4:버림,12:크게', '주사위 둘을 보여 주고, 쓰지 않은 쪽은 흐리게, 12는 다른 연출로 보여 줘요', pair.join(','));
 room = await stored();
-check(room.luck === 0, '건 운은 굴리는 순간 소모돼요');
+check(room.luck === 1 && room.pending?.second === 12, '건 운은 굴리는 순간 소모돼요(2 → 1)', JSON.stringify({ luck: room.luck }));
 await page.screenshot({ path: 'artifacts/5-twelve.png' });
 await page.keyboard.press('Escape');
 await send();
 room = await stored();
-check(room.luck === 0 && room.pending === null, '"예" 계열을 보내면 운이 늘지 않아요');
+check(room.luck === 1 && room.pending === null, '성공 쪽을 보내면 운이 늘지 않아요');
 
 section('주입 방법 2: 브라우저 입력만 인식하는 앱');
 await page.evaluate(() => window.__harness.setInputMode('trusted'));
@@ -221,7 +231,7 @@ check((await panel.textContent()).includes('건 운은 돌아오지 않고'), '�
 await panel.locator('[data-action="drop"]').click();
 await page.waitForTimeout(100);
 room = await stored();
-check(room.pending === null && room.luck === 0, '내려놓으면 대기가 풀리고 운을 얻지 못해요');
+check(room.pending === null && room.luck === 1, '내려놓으면 대기가 풀리고 운을 얻지 못해요(대실패였지만 그대로 1)');
 check(room.history.at(-1)?.outcome === 'dropped', '기록에 내려놓은 굴림이 남아요');
 await page.keyboard.press('Escape');
 await page.evaluate(() => window.__harness.setInputMode('all'));
@@ -326,6 +336,35 @@ await rollWith(3);
 await page.keyboard.press('Escape');
 const all = await page.evaluate(() => window.__harnessChrome.dump());
 check(all['room:harness-room-b']?.pending?.final === 3 && all['room:harness-room-a']?.pending === null, '방 B의 판정은 방 A와 따로 저장돼요');
+
+section('날마다 채워지는 운');
+await page.locator('[data-tool="room"]').selectOption('harness-room-a');
+await page.waitForTimeout(200);
+const today = (await stored()).luckDay;
+// 같은 날 운을 다 쓴 상태: 다시 채워 주지 않습니다.
+await page.evaluate((day) => chrome.storage.local.set({ 'room:harness-room-a': { luck: 0, luckDay: day, pending: null, history: [] } }), today);
+await page.waitForTimeout(200);
+await textarea.fill('같은 날 다시 굴린다');
+await diceButton.click();
+check(await panel.locator('[data-action="toggle-bet"]').isDisabled(), '같은 날 운을 다 썼으면 다시 채워 주지 않아요');
+await page.keyboard.press('Escape');
+// 날이 바뀐 상태: 첫 굴림 전에 하나를 채웁니다.
+await page.evaluate(() => chrome.storage.local.set({ 'room:harness-room-a': { luck: 0, luckDay: '2000-01-01', pending: null, history: [] } }));
+await page.waitForTimeout(200);
+await diceButton.click();
+check(!(await panel.locator('[data-action="toggle-bet"]').isDisabled()), '날이 바뀌면 운을 하나 채워 줘요');
+await page.waitForTimeout(150);
+room = await stored();
+check(room.luck === 1 && room.luckDay === today, '채운 뒤의 운과 날짜가 저장돼요', JSON.stringify({ luck: room.luck, luckDay: room.luckDay }));
+// 운이 남아 있는 채로 날이 바뀐 상태: 더해 주지 않습니다.
+await page.keyboard.press('Escape');
+await page.evaluate(() => chrome.storage.local.set({ 'room:harness-room-a': { luck: 2, luckDay: '2000-01-01', pending: null, history: [] } }));
+await page.waitForTimeout(200);
+await diceButton.click();
+await page.waitForTimeout(150);
+room = await stored();
+check(room.luck === 2 && room.luckDay === today, '운이 남아 있으면 더해 주지 않고 날짜만 바꿔요', JSON.stringify({ luck: room.luck, luckDay: room.luckDay }));
+await page.keyboard.press('Escape');
 
 section('콘솔');
 check(errors.length === 0, '페이지 오류나 콘솔 오류가 없어요', errors.join(' | '));

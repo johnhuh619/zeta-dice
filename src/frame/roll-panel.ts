@@ -89,16 +89,21 @@ export class RollPanel {
     this.live.textContent = text;
   }
 
-  /** 주사위를 굴리는 연출입니다. 숫자가 점점 느리게 바뀌다가 멈춥니다. 연출을 줄이는 설정이면 건너뜁니다. */
-  async playRoll(final: number, reducedMotion: boolean): Promise<void> {
+  /**
+   * 주사위를 굴리는 연출입니다. 숫자가 점점 느리게 바뀌다가 멈춥니다. 연출을 줄이는 설정이면 건너뜁니다.
+   * 운을 건 굴림(second가 있음)은 주사위 두 개가 함께 돕니다.
+   */
+  async playRoll(roll: { final: number; second?: number }, reducedMotion: boolean): Promise<void> {
     if (reducedMotion) return;
-    this.render({ kind: 'rolling' });
-    const number = this.main.querySelector('.die b');
-    let shown = final;
+    this.render({ kind: 'rolling', dice: roll.second === undefined ? 1 : 2 });
+    const numbers = [...this.main.querySelectorAll('.die b')];
+    let shown = roll.final;
     let due = performance.now();
     for (const delay of ROLL_TICKS) {
       shown = ((shown + 4 + Math.floor(Math.random() * 6)) % 12) + 1;
-      if (number) number.textContent = String(shown);
+      numbers.forEach((number, i) => {
+        number.textContent = String(((shown + i * 5 - 1) % 12) + 1);
+      });
       // 타이머가 늦어도 전체 길이가 늘지 않도록, 정해 둔 시각까지 남은 만큼만 기다립니다.
       due += delay;
       await new Promise((resolve) => setTimeout(resolve, Math.max(0, due - performance.now())));

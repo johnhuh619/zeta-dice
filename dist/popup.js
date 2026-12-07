@@ -86,7 +86,7 @@
       return `<li><span class="faces">${faces}</span><span class="name">${a.name}</span><span class="note">${a.note}</span></li>`;
     }).join("");
     if (luck) {
-      luck.textContent = `실패가 나온 메시지를 보내면 운을 하나 얻어요(최대 ${MAX_LUCK}개). 굴리기 전에 운을 걸면 나온 눈에 1을 더해요.`;
+      luck.textContent = `운은 날마다 하나 채워지고, 실패가 나온 메시지를 보내면 하나 더 얻어요(최대 ${MAX_LUCK}개). 굴리기 전에 운을 걸면 주사위를 하나 더 굴려 높은 눈을 써요.`;
     }
   }
   function renderToggle(on) {

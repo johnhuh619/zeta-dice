@@ -104,6 +104,12 @@ button:disabled { cursor: default; opacity: 0.4; }
   70% { transform: translateX(-2px); }
 }
 .result-text { min-width: 0; }
+/* 운을 건 굴림: 주사위 두 개를 나란히, 쓰지 않은 쪽은 작고 흐리게 */
+.dice-pair { display: flex; align-items: center; gap: 4px; flex: none; }
+.dice-pair .die { width: 50px; height: 50px; }
+.dice-pair .die b { font-size: 19px; padding-top: 5px; }
+.die[data-dropped] { color: rgba(255, 255, 255, 0.16); opacity: 0.55; transform: scale(0.84); }
+.die[data-dropped] b { color: rgba(255, 255, 255, 0.8); }
 .answer { font-size: 18px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.3; }
 .answer.waiting { color: var(--muted); font-size: 15px; font-weight: 600; }
 .detail { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }

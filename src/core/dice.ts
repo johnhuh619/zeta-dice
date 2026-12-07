@@ -18,9 +18,12 @@ export function rollFace(random: RandomUint32 = cryptoRandomUint32): number {
   }
 }
 
-/** 운을 걸면 눈에 1을 더하고, 12를 넘지 않습니다. */
-export function applyLuck(face: number, luckUsed: boolean): number {
-  return Math.min(DIE_FACES, face + (luckUsed ? 1 : 0));
+/**
+ * 판정에 쓰는 눈을 정합니다. 운을 걸면 주사위를 하나 더 굴려 높은 눈을 씁니다.
+ * 눈에 더하거나 빼는 보정은 두지 않습니다. 보이는 눈이 곧 결과입니다.
+ */
+export function finalFace(face: number, second?: number): number {
+  return second === undefined ? face : Math.max(face, second);
 }
 
 export function answerForFace(face: number): Answer {
@@ -44,12 +47,18 @@ export interface Odds {
 /** 운을 걸었는지에 따라 여섯 답의 확률을 표 순서대로 돌려줍니다. */
 export function oddsFor(luckUsed: boolean): Odds[] {
   const counts = new Map<AnswerId, number>();
-  for (let face = 1; face <= DIE_FACES; face++) {
-    const id = answerForFace(applyLuck(face, luckUsed)).id;
+  let total = 0;
+  const count = (final: number) => {
+    const id = answerForFace(final).id;
     counts.set(id, (counts.get(id) ?? 0) + 1);
+    total += 1;
+  };
+  for (let face = 1; face <= DIE_FACES; face++) {
+    if (!luckUsed) count(finalFace(face));
+    else for (let second = 1; second <= DIE_FACES; second++) count(finalFace(face, second));
   }
   return ANSWERS.map((answer) => ({
     answer,
-    percent: Math.round(((counts.get(answer.id) ?? 0) / DIE_FACES) * 100),
+    percent: Math.round(((counts.get(answer.id) ?? 0) / total) * 100),
   }));
 }

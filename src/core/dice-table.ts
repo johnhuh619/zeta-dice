@@ -8,6 +8,10 @@
 
 export const DIE_FACES = 12;
 export const MAX_LUCK = 3;
+/** 하루의 첫 굴림 전에 운이 이보다 적으면 이만큼으로 채워 줍니다. 더해 주는 것이 아니라 채워 주는 것이라 쌓이지 않습니다. */
+export const DAILY_LUCK = 1;
+/** 하루가 바뀌는 시각(현지 시각)입니다. 제타의 대화 한도가 풀리는 오전 9시에 맞췄습니다. */
+export const DAY_STARTS_AT_HOUR = 9;
 
 export type AnswerId = 'no-and' | 'no' | 'no-but' | 'yes-but' | 'yes' | 'yes-and';
 export type Family = 'yes' | 'no';

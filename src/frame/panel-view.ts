@@ -18,7 +18,7 @@ export type PanelView =
   | { kind: 'hint' }
   | { kind: 'blocked' }
   | { kind: 'ready'; luck: number; bet: boolean }
-  | { kind: 'rolling' }
+  | { kind: 'rolling'; dice: 1 | 2 }
   | { kind: 'result'; pending: PendingRoll; status: ResultStatus; confirmDrop: boolean; luck: number };
 
 export interface ViewParts {
@@ -40,13 +40,15 @@ export function renderView(view: PanelView): ViewParts {
       };
     case 'ready':
       return { main: readyMain(view.luck, view.bet), foot: readyFoot(view.luck, view.bet) };
-    case 'rolling':
+    case 'rolling': {
+      const die = `<div class="die" data-state="rolling">${dieFace()}<b></b></div>`;
       return {
         main:
-          `<div class="result"><div class="die" data-state="rolling">${dieFace()}<b></b></div>` +
+          `<div class="result">${view.dice === 2 ? `<div class="dice-pair">${die}${die}</div>` : die}` +
           `<div class="result-text"><p class="answer waiting">굴리는 중이에요</p></div></div>`,
         foot: '',
       };
+    }
     case 'result':
       return { main: resultMain(view.pending, view.luck), foot: resultFoot(view) };
   }
@@ -82,29 +84,50 @@ function readyMain(luck: number, bet: boolean): string {
 
 function readyFoot(luck: number, bet: boolean): string {
   const hint = bet
-    ? '나온 눈에 1을 더해요. 건 운은 굴리는 순간 써요.'
+    ? '주사위를 하나 더 굴려 높은 눈을 써요. 건 운은 굴리는 순간 써요.'
     : luck < 1
-      ? '실패가 나온 메시지를 보내면 운을 하나 얻어요.'
-      : '운을 걸면 나온 눈에 1을 더해요.';
+      ? '실패가 나온 메시지를 보내면 운을 하나 얻어요. 날마다 하나는 채워져요.'
+      : '운을 걸면 주사위를 하나 더 굴려 높은 눈을 써요.';
   return `<button type="button" class="roll" data-action="roll">굴리기</button><p class="hint">${hint}</p>`;
 }
 
 function resultMain(pending: PendingRoll, luck: number): string {
   const answer = answerById(pending.answerId);
   const crit = pending.final === 12 ? 'high' : pending.final === 1 ? 'low' : '';
-  const detail = pending.luckUsed
-    ? `눈 ${pending.face} + 운 1 = ${pending.final}`
-    : `눈 ${pending.final}`;
+  const detail = rollDetail(pending);
   const critLabel = crit === 'high' ? ' · 가장 좋은 눈' : crit === 'low' ? ' · 가장 나쁜 눈' : '';
   const gain =
     answer.family === 'no'
       ? `<p class="gain">${luck < MAX_LUCK ? '이 메시지를 보내면 운을 하나 얻어요.' : '운은 이미 가득 찼어요.'}</p>`
       : '';
   return (
-    `<div class="result"><div class="die" data-crit="${crit}">${dieFace()}<b>${pending.final}</b></div>` +
+    `<div class="result">${diceMarkup(pending, crit)}` +
     `<div class="result-text"><p class="answer">${answer.name}</p>` +
     `<p class="detail">${detail}${critLabel}</p><p class="note">${answer.note}</p>${gain}</div></div>`
   );
+}
+
+/** 나온 눈을 한 줄로 풀어 씁니다. */
+function rollDetail(pending: PendingRoll): string {
+  if (pending.second !== undefined) {
+    return pending.face === pending.second
+      ? `눈 ${pending.face} · ${pending.second}`
+      : `눈 ${pending.face} · ${pending.second} 가운데 높은 ${pending.final}`;
+  }
+  // 눈에 1을 더하던 예전 규칙으로 굴린 판정이 저장소에 남아 있을 수 있습니다.
+  if (pending.luckUsed) return `눈 ${pending.face} + 운 1 = ${pending.final}`;
+  return `눈 ${pending.final}`;
+}
+
+/** 주사위 그림. 운을 건 굴림은 두 개를 굴린 순서대로 보여 주고, 쓰지 않은 쪽을 흐리게 합니다. */
+function diceMarkup(pending: PendingRoll, crit: string): string {
+  if (pending.second === undefined) {
+    return `<div class="die" data-crit="${crit}">${dieFace()}<b>${pending.final}</b></div>`;
+  }
+  const firstWins = pending.face >= pending.second;
+  const die = (face: number, chosen: boolean) =>
+    `<div class="die" ${chosen ? `data-crit="${crit}"` : 'data-dropped'}>${dieFace()}<b>${face}</b></div>`;
+  return `<div class="dice-pair">${die(pending.face, firstWins)}${die(pending.second, !firstWins)}</div>`;
 }
 
 const STATUS_TEXT: Record<ResultStatus, string> = {
@@ -142,5 +165,6 @@ function message(title: string, sub: string): string {
 /** 화면 낭독기에 알릴 결과 문장 */
 export function announceText(pending: PendingRoll): string {
   const answer = answerById(pending.answerId);
-  return `주사위 결과 ${pending.final}, ${answer.name}. ${answer.note}`;
+  const pair = pending.second === undefined ? '' : ` (주사위 둘: ${pending.face}, ${pending.second})`;
+  return `주사위 결과 ${pending.final}${pair}, ${answer.name}. ${answer.note}`;
 }

@@ -5,8 +5,10 @@ import {
   confirmSent,
   dropPending,
   emptyRoom,
+  luckDayOf,
   normalizeRoom,
   recordForMessage,
+  refillDaily,
   startRoll,
   type RoomState,
 } from '../core/room-state';
@@ -116,6 +118,7 @@ export class DiceApp {
       this.close(true);
       return;
     }
+    this.refill();
     const textarea = findTextarea(this.doc);
     if (this.room.pending) {
       if (!this.busy) this.status = this.pendingStatus();
@@ -230,10 +233,14 @@ export class DiceApp {
       this.mode = 'hint';
       return this.render();
     }
+    this.refill();
+    const bet = this.bet && this.room.luck > 0;
     const outcome = startRoll(this.room, {
       id: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
       face: rollFace(this.random),
-      luckUsed: this.bet && this.room.luck > 0,
+      // 운을 걸면 주사위를 하나 더 굴립니다. 판정에는 높은 눈을 씁니다.
+      ...(bet ? { second: rollFace(this.random) } : {}),
+      luckUsed: bet,
       rolledAt: Date.now(),
       afterIndex: this.currentMaxIndex(),
     });
@@ -248,7 +255,7 @@ export class DiceApp {
     this.confirmDrop = false;
     await this.save();
 
-    await this.panel.playRoll(outcome.pending.final, prefersReducedMotion(this.doc));
+    await this.panel.playRoll(outcome.pending, prefersReducedMotion(this.doc));
     this.panel.render(this.view());
     this.panel.announce(announceText(outcome.pending));
     this.status = await insertVerdict(this.doc, answerById(outcome.pending.answerId).verdict);
@@ -317,6 +324,15 @@ export class DiceApp {
   }
 
   /* ---------- 그 밖 ---------- */
+
+  /** 하루의 첫 굴림 전에 운이 없으면 하나 채웁니다. 날짜가 그대로면 아무 일도 하지 않습니다. */
+  private refill(): void {
+    if (!this.roomId) return;
+    const next = refillDaily(this.room, luckDayOf(Date.now()));
+    if (next === this.room) return;
+    this.room = next;
+    void this.save();
+  }
 
   private currentMaxIndex(): number {
     return listMessageItems(this.doc).reduce((max, item) => Math.max(max, messageIndex(item)), this.maxSeenIndex);

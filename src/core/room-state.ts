@@ -1,13 +1,18 @@
-import { answerById, answerForFace, applyLuck } from './dice';
-import { DIE_FACES, MAX_LUCK, type AnswerId } from './dice-table';
+import { answerById, answerForFace, finalFace } from './dice';
+import { DAILY_LUCK, DAY_STARTS_AT_HOUR, DIE_FACES, MAX_LUCK, type AnswerId } from './dice-table';
 
 /** 굴렸지만 아직 전송하지 않은 판정입니다. 이것이 있으면 새로 굴릴 수 없습니다. */
 export interface PendingRoll {
   id: string;
-  /** 주사위가 보여 준 눈 */
+  /** 첫 번째 주사위의 눈 */
   face: number;
+  /**
+   * 운을 걸어 함께 굴린 두 번째 주사위의 눈. 운을 걸지 않았으면 없습니다.
+   * 눈에 1을 더하던 예전 기록은 luckUsed가 참인데 이 값이 없습니다.
+   */
+  second?: number;
   luckUsed: boolean;
-  /** 운을 더한 최종 눈 */
+  /** 판정에 쓰인 눈. 주사위가 둘이면 높은 쪽입니다. */
   final: number;
   answerId: AnswerId;
   rolledAt: number;
@@ -19,6 +24,7 @@ export interface PendingRoll {
 export interface RollRecord {
   id: string;
   face: number;
+  second?: number;
   luckUsed: boolean;
   final: number;
   answerId: AnswerId;
@@ -31,6 +37,8 @@ export interface RollRecord {
 
 export interface RoomState {
   luck: number;
+  /** 운을 마지막으로 채운 날(luckDayOf의 값). 한 번도 채운 적이 없으면 없습니다. */
+  luckDay?: string;
   pending: PendingRoll | null;
   history: RollRecord[];
 }
@@ -44,6 +52,8 @@ export function emptyRoom(): RoomState {
 export interface RollRequest {
   id: string;
   face: number;
+  /** 운을 걸었을 때 함께 굴린 두 번째 눈 */
+  second?: number;
   luckUsed: boolean;
   rolledAt: number;
   afterIndex: number;
@@ -51,16 +61,20 @@ export interface RollRequest {
 
 export type RollOutcome =
   | { ok: true; state: RoomState; pending: PendingRoll }
-  | { ok: false; reason: 'pending' | 'no-luck' };
+  | { ok: false; reason: 'pending' | 'no-luck' | 'no-second' };
 
 /** 굴림을 시작합니다. 대기 중인 판정이 있으면 거절하고, 건 운은 이 순간 소모됩니다. */
 export function startRoll(state: RoomState, req: RollRequest): RollOutcome {
   if (state.pending) return { ok: false, reason: 'pending' };
   if (req.luckUsed && state.luck < 1) return { ok: false, reason: 'no-luck' };
-  const final = applyLuck(req.face, req.luckUsed);
+  if (req.luckUsed && req.second === undefined) return { ok: false, reason: 'no-second' };
+  // 운을 걸지 않았으면 두 번째 눈이 와도 쓰지 않습니다.
+  const second = req.luckUsed ? req.second : undefined;
+  const final = finalFace(req.face, second);
   const pending: PendingRoll = {
     id: req.id,
     face: req.face,
+    ...(second === undefined ? {} : { second }),
     luckUsed: req.luckUsed,
     final,
     answerId: answerForFace(final).id,
@@ -80,6 +94,7 @@ export function confirmSent(state: RoomState, rollId: string, at: number): RoomS
   if (!pending || pending.id !== rollId) return state;
   const gain = answerById(pending.answerId).family === 'no' ? 1 : 0;
   return {
+    ...state,
     luck: Math.min(MAX_LUCK, state.luck + gain),
     pending: null,
     history: pushHistory(state.history, toRecord(pending, 'sent', at)),
@@ -94,6 +109,25 @@ export function dropPending(state: RoomState, at: number): RoomState {
     pending: null,
     history: pushHistory(state.history, toRecord(state.pending, 'dropped', at)),
   };
+}
+
+/**
+ * 운을 채우는 기준이 되는 "오늘"을 돌려줍니다. 하루는 현지 시각 오전 9시에 바뀝니다.
+ * 오전 8시 59분까지는 전날로 칩니다.
+ */
+export function luckDayOf(at: number): string {
+  const d = new Date(at - DAY_STARTS_AT_HOUR * 60 * 60 * 1000);
+  const two = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
+}
+
+/**
+ * 하루의 첫 굴림 전에 부릅니다. 오늘 아직 채우지 않았고 운이 없으면 하나로 채웁니다.
+ * 이미 가진 운에 더하지는 않습니다. 바뀐 것이 없으면 받은 상태를 그대로 돌려줍니다.
+ */
+export function refillDaily(state: RoomState, day: string): RoomState {
+  if (state.luckDay === day) return state;
+  return { ...state, luck: Math.max(state.luck, DAILY_LUCK), luckDay: day };
 }
 
 /** 전송된 굴림에 말풍선의 data-key를 이어 둡니다. 이미 이어진 굴림이나 키는 건드리지 않습니다. */
@@ -117,6 +151,7 @@ export function normalizeRoom(raw: unknown): RoomState {
   const luck = typeof raw.luck === 'number' && Number.isFinite(raw.luck) ? raw.luck : 0;
   return {
     luck: Math.max(0, Math.min(MAX_LUCK, Math.floor(luck))),
+    ...(typeof raw.luckDay === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(raw.luckDay) ? { luckDay: raw.luckDay } : {}),
     pending: isPending(raw.pending) ? raw.pending : null,
     history: Array.isArray(raw.history)
       ? raw.history.filter(isRecord).slice(-HISTORY_LIMIT)
@@ -143,6 +178,7 @@ function isRoll(v: unknown): v is Record<string, unknown> {
     typeof v.id === 'string' &&
     typeof v.face === 'number' &&
     typeof v.final === 'number' &&
+    (v.second === undefined || (typeof v.second === 'number' && v.second >= 1 && v.second <= DIE_FACES)) &&
     typeof v.luckUsed === 'boolean' &&
     typeof v.answerId === 'string' &&
     typeof v.rolledAt === 'number' &&
