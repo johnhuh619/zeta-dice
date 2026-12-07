@@ -1,0 +1,421 @@
+:root {
+  --bg: #0f0f10;
+  --chat: #171717;
+  --line: #2a2a2e;
+  --text: #ececf1;
+  --muted: #9a9aa6;
+  --accent: #8f6bff;
+  --mini: 0.3;
+  --energy: 0;
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  background: var(--bg);
+  color: var(--text);
+  font-family: -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Pretendard', 'Noto Sans KR', sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.shell {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 480px minmax(0, 1fr);
+  height: 100vh;
+  overflow: hidden;
+}
+
+/* ── 왼쪽: 시험용 조작부 ── */
+.lab {
+  display: flex;
+  align-items: flex-end;
+  justify-content: flex-end;
+  padding: 20px;
+  min-width: 0;
+}
+
+.lab-card {
+  width: min(100%, 300px);
+  padding: 16px;
+  border: 1px dashed #3a3a42;
+  border-radius: 14px;
+  background: #131316;
+  font-size: 13px;
+}
+
+.lab-title {
+  font-weight: 700;
+  font-size: 14px;
+}
+
+.lab-note {
+  margin: 6px 0 12px;
+  color: var(--muted);
+  line-height: 1.5;
+}
+
+.lab-label {
+  margin: 12px 0 6px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.lab-seg {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.lab-seg button,
+.lab-toggle {
+  min-height: 32px;
+  padding: 0 11px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: #1b1b20;
+  cursor: pointer;
+}
+
+.lab-seg button[aria-pressed='true'],
+.lab-toggle[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: #251d44;
+}
+
+.lab-seg button:focus-visible,
+.lab-toggle:focus-visible,
+.cup-pad:focus-visible {
+  outline: 2px solid #b9a4ff;
+  outline-offset: 2px;
+}
+
+.lab-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 14px;
+}
+
+.lab-stat {
+  line-height: 1.6;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── 가운데: 채팅 흉내 ── */
+.chat {
+  display: flex;
+  flex-direction: column;
+  background: var(--chat);
+  border-inline: 1px solid #1f1f23;
+  min-height: 0;
+}
+
+.chat-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 56px;
+  padding: 0 18px;
+  border-bottom: 1px solid #222226;
+  font-weight: 600;
+}
+
+.chat-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.chat-body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 12px;
+  padding: 18px;
+  overflow: hidden;
+}
+
+.msg {
+  max-width: 86%;
+  padding: 12px 14px;
+  border-radius: 16px;
+  line-height: 1.6;
+  font-size: 15px;
+}
+
+.msg.npc {
+  align-self: flex-start;
+  background: #232327;
+}
+
+.msg.me {
+  align-self: flex-end;
+  background: #3a2a8a;
+}
+
+.msg-badge {
+  display: block;
+  width: fit-content;
+  margin-top: 8px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.28);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.chat-input {
+  padding: 12px 16px 18px;
+}
+
+.chat-fake-input {
+  height: 48px;
+  display: flex;
+  align-items: center;
+  padding: 0 16px;
+  border-radius: 24px;
+  background: #232327;
+  color: #77778a;
+}
+
+/* ── 오른쪽 여백: 주사위 ── */
+.margin {
+  position: relative;
+  min-width: 0;
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* 흔들수록 여백이 조금씩 달아오른다 */
+.glow {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at 50% 50%, rgba(143, 107, 255, 0.34), rgba(143, 107, 255, 0) 62%);
+  opacity: calc(var(--energy) * 0.9);
+  transition: opacity 120ms linear;
+  pointer-events: none;
+}
+
+.flash {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.flash[data-kind='crit'] {
+  background: radial-gradient(circle at 50% 50%, rgba(244, 210, 122, 0.4), rgba(244, 210, 122, 0) 66%);
+  animation: flash-out 900ms ease-out;
+}
+
+.flash[data-kind='fumble'] {
+  background: radial-gradient(circle at 50% 50%, rgba(217, 43, 72, 0.42), rgba(217, 43, 72, 0) 66%);
+  animation: flash-out 900ms ease-out;
+}
+
+@keyframes flash-out {
+  0% {
+    opacity: 0;
+  }
+  18% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+/* 평소에는 왼쪽 아래 구석에 작게, 쥐는 순간 여백 전체로 */
+.stage-wrap {
+  position: absolute;
+  inset: 0;
+  transform-origin: 0% 100%;
+  transform: scale(var(--mini));
+  transition: transform 260ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  pointer-events: none;
+}
+
+.stage-wrap[data-open='true'] {
+  transform: scale(1);
+}
+
+.stage {
+  position: absolute;
+  inset: 0;
+}
+
+.cup-pad {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: calc(var(--mini) * 100%);
+  height: calc(var(--mini) * 100%);
+  border: 0;
+  background: transparent;
+  cursor: grab;
+  touch-action: none;
+  border-radius: 16px;
+}
+
+.cup-pad[data-holding='true'] {
+  cursor: grabbing;
+}
+
+.dock {
+  position: absolute;
+  left: calc(var(--mini) * 100% + 6px);
+  right: 14px;
+  bottom: calc(var(--mini) * 50% - 24px);
+  transition: opacity 160ms ease;
+}
+
+.margin[data-open='true'] .dock {
+  opacity: 0;
+}
+
+.dock-result {
+  font-size: 15px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.dock-hint {
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+.hold-hint {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(50% + 172px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  pointer-events: none;
+}
+
+.hold-main {
+  font-size: 15px;
+  font-weight: 650;
+  color: #d9d2f5;
+}
+
+.hold-count {
+  min-height: 18px;
+  font-size: 13px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.verdict {
+  position: absolute;
+  left: 50%;
+  top: calc(50% + 176px);
+  transform: translateX(-50%);
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 9px 18px 10px;
+  border-radius: 999px;
+  border: 1px solid #34343c;
+  background: rgba(20, 20, 24, 0.92);
+  white-space: nowrap;
+  pointer-events: none;
+  animation: verdict-in 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.verdict-num {
+  font-size: 26px;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+}
+
+.verdict-label {
+  font-size: 16px;
+  font-weight: 650;
+}
+
+.verdict[data-tier='fumble'] .verdict-num,
+.verdict[data-tier='fumble'] .verdict-label {
+  color: #ff6b81;
+}
+
+.verdict[data-tier='fail'] .verdict-num {
+  color: #c4c0d4;
+}
+
+.verdict[data-tier='success'] .verdict-num {
+  color: #c9b8ff;
+}
+
+.verdict[data-tier='crit'] {
+  border-color: #6b5a2a;
+}
+
+.verdict[data-tier='crit'] .verdict-num,
+.verdict[data-tier='crit'] .verdict-label {
+  color: #f4d27a;
+}
+
+@keyframes verdict-in {
+  from {
+    opacity: 0;
+    transform: translateX(-50%) translateY(6px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0) scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stage-wrap {
+    transition: none;
+  }
+  .flash[data-kind] {
+    animation: none;
+  }
+  .verdict {
+    animation: none;
+  }
+}
+
+@media (max-width: 1100px) {
+  .lab {
+    display: none;
+  }
+  .shell {
+    grid-template-columns: 480px minmax(0, 1fr);
+  }
+}
