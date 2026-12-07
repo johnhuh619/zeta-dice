@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it } from 'vitest';
 import { removeBadges, scanBadges } from '../src/frame/badges';
+import { VERDICT_FAIL } from '../src/core/dice-table';
 import { isCharacterMessage, listMessageItems } from '../src/zeta/selectors';
 import { SNAPSHOT_VERDICT, loadSnapshot } from './dom-fixture';
 
@@ -18,7 +19,9 @@ describe('말풍선 배지(스냅샷 구조)', () => {
 
   it('내 말풍선의 지문에 배지를 하나 붙이고, 지문 글자는 그대로 남겨요', () => {
     const found = scanBadges(document, noRecord);
-    expect(found).toEqual([{ key: 'message-MESSAGE-8203426865879-dA38', index: 24, answerId: 'no-and' }]);
+    expect(found).toEqual([
+      { key: 'message-MESSAGE-8203426865879-dA38', index: 24, answerId: 'no-and', verdict: SNAPSHOT_VERDICT },
+    ]);
     expect(userItem().querySelectorAll('zeta-dice-badge')).toHaveLength(1);
     expect(userItem().textContent).toContain(SNAPSHOT_VERDICT);
   });
@@ -57,6 +60,17 @@ describe('말풍선 배지(스냅샷 구조)', () => {
         : undefined,
     );
     expect(document.querySelector('zeta-dice-badge')?.getAttribute('data-label')).toBe('대실패|1');
+  });
+
+  it('여러 답이 함께 쓰는 지문은 굴림 기록이 있으면 기록의 답을, 없으면 "실패"를 보여 줘요', () => {
+    const paragraph = userItem().querySelector('p')!;
+    paragraph.textContent = `담장을 넘는다. ${VERDICT_FAIL}`;
+    expect(scanBadges(document, noRecord).map((f) => f.answerId)).toEqual(['no']);
+    expect(document.querySelector('zeta-dice-badge')?.getAttribute('data-label')).toBe('실패');
+    scanBadges(document, () => ({
+      id: 'r', face: 4, luckUsed: false, final: 4, answerId: 'no-but', rolledAt: 0, outcome: 'sent', endedAt: 0,
+    }));
+    expect(document.querySelector('zeta-dice-badge')?.getAttribute('data-label')).toBe('아까운 실패|4');
   });
 
   it('배지를 떼면 말풍선 HTML이 원래와 같아져요', () => {

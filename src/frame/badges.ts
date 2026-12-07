@@ -27,7 +27,10 @@ import {
 export interface FoundVerdict {
   key: string;
   index: number;
+  /** 글만 보고 알 수 있는 답. 지금 지문은 여러 답이 함께 쓰므로 성공, 겨우 성공, 실패 가운데 하나입니다. */
   answerId: AnswerId;
+  /** 말풍선에 든 지문 글자. 대기 중인 판정의 지문과 같은지 볼 때 씁니다. */
+  verdict: string;
 }
 
 const VISUALLY_HIDDEN =
@@ -61,7 +64,7 @@ export function scanBadges(
     for (const wrap of item.querySelectorAll<HTMLElement>(OURS.verdictWrap)) {
       const answerId = wrap.getAttribute(OURS.verdictAttr) as AnswerId;
       updateBadge(wrap, answerId, recordFor(key));
-      found.push({ key, index: messageIndex(item), answerId });
+      found.push({ key, index: messageIndex(item), answerId, verdict: wrap.textContent ?? '' });
     }
   }
   return found;
@@ -125,11 +128,14 @@ function createBadge(doc: Document): HTMLElement {
   return host;
 }
 
-/** 배지 글자를 맞춥니다. 굴림 기록이 나중에 이어지면 그때 눈을 더합니다. */
+/**
+ * 배지 글자를 맞춥니다. 굴림 기록이 있으면 기록의 답과 눈을 보여 줍니다.
+ * 기록이 없으면 글에서 알 수 있는 만큼만(성공, 겨우 성공, 실패) 보여 줍니다.
+ */
 function updateBadge(wrap: Element, answerId: AnswerId, record: RollRecord | undefined): void {
   const host = wrap.previousElementSibling;
   if (host?.localName !== OURS.badgeHost) return;
-  const name = answerById(answerId).name;
+  const name = answerById(record?.answerId ?? answerId).name;
   const label = record ? `${name}|${record.final}` : name;
   if (host.getAttribute('data-label') === label) return;
   host.setAttribute('data-label', label);

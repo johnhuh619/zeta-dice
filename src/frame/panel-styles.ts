@@ -61,6 +61,9 @@ button:disabled { cursor: default; opacity: 0.4; }
 .pips { display: inline-flex; gap: 3px; color: rgba(255, 255, 255, 0.85); }
 .pip { width: 13px; height: 13px; }
 .pip[data-spent] { opacity: 0.35; }
+/* 액운 안내. 운으로 씻으면 흐리게 보입니다. */
+.curse { margin-top: 10px; font-size: 12.5px; font-weight: 600; }
+.curse[data-lifted="true"] { color: var(--muted); font-weight: 400; }
 .bet {
   height: 30px; padding: 0 12px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, 0.14);
   background: transparent; font-size: 12.5px; transition: background-color 120ms ease-out, border-color 120ms ease-out;

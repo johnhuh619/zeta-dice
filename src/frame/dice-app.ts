@@ -1,5 +1,4 @@
-import { answerById, cryptoRandomUint32, rollFace, type RandomUint32 } from '../core/dice';
-import type { AnswerId } from '../core/dice-table';
+import { answerById, cryptoRandomUint32, pickFor, rollFace, type RandomUint32 } from '../core/dice';
 import {
   attachMessageKey,
   confirmSent,
@@ -49,7 +48,7 @@ export class DiceApp {
   private confirmDrop = false;
   private maxSeenIndex = -1;
   /** 전송은 확인했지만 아직 말풍선(data-key)과 잇지 못한 굴림 */
-  private sentAwaitingKey: { rollId: string; answerId: AnswerId; afterIndex: number } | null = null;
+  private sentAwaitingKey: { rollId: string; verdict: string; afterIndex: number } | null = null;
   private hintTimer: ReturnType<typeof setTimeout> | undefined;
   /** 내가 저장한 값이 저장소 변경 알림으로 되돌아올 때 무시하려고 기억합니다. */
   private readonly ownWrites = new Set<string>();
@@ -195,7 +194,12 @@ export class DiceApp {
     if (this.mode === 'hint') return { kind: 'hint' };
     const textarea = findTextarea(this.doc);
     if (!textarea || textarea.disabled || textarea.readOnly) return { kind: 'blocked' };
-    return { kind: 'ready', luck: this.room.luck, bet: this.bet && this.room.luck > 0 };
+    return {
+      kind: 'ready',
+      luck: this.room.luck,
+      bet: this.bet && this.room.luck > 0,
+      cursed: this.room.curse === true,
+    };
   }
 
   private render(): void {
@@ -235,11 +239,12 @@ export class DiceApp {
     }
     this.refill();
     const bet = this.bet && this.room.luck > 0;
+    // 운을 걸었거나 액운이 붙었으면 주사위를 둘 굴립니다. 둘이 겹치면 서로 지워져 하나만 굴립니다.
+    const two = pickFor(bet, this.room.curse === true) !== 'one';
     const outcome = startRoll(this.room, {
       id: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
       face: rollFace(this.random),
-      // 운을 걸면 주사위를 하나 더 굴립니다. 판정에는 높은 눈을 씁니다.
-      ...(bet ? { second: rollFace(this.random) } : {}),
+      ...(two ? { second: rollFace(this.random) } : {}),
       luckUsed: bet,
       rolledAt: Date.now(),
       afterIndex: this.currentMaxIndex(),
@@ -285,21 +290,23 @@ export class DiceApp {
   /**
    * 보조 신호: 굴린 시점보다 큰 data-index를 가진 내 말풍선에 그 지문이 나타났다면 전송된 것으로 봅니다.
    * 이미 다른 굴림과 이어진 말풍선은 지난 판정이므로 셈하지 않습니다.
+   * 같은 지문을 여러 답이 함께 쓰므로 답이 아닌 지문 글자를 견줍니다.
    * 전송을 확인한 뒤에는 그 말풍선의 data-key를 굴림 기록에 이어 배지에 눈을 보여 줍니다.
    */
   private followMessages(found: FoundVerdict[]): void {
     this.maxSeenIndex = this.currentMaxIndex();
-    const isFresh = (f: FoundVerdict, answerId: AnswerId, afterIndex: number) =>
-      f.answerId === answerId && f.index > afterIndex && !recordForMessage(this.room, f.key);
+    const isFresh = (f: FoundVerdict, verdict: string, afterIndex: number) =>
+      f.verdict === verdict && f.index > afterIndex && !recordForMessage(this.room, f.key);
 
     const pending = this.room.pending;
     if (pending && !this.busy) {
-      const hit = found.find((f) => isFresh(f, pending.answerId, pending.afterIndex));
+      const verdict = answerById(pending.answerId).verdict;
+      const hit = found.find((f) => isFresh(f, verdict, pending.afterIndex));
       if (hit) void this.markSent(pending.id, hit.key);
     }
     const sent = this.sentAwaitingKey;
     if (sent) {
-      const hit = found.find((f) => isFresh(f, sent.answerId, sent.afterIndex) && isSavedMessageKey(f.key));
+      const hit = found.find((f) => isFresh(f, sent.verdict, sent.afterIndex) && isSavedMessageKey(f.key));
       if (hit) {
         this.sentAwaitingKey = null;
         this.room = attachMessageKey(this.room, sent.rollId, hit.key);
@@ -316,7 +323,11 @@ export class DiceApp {
     if (messageKey && isSavedMessageKey(messageKey)) {
       this.room = attachMessageKey(this.room, rollId, messageKey);
     } else {
-      this.sentAwaitingKey = { rollId, answerId: pending.answerId, afterIndex: pending.afterIndex };
+      this.sentAwaitingKey = {
+        rollId,
+        verdict: answerById(pending.answerId).verdict,
+        afterIndex: pending.afterIndex,
+      };
     }
     if (this.mode === 'result') this.close(false);
     await this.save();

@@ -4,7 +4,7 @@ import { appendVerdict, containsVerdict, findVerdicts, isBlankAttempt } from '..
 
 const yes = ANSWERS.find((a) => a.id === 'yes')!;
 const no = ANSWERS.find((a) => a.id === 'no')!;
-const noBut = ANSWERS.find((a) => a.id === 'no-but')!;
+const yesBut = ANSWERS.find((a) => a.id === 'yes-but')!;
 
 describe('지문 붙이기', () => {
   it('유저 글 뒤에 공백 한 칸과 지문을 붙이고, 커서는 지문 앞에 둬요', () => {
@@ -21,16 +21,25 @@ describe('지문 붙이기', () => {
 });
 
 describe('지문 찾기', () => {
-  it('여섯 지문을 모두 찾아요', () => {
+  it('지금 지문 세 가지를 모두 찾아요', () => {
+    expect(new Set(ANSWERS.map((a) => a.verdict)).size).toBe(3);
+    expect(findVerdicts(`앞 ${yes.verdict} 뒤`).map((m) => m.answer.id)).toEqual(['yes']);
+    expect(findVerdicts(`앞 ${yesBut.verdict} 뒤`).map((m) => m.answer.id)).toEqual(['yes-but']);
+    expect(findVerdicts(`앞 ${no.verdict} 뒤`).map((m) => m.answer.id)).toEqual(['no']);
+  });
+
+  it('여러 답이 함께 쓰는 지문은 꾸밈이 없는 답으로, 한 번만 찾아요', () => {
+    // 대성공과 성공, 실패 쪽 셋은 같은 지문을 보냅니다. 글만 보고는 어느 답인지 알 수 없습니다.
     for (const answer of ANSWERS) {
-      expect(findVerdicts(`앞 ${answer.verdict} 뒤`).map((m) => m.answer.id)).toEqual([answer.id]);
+      const expected = answer.id === 'yes-but' ? 'yes-but' : answer.family === 'yes' ? 'yes' : 'no';
+      expect(findVerdicts(answer.verdict).map((m) => m.answer.id)).toEqual([expected]);
     }
   });
 
   it('짧은 지문과 긴 지문을 헷갈리지 않아요', () => {
-    // 실패 지문들은 "[판정: 이 시도는 실패한다."까지 같고 그 뒤가 다릅니다.
-    expect(findVerdicts(noBut.verdict).map((m) => m.answer.id)).toEqual(['no-but']);
-    expect(findVerdicts(no.verdict).map((m) => m.answer.id)).toEqual(['no']);
+    // 지문들은 "[판정: 이 시도는 성공한다. … 다만 이 답변이 끝날 때는"까지 같고 그 뒤가 다릅니다.
+    expect(findVerdicts(yesBut.verdict).map((m) => m.answer.id)).toEqual(['yes-but']);
+    expect(findVerdicts(yes.verdict).map((m) => m.answer.id)).toEqual(['yes']);
   });
 
   it('예전에 보내던 지문도 같은 답으로 찾아요', () => {

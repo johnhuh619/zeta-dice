@@ -1,15 +1,21 @@
 import { describe, expect, it } from 'vitest';
-import { answerForFace, finalFace, oddsFor, rollFace } from '../src/core/dice';
+import { answerForFace, finalFace, oddsFor, pickFor, rollFace, type Pick } from '../src/core/dice';
 import { ANSWERS, DIE_FACES } from '../src/core/dice-table';
 
-/** PRD 4장의 지문 원문입니다. 표의 문장이 글자 하나라도 바뀌면 이 테스트가 실패합니다. */
+/**
+ * PRD 4장의 지문 원문입니다. 표의 문장이 글자 하나라도 바뀌면 이 테스트가 실패합니다.
+ * 모델에 보내는 지문은 세 가지입니다. 깔끔한 성공, 덜 이뤄진 성공, 실패.
+ */
+const CLEAN = '[판정: 이 시도는 성공한다. 성공에 이르는 과정은 네가 사건과 묘사로 만든다. 다만 이 답변이 끝날 때는 조건이나 되묻기 없이 시도한 일이 이루어져 있다.]';
+const OPEN = '[판정: 이 시도는 성공한다. 성공에 이르는 과정은 네가 사건과 묘사로 만든다. 다만 이 답변이 끝날 때는 시도한 일이 이루어지긴 했지만 완전하지는 않다. 아직 풀리지 않은 것이 하나 남아 있다.]';
+const FAIL = '[판정: 이 시도는 실패한다. 실패에 이르는 과정은 네가 사건과 묘사로 만든다. 다만 이 답변이 끝날 때는 시도한 일이 이루어지지 않은 채다.]';
 const PRD_VERDICTS = {
-  'no-and': '[판정: 이 시도는 실패한다. 실패에 이르는 과정은 네가 사건과 묘사로 만든다. 다만 이 답변이 끝날 때는 시도한 일이 이루어지지 않았고, 상황이 전보다 나빠져 있다.]',
-  no: '[판정: 이 시도는 실패한다. 실패에 이르는 과정은 네가 사건과 묘사로 만든다. 다만 이 답변이 끝날 때는 시도한 일이 이루어지지 않은 채다.]',
-  'no-but': '[판정: 이 시도는 실패한다. 실패에 이르는 과정은 네가 사건과 묘사로 만든다. 다만 이 답변이 끝날 때는 시도한 일이 이루어지지 않았고, 작은 수확이 하나 남아 있다.]',
-  'yes-but': '[판정: 이 시도는 성공한다. 성공에 이르는 과정은 네가 사건과 묘사로 만든다. 다만 이 답변이 끝날 때는 시도한 일이 이루어져 있고, 작은 문제가 하나 생겨 있다.]',
-  yes: '[판정: 이 시도는 성공한다. 성공에 이르는 과정은 네가 사건과 묘사로 만든다. 다만 이 답변이 끝날 때는 조건이나 되묻기 없이 시도한 일이 이루어져 있다.]',
-  'yes-and': '[판정: 이 시도는 성공한다. 성공에 이르는 과정은 네가 사건과 묘사로 만든다. 다만 이 답변이 끝날 때는 시도한 일이 이루어져 있고, 뜻밖의 좋은 일이 하나 더 생겨 있다.]',
+  'no-and': FAIL,
+  no: FAIL,
+  'no-but': FAIL,
+  'yes-but': OPEN,
+  yes: CLEAN,
+  'yes-and': CLEAN,
 };
 
 describe('주사위 표', () => {
@@ -34,8 +40,19 @@ describe('주사위 표', () => {
     expect(next - 1).toBe(DIE_FACES);
   });
 
-  it('여섯 지문이 PRD 원문과 글자까지 같아요', () => {
+  it('답마다 보내는 지문이 PRD 원문과 글자까지 같아요(세 가지)', () => {
     expect(Object.fromEntries(ANSWERS.map((a) => [a.id, a.verdict]))).toEqual(PRD_VERDICTS);
+  });
+
+  it('"하나 더"는 다음 굴림에 실려요: 아까운 실패와 대성공은 운 하나, 대실패는 액운', () => {
+    expect(Object.fromEntries(ANSWERS.map((a) => [a.name, { luck: a.luck, curse: a.curse }]))).toEqual({
+      대실패: { luck: 0, curse: true },
+      실패: { luck: 0, curse: false },
+      '아까운 실패': { luck: 1, curse: false },
+      '겨우 성공': { luck: 0, curse: false },
+      성공: { luck: 0, curse: false },
+      대성공: { luck: 1, curse: false },
+    });
   });
 
   it('실패 쪽은 1~5, 성공 쪽은 6~12예요', () => {
@@ -77,16 +94,34 @@ describe('굴림', () => {
     expect(finalFace(7, 7)).toBe(7);
     expect(finalFace(1, 1)).toBe(1);
   });
+
+  it('액운이 붙은 굴림은 둘 가운데 낮은 눈을 써요', () => {
+    expect(finalFace(5, 9, 'low')).toBe(5);
+    expect(finalFace(9, 5, 'low')).toBe(5);
+    expect(finalFace(12, 12, 'low')).toBe(12);
+  });
+
+  it('운과 액운이 겹치면 서로 지워져 주사위 하나만 굴려요', () => {
+    expect(pickFor(false, false)).toBe('one');
+    expect(pickFor(true, false)).toBe('high');
+    expect(pickFor(false, true)).toBe('low');
+    expect(pickFor(true, true)).toBe('one');
+    expect(finalFace(5, 9, 'one')).toBe(5);
+  });
 });
 
 describe('확률 표시', () => {
-  const percents = (luck: boolean) => oddsFor(luck).map((o) => o.percent);
+  const percents = (pick: Pick) => oddsFor(pick).map((o) => o.percent);
 
   it('운을 걸지 않으면 8, 17, 17, 25, 25, 8퍼센트예요(눈 작은 답부터)', () => {
-    expect(percents(false)).toEqual([8, 17, 17, 25, 25, 8]);
+    expect(percents('one')).toEqual([8, 17, 17, 25, 25, 8]);
   });
 
   it('운을 하나 걸면(주사위 둘 가운데 높은 눈) 1, 6, 11, 27, 40, 16퍼센트예요', () => {
-    expect(percents(true)).toEqual([1, 6, 11, 27, 40, 16]);
+    expect(percents('high')).toEqual([1, 6, 11, 27, 40, 16]);
+  });
+
+  it('액운이 붙으면(주사위 둘 가운데 낮은 눈) 16, 28, 22, 23, 10, 1퍼센트예요', () => {
+    expect(percents('low')).toEqual([16, 28, 22, 23, 10, 1]);
   });
 });

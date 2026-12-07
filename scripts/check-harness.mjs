@@ -5,12 +5,11 @@ import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { launch } from './browser.mjs';
 
+// 모델에 보내는 지문은 세 가지입니다. 실패 쪽 셋은 fail, 겨우 성공은 open, 성공과 대성공은 clean을 씁니다.
 const VERDICT = {
-  noAnd: '[판정: 이 시도는 실패한다. 실패에 이르는 과정은 네가 사건과 묘사로 만든다. 다만 이 답변이 끝날 때는 시도한 일이 이루어지지 않았고, 상황이 전보다 나빠져 있다.]',
-  no: '[판정: 이 시도는 실패한다. 실패에 이르는 과정은 네가 사건과 묘사로 만든다. 다만 이 답변이 끝날 때는 시도한 일이 이루어지지 않은 채다.]',
-  yes: '[판정: 이 시도는 성공한다. 성공에 이르는 과정은 네가 사건과 묘사로 만든다. 다만 이 답변이 끝날 때는 조건이나 되묻기 없이 시도한 일이 이루어져 있다.]',
-  yesBut: '[판정: 이 시도는 성공한다. 성공에 이르는 과정은 네가 사건과 묘사로 만든다. 다만 이 답변이 끝날 때는 시도한 일이 이루어져 있고, 작은 문제가 하나 생겨 있다.]',
-  yesAnd: '[판정: 이 시도는 성공한다. 성공에 이르는 과정은 네가 사건과 묘사로 만든다. 다만 이 답변이 끝날 때는 시도한 일이 이루어져 있고, 뜻밖의 좋은 일이 하나 더 생겨 있다.]',
+  fail: '[판정: 이 시도는 실패한다. 실패에 이르는 과정은 네가 사건과 묘사로 만든다. 다만 이 답변이 끝날 때는 시도한 일이 이루어지지 않은 채다.]',
+  open: '[판정: 이 시도는 성공한다. 성공에 이르는 과정은 네가 사건과 묘사로 만든다. 다만 이 답변이 끝날 때는 시도한 일이 이루어지긴 했지만 완전하지는 않다. 아직 풀리지 않은 것이 하나 남아 있다.]',
+  clean: '[판정: 이 시도는 성공한다. 성공에 이르는 과정은 네가 사건과 묘사로 만든다. 다만 이 답변이 끝날 때는 조건이나 되묻기 없이 시도한 일이 이루어져 있다.]',
 };
 const url = pathToFileURL(resolve('harness/index.html')).href;
 /** 연습용 페이지에 처음부터 있는 말풍선의 지문입니다. 예전 문장이라, 지난 말풍선에도 배지가 붙는지 함께 확인합니다. */
@@ -95,7 +94,7 @@ check(room.luck === 1 && /^\d{4}-\d{2}-\d{2}$/.test(room.luckDay ?? ''), '채운
 await page.waitForTimeout(250);
 await page.screenshot({ path: 'artifacts/1-ready.png' });
 
-await forceFace(2);
+await forceFace(4);
 // 연출 시간은 페이지 안에서 잽니다: 굴리기 클릭부터 결과가 나오고 1, 12 연출(0.34초)이 끝날 때까지.
 const timing = page.evaluate(
   () =>
@@ -115,20 +114,21 @@ await panel.locator('[data-action="roll"]').click();
 const rollMs = Math.round(await timing);
 check(rollMs <= 1200, '굴림 연출이 1.2초 안에 끝나요(1, 12 연출 포함)', `${rollMs}ms`);
 await panel.locator('.status').filter({ hasNotText: '붙이고 있어요' }).waitFor();
-check((await panel.locator('.answer').textContent()) === '실패', '눈 2는 "실패"예요');
+check((await panel.locator('.answer').textContent()) === '아까운 실패', '눈 4는 "아까운 실패"예요');
+check((await panel.locator('.gain').textContent()).includes('운을 하나 얻어요'), '이 결과에 따라오는 규칙(운 하나)을 알려 줘요');
 check((await statusText()).includes('지문을 붙였어요'), '지문을 붙였다고 알려 줘요', await statusText());
-check((await textarea.inputValue()) === `${attempt} ${VERDICT.no}`, '입력창 끝에 공백 한 칸과 지문이 붙어요');
-check((await page.evaluate(() => window.__harness.appValue())) === `${attempt} ${VERDICT.no}`, '앱(연습용 페이지)이 값을 인식했어요');
+check((await textarea.inputValue()) === `${attempt} ${VERDICT.fail}`, '입력창 끝에 공백 한 칸과 지문이 붙어요(실패 쪽은 모두 같은 지문)');
+check((await page.evaluate(() => window.__harness.appValue())) === `${attempt} ${VERDICT.fail}`, '앱(연습용 페이지)이 값을 인식했어요');
 const caret = await textarea.evaluate((t) => [t.selectionStart, t.selectionEnd, document.activeElement === t]);
 check(caret[0] === attempt.length && caret[1] === attempt.length && caret[2], '포커스가 입력창으로 가고 커서가 지문 앞에 있어요', caret.join(','));
-check((await panel.locator('[role="status"]').textContent()).includes('주사위 결과 2'), 'aria-live로 결과를 알려요');
+check((await panel.locator('[role="status"]').textContent()).includes('주사위 결과 4'), 'aria-live로 결과를 알려요');
 await page.screenshot({ path: 'artifacts/2-result.png' });
 
 await page.mouse.click(5, 300);
 check(!(await panel.isVisible()), '바깥을 누르면 패널이 닫혀요');
 await diceButton.click();
 check((await panel.locator('[data-action="roll"]').count()) === 0, '대기 중인 판정이 있으면 새로 굴릴 수 없어요');
-check((await panel.locator('.answer').textContent()) === '실패', '버튼을 누르면 같은 결과를 다시 보여 줘요');
+check((await panel.locator('.answer').textContent()) === '아까운 실패', '버튼을 누르면 같은 결과를 다시 보여 줘요');
 await page.keyboard.press('Escape');
 
 const badgesBefore = await badgeCount();
@@ -138,10 +138,10 @@ check((await badgeCount()) === badgesBefore + 1, '보낸 말풍선에 배지가 
 const lastUser = page.locator('[data-key^="message-MESSAGE-h"]').last();
 check((await lastUser.locator('zeta-dice-badge').count()) === 1, '보낸 말풍선의 배지는 하나예요');
 await page.waitForTimeout(300);
-check((await lastUser.locator('zeta-dice-badge').getAttribute('data-label')) === '실패|2', '배지에 답 이름과 눈이 보여요');
-check((await lastUser.textContent()).includes(VERDICT.no), '원래 지문 글자는 말풍선에 그대로 남아 있어요(복사, 낭독기)');
+check((await lastUser.locator('zeta-dice-badge').getAttribute('data-label')) === '아까운 실패|4', '배지에 답 이름과 눈이 보여요(답 이름은 굴림 기록에서 가져와요)');
+check((await lastUser.textContent()).includes(VERDICT.fail), '원래 지문 글자는 말풍선에 그대로 남아 있어요(복사, 낭독기)');
 room = await stored();
-check(room.luck === 2 && room.pending === null, '"실패"를 보내 운이 하나 늘고(1 → 2) 대기가 풀렸어요', JSON.stringify({ luck: room.luck, pending: room.pending }));
+check(room.luck === 2 && room.pending === null, '"아까운 실패"를 보내 운이 하나 늘고(1 → 2) 대기가 풀렸어요', JSON.stringify({ luck: room.luck, pending: room.pending }));
 await page.screenshot({ path: 'artifacts/3-sent.png' });
 
 section('수용 기준 5: 입력 영역을 통째로 다시 그려도 버튼은 하나');
@@ -174,7 +174,7 @@ const perItem = await page.evaluate(() =>
 check(Math.max(...perItem) === 1, '어느 말풍선에도 배지가 두 개 붙지 않아요', perItem.join(','));
 check((await badgeCount()) === verdictBubbles, '지문이 있는 말풍선마다 배지가 하나씩 다시 붙어요', `${await badgeCount()}/${verdictBubbles}`);
 check(
-  (await page.locator('[data-key^="message-MESSAGE-h"] zeta-dice-badge').last().getAttribute('data-label')) === '실패|2',
+  (await page.locator('[data-key^="message-MESSAGE-h"] zeta-dice-badge').last().getAttribute('data-label')) === '아까운 실패|4',
   '다시 만든 말풍선에도 눈이 보여요',
 );
 
@@ -201,7 +201,7 @@ await page.screenshot({ path: 'artifacts/5-twelve.png' });
 await page.keyboard.press('Escape');
 await send();
 room = await stored();
-check(room.luck === 1 && room.pending === null, '성공 쪽을 보내면 운이 늘지 않아요');
+check(room.luck === 2 && room.pending === null, '"대성공"을 보내면 운을 하나 얻어요(1 → 2)', JSON.stringify({ luck: room.luck }));
 
 section('주입 방법 2: 브라우저 입력만 인식하는 앱');
 await page.evaluate(() => window.__harness.setInputMode('trusted'));
@@ -209,9 +209,11 @@ await textarea.focus();
 await page.keyboard.type('살금살금 다가간다');
 await rollWith(7);
 check((await statusText()).includes('지문을 붙였어요'), 'value setter가 무시되면 execCommand로 붙여요');
-check((await page.evaluate(() => window.__harness.appValue())).endsWith(VERDICT.yesBut), '앱이 지문을 인식했어요');
+check((await page.evaluate(() => window.__harness.appValue())).endsWith(VERDICT.open), '앱이 지문을 인식했어요("겨우 성공"의 지문)');
 await page.keyboard.press('Escape');
 await send();
+room = await stored();
+check(room.luck === 2, '"겨우 성공"을 보내면 운은 그대로예요', JSON.stringify({ luck: room.luck }));
 
 section('모두 실패: 키 입력만 인식하는 앱');
 await page.evaluate(() => window.__harness.setInputMode('keys'));
@@ -220,8 +222,9 @@ await page.keyboard.type('abc');
 await rollWith(1);
 const fallback = await statusText();
 check(/복사해 뒀어요|복사해서/.test(fallback), '붙이지 못하면 복사하거나 직접 복사하라고 안내해요', fallback);
-check((await panel.locator('.verdict-copy').textContent()) === VERDICT.noAnd, '붙여넣을 지문을 보여 줘요');
+check((await panel.locator('.verdict-copy').textContent()) === VERDICT.fail, '붙여넣을 지문을 보여 줘요');
 check((await panel.locator('.die').getAttribute('data-crit')) === 'low', '1은 다른 연출(data-crit=low)을 써요');
+check((await panel.locator('.gain').textContent()).includes('액운'), '"대실패"를 보내면 액운이 붙는다고 알려 줘요');
 check(!(await page.evaluate(() => window.__harness.appValue())).includes('[판정'), '앱의 값은 그대로예요');
 await page.screenshot({ path: 'artifacts/6-fallback.png' });
 
@@ -231,7 +234,7 @@ check((await panel.textContent()).includes('건 운은 돌아오지 않고'), '�
 await panel.locator('[data-action="drop"]').click();
 await page.waitForTimeout(100);
 room = await stored();
-check(room.pending === null && room.luck === 1, '내려놓으면 대기가 풀리고 운을 얻지 못해요(대실패였지만 그대로 1)');
+check(room.pending === null && room.luck === 2 && room.curse === undefined, '내려놓으면 대기가 풀리고, 보내지 않았으니 액운도 붙지 않아요', JSON.stringify({ luck: room.luck, curse: room.curse }));
 check(room.history.at(-1)?.outcome === 'dropped', '기록에 내려놓은 굴림이 남아요');
 await page.keyboard.press('Escape');
 await page.evaluate(() => window.__harness.setInputMode('all'));
@@ -249,7 +252,7 @@ await diceButton.click();
 await diceButton.click();
 await panel.locator('[data-action="reinsert"]').click();
 await panel.locator('.status').filter({ hasNotText: '붙이고 있어요' }).waitFor();
-check((await textarea.inputValue()).endsWith(VERDICT.yes), '"지문 다시 붙이기"로 같은 결과를 다시 넣어요');
+check((await textarea.inputValue()).endsWith(VERDICT.clean), '"지문 다시 붙이기"로 같은 결과를 다시 넣어요');
 await page.keyboard.press('Escape');
 await textarea.press('Enter');
 await page.waitForTimeout(400);
@@ -365,6 +368,48 @@ await page.waitForTimeout(150);
 room = await stored();
 check(room.luck === 2 && room.luckDay === today, '운이 남아 있으면 더해 주지 않고 날짜만 바꿔요', JSON.stringify({ luck: room.luck, luckDay: room.luckDay }));
 await page.keyboard.press('Escape');
+
+section('액운: 대실패의 "하나 더"는 다음 굴림에 실려요');
+await page.evaluate((day) => chrome.storage.local.set({ 'room:harness-room-a': { luck: 1, luckDay: day, pending: null, history: [] } }), today);
+await page.waitForTimeout(200);
+await textarea.fill('*난간 위로 뛰어오른다.*');
+await rollWith(1);
+check((await panel.locator('.answer').textContent()) === '대실패', '눈 1은 "대실패"예요');
+await page.keyboard.press('Escape');
+await send();
+room = await stored();
+check(room.curse === true && room.luck === 1 && room.pending === null, '"대실패"를 보내면 액운이 붙고 운은 그대로예요', JSON.stringify({ luck: room.luck, curse: room.curse }));
+await textarea.fill('*다시 한 번 뛰어오른다.*');
+await diceButton.click();
+check((await panel.locator('.curse').textContent()).includes('낮은 눈'), '굴리기 전에 액운이 붙었다고 알려 줘요');
+const cursePcts = await panel.locator('.odds .pct').allTextContents();
+check(cursePcts.join(',') === '1%,10%,23%,22%,28%,16%', '액운이 붙으면 확률이 바뀌어요(주사위 둘 가운데 낮은 눈)', cursePcts.join(','));
+await panel.locator('[data-action="toggle-bet"]').click();
+const washedPcts = await panel.locator('.odds .pct').allTextContents();
+check(washedPcts.join(',') === '8%,25%,25%,17%,17%,8%', '운을 걸면 액운과 서로 지워져 주사위 하나의 확률로 돌아와요', washedPcts.join(','));
+await panel.locator('[data-action="toggle-bet"]').click();
+await page.waitForTimeout(250);
+await page.screenshot({ path: 'artifacts/8-curse.png' });
+await forceFace(11);
+await forceFace(3);
+await panel.locator('[data-action="roll"]').click();
+await panel.locator('.status').filter({ hasNotText: '붙이고 있어요' }).waitFor();
+check((await panel.locator('.answer').textContent()) === '실패', '눈 11과 3 가운데 낮은 3을 써서 "실패"예요');
+check((await panel.locator('.detail').textContent()).startsWith('눈 11 · 3 가운데 낮은 3'), '두 눈과 쓰인 눈을 함께 보여 줘요');
+const cursedPair = await panel.locator('.dice-pair .die').evaluateAll((dice) =>
+  dice.map((d) => `${d.querySelector('b').textContent}${d.hasAttribute('data-dropped') ? ':버림' : ''}`),
+);
+check(cursedPair.join(',') === '11:버림,3', '쓰지 않은 높은 눈을 흐리게 보여 줘요', cursedPair.join(','));
+await page.screenshot({ path: 'artifacts/9-curse-result.png' });
+await page.keyboard.press('Escape');
+await send();
+room = await stored();
+check(room.curse === undefined && room.pending === null && room.luck === 1, '액운이 붙은 굴림을 보내면 액운이 사라져요', JSON.stringify({ luck: room.luck, curse: room.curse }));
+await page.waitForTimeout(300);
+check(
+  (await page.locator('[data-key^="message-MESSAGE-h"] zeta-dice-badge').last().getAttribute('data-label')) === '실패|3',
+  '배지에는 쓰인 눈이 보여요',
+);
 
 section('콘솔');
 check(errors.length === 0, '페이지 오류나 콘솔 오류가 없어요', errors.join(' | '));

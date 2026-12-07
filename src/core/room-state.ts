@@ -1,4 +1,4 @@
-import { answerById, answerForFace, finalFace } from './dice';
+import { answerById, answerForFace, finalFace, pickFor } from './dice';
 import { DAILY_LUCK, DAY_STARTS_AT_HOUR, DIE_FACES, MAX_LUCK, type AnswerId } from './dice-table';
 
 /** 굴렸지만 아직 전송하지 않은 판정입니다. 이것이 있으면 새로 굴릴 수 없습니다. */
@@ -7,12 +7,15 @@ export interface PendingRoll {
   /** 첫 번째 주사위의 눈 */
   face: number;
   /**
-   * 운을 걸어 함께 굴린 두 번째 주사위의 눈. 운을 걸지 않았으면 없습니다.
+   * 함께 굴린 두 번째 주사위의 눈. 운을 걸었거나 액운이 붙었을 때만 있습니다.
+   * 운과 액운이 겹치면 서로 지워져 주사위 하나만 굴리므로 없습니다.
    * 눈에 1을 더하던 예전 기록은 luckUsed가 참인데 이 값이 없습니다.
    */
   second?: number;
   luckUsed: boolean;
-  /** 판정에 쓰인 눈. 주사위가 둘이면 높은 쪽입니다. */
+  /** 액운이 붙은 굴림이면 참입니다. 운을 걸지 않았다면 두 눈 가운데 낮은 쪽을 씁니다. */
+  cursed?: boolean;
+  /** 판정에 쓰인 눈. 주사위가 둘이면 운을 건 굴림은 높은 쪽, 액운이 붙은 굴림은 낮은 쪽입니다. */
   final: number;
   answerId: AnswerId;
   rolledAt: number;
@@ -26,6 +29,7 @@ export interface RollRecord {
   face: number;
   second?: number;
   luckUsed: boolean;
+  cursed?: boolean;
   final: number;
   answerId: AnswerId;
   rolledAt: number;
@@ -39,6 +43,11 @@ export interface RoomState {
   luck: number;
   /** 운을 마지막으로 채운 날(luckDayOf의 값). 한 번도 채운 적이 없으면 없습니다. */
   luckDay?: string;
+  /**
+   * 액운. 대실패가 붙은 메시지를 보내면 생기고, 다음 굴림의 메시지를 보내면 사라집니다.
+   * 없을 때는 필드 자체를 두지 않습니다.
+   */
+  curse?: true;
   pending: PendingRoll | null;
   history: RollRecord[];
 }
@@ -52,7 +61,7 @@ export function emptyRoom(): RoomState {
 export interface RollRequest {
   id: string;
   face: number;
-  /** 운을 걸었을 때 함께 굴린 두 번째 눈 */
+  /** 주사위를 둘 굴릴 때(운을 걸었거나 액운이 붙었을 때) 함께 굴린 두 번째 눈 */
   second?: number;
   luckUsed: boolean;
   rolledAt: number;
@@ -63,19 +72,25 @@ export type RollOutcome =
   | { ok: true; state: RoomState; pending: PendingRoll }
   | { ok: false; reason: 'pending' | 'no-luck' | 'no-second' };
 
-/** 굴림을 시작합니다. 대기 중인 판정이 있으면 거절하고, 건 운은 이 순간 소모됩니다. */
+/**
+ * 굴림을 시작합니다. 대기 중인 판정이 있으면 거절하고, 건 운은 이 순간 소모됩니다.
+ * 액운은 여기서 지우지 않습니다. 메시지를 보내야 사라지므로, 판정을 내려놓아도 액운은 남습니다.
+ */
 export function startRoll(state: RoomState, req: RollRequest): RollOutcome {
   if (state.pending) return { ok: false, reason: 'pending' };
   if (req.luckUsed && state.luck < 1) return { ok: false, reason: 'no-luck' };
-  if (req.luckUsed && req.second === undefined) return { ok: false, reason: 'no-second' };
-  // 운을 걸지 않았으면 두 번째 눈이 와도 쓰지 않습니다.
-  const second = req.luckUsed ? req.second : undefined;
-  const final = finalFace(req.face, second);
+  const cursed = state.curse === true;
+  const pick = pickFor(req.luckUsed, cursed);
+  if (pick !== 'one' && req.second === undefined) return { ok: false, reason: 'no-second' };
+  // 주사위를 하나만 굴리는 굴림이면 두 번째 눈이 와도 쓰지 않습니다.
+  const second = pick === 'one' ? undefined : req.second;
+  const final = finalFace(req.face, second, pick);
   const pending: PendingRoll = {
     id: req.id,
     face: req.face,
     ...(second === undefined ? {} : { second }),
     luckUsed: req.luckUsed,
+    ...(cursed ? { cursed: true } : {}),
     final,
     answerId: answerForFace(final).id,
     rolledAt: req.rolledAt,
@@ -88,20 +103,26 @@ export function startRoll(state: RoomState, req: RollRequest): RollOutcome {
   };
 }
 
-/** 지문이 든 메시지가 전송됐습니다. 대기를 풀고, 실패 쪽 답이면 운을 하나 줍니다(최대 3). */
+/**
+ * 지문이 든 메시지가 전송됐습니다. 대기를 풀고, 답에 따라오는 규칙을 적용합니다.
+ * 운은 표(dice-table.ts)의 luck만큼 얻고(최대 3), 액운은 이 답이 대실패일 때만 남습니다.
+ * 액운이 붙은 굴림을 보냈다면 그 액운은 여기서 사라집니다.
+ */
 export function confirmSent(state: RoomState, rollId: string, at: number): RoomState {
   const pending = state.pending;
   if (!pending || pending.id !== rollId) return state;
-  const gain = answerById(pending.answerId).family === 'no' ? 1 : 0;
+  const answer = answerById(pending.answerId);
+  const { curse: _lifted, ...rest } = state;
   return {
-    ...state,
-    luck: Math.min(MAX_LUCK, state.luck + gain),
+    ...rest,
+    luck: Math.min(MAX_LUCK, state.luck + answer.luck),
+    ...(answer.curse ? { curse: true as const } : {}),
     pending: null,
     history: pushHistory(state.history, toRecord(pending, 'sent', at)),
   };
 }
 
-/** 판정을 내려놓습니다. 건 운은 돌아오지 않고, 실패였어도 운을 얻지 못합니다. */
+/** 판정을 내려놓습니다. 건 운은 돌아오지 않고, 이 답으로 얻을 운도 받지 못합니다. 붙어 있던 액운은 그대로 남습니다. */
 export function dropPending(state: RoomState, at: number): RoomState {
   if (!state.pending) return state;
   return {
@@ -152,6 +173,7 @@ export function normalizeRoom(raw: unknown): RoomState {
   return {
     luck: Math.max(0, Math.min(MAX_LUCK, Math.floor(luck))),
     ...(typeof raw.luckDay === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(raw.luckDay) ? { luckDay: raw.luckDay } : {}),
+    ...(raw.curse === true ? { curse: true as const } : {}),
     pending: isPending(raw.pending) ? raw.pending : null,
     history: Array.isArray(raw.history)
       ? raw.history.filter(isRecord).slice(-HISTORY_LIMIT)
@@ -180,6 +202,7 @@ function isRoll(v: unknown): v is Record<string, unknown> {
     typeof v.final === 'number' &&
     (v.second === undefined || (typeof v.second === 'number' && v.second >= 1 && v.second <= DIE_FACES)) &&
     typeof v.luckUsed === 'boolean' &&
+    (v.cursed === undefined || typeof v.cursed === 'boolean') &&
     typeof v.answerId === 'string' &&
     typeof v.rolledAt === 'number' &&
     v.final >= 1 &&
