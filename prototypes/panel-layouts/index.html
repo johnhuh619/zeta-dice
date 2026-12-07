@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>운명의 주사위 — 오른쪽 패널 배치 시안 4종</title>
+    <title>운명의 주사위 — 오른쪽 패널 배치 시안 5종</title>
     <style>
       :root {
         --bg: #0f0f10;
@@ -179,6 +179,37 @@
         border: 1px dashed rgba(138, 107, 255, 0.5);
       }
 
+      .wire-motion-arc {
+        position: absolute;
+        left: 14px;
+        top: 14px;
+        width: 44px;
+        height: 54px;
+        border-top: 1.5px dashed rgba(138, 107, 255, 0.55);
+        border-right: 1.5px dashed rgba(138, 107, 255, 0.35);
+        border-top-right-radius: 28px;
+      }
+
+      .wire-bottom-dock {
+        margin-top: auto;
+        display: flex;
+        align-items: center;
+        gap: 5px;
+      }
+
+      .wire-mini-disc {
+        width: 24px;
+        height: 24px;
+        border-radius: 50%;
+        flex-shrink: 0;
+        background: radial-gradient(circle, rgba(138, 107, 255, 0.55), rgba(91, 43, 240, 0.14) 72%);
+        border: 1px solid rgba(138, 107, 255, 0.6);
+      }
+
+      .card.is-featured {
+        border-color: rgba(138, 107, 255, 0.32);
+      }
+
       .card-info {
         flex: 1;
         min-width: 0;
@@ -253,11 +284,11 @@
   <body>
     <main class="page">
       <header class="header">
-        <span class="kicker">제타 크롬 익스텐션 · 우측 400px 패널 시안</span>
-        <h1>운명의 주사위 패널 배치 시안 4종</h1>
+        <span class="kicker">제타 크롬 익스텐션 · 우측 여백 패널 시안</span>
+        <h1>운명의 주사위 패널 배치 시안 5종</h1>
         <p class="subtitle">
-          제타 채팅 칸(가운데 480px) 오른쪽 여백에 얹는 네 가지 다른 공간 구조예요.
-          각 페이지 왼쪽 아래의 상태 전환기로 대기·굴리는 중·결과(평소/12/1)·설정을 바로 비교해 볼 수 있어요.
+          제타 채팅 칸(가운데 480px) 오른쪽 여백에 얹는 다섯 가지 공간 구조예요.
+          시안 E는 적대적 검토를 반영해 평소에는 입력창 옆 작은 판만 두고 굴리는 순간에만 움직임을 크게 써요.
         </p>
       </header>
 
@@ -378,6 +409,38 @@
           <div class="card-foot">
             <span>d.html 열기</span>
             <span>여백 융합 · 모듈형 →</span>
+          </div>
+        </a>
+
+        <a class="card is-featured" href="./e.html">
+          <div class="card-top">
+            <div class="wire" aria-hidden="true">
+              <div class="wire-motion-arc"></div>
+              <div class="wire-bottom-dock">
+                <div class="wire-mini-disc"></div>
+                <div style="flex:1;display:flex;flex-direction:column;gap:3px">
+                  <div class="wire-box" style="height:6px"></div>
+                  <div class="wire-box" style="height:6px;width:72%"></div>
+                </div>
+              </div>
+            </div>
+            <div class="card-info">
+              <div class="card-code">시안 E · 검토 반영</div>
+              <h2 class="card-title">움직임만 크게</h2>
+              <p class="card-desc">
+                큰 상자를 없애고 여백은 비워 둬요. 입력창 옆에 작은 판 하나만 두었다가 굴리는 순간에만 여백 전체를 투명 무대로 써요.
+              </p>
+            </div>
+          </div>
+          <div class="traits">
+            <div class="trait"><strong>평소</strong> 입력창 옆 130px 작은 판</div>
+            <div class="trait"><strong>굴림 시</strong> 확대형 / 비행형 전환</div>
+            <div class="trait"><strong>기록·설정</strong> 위로 펼쳐지는 접이식 카드</div>
+            <div class="trait"><strong>접기</strong> 굴려도 열리지 않는 알약</div>
+          </div>
+          <div class="card-foot">
+            <span>e.html 열기</span>
+            <span>여백 최소화 · 동적 모션 →</span>
           </div>
         </a>
       </section>

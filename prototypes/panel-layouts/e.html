@@ -1,0 +1,265 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>시안 E · 움직임만 크게 — 운명의 주사위</title>
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "https://unpkg.com/three@0.170.0/build/three.module.js"
+        }
+      }
+    </script>
+    <link rel="stylesheet" href="./shared.css" />
+    <link rel="stylesheet" href="./e.css" />
+  </head>
+  <body>
+    <div class="zeta-shell">
+      <div class="zeta-left-margin" aria-hidden="true"></div>
+      <main class="zeta-chat" id="zeta-chat"></main>
+
+      <section class="zeta-right-slot" id="right-slot" aria-label="운명의 주사위">
+        <div class="e-root" id="e-root" data-mode="zoom" data-theme="obsidian">
+          <!-- 여백 전체를 쓰는 투명 3D 무대 (레이아웃을 밀지 않음) -->
+          <div class="e-stage-layer" id="e-stage-layer">
+            <div class="e-special-pulse" id="e-special-pulse" aria-hidden="true"></div>
+            <div class="e-stage-transform" id="e-stage-transform">
+              <div class="e-stage-canvas-host" id="e-stage-canvas-host"></div>
+              <div class="e-fallback" id="e-fallback" aria-hidden="true">
+                <div class="e-fallback-board">
+                  <div class="e-fallback-die">
+                    <span class="e-fallback-num" id="e-fallback-num">10</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 채팅 입력창 바로 옆(여백 왼쪽 아래)에 붙는 최소 도크 -->
+          <div class="e-dock" id="e-dock">
+            <!-- 작은 판 위쪽으로 열리는 카드(기록과 확률 / 설정) -->
+            <div class="e-popover-wrap" id="e-popover-wrap">
+              <section
+                class="e-card e-history-card"
+                id="e-history-card"
+                aria-label="기록과 확률"
+                hidden
+              >
+                <div class="e-card-head">
+                  <span class="e-card-title">기록과 확률</span>
+                  <button
+                    type="button"
+                    class="e-icon-close"
+                    id="btn-close-history"
+                    aria-label="기록과 확률 닫기"
+                  >
+                    <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                      <path
+                        d="M4 4l8 8M12 4l-8 8"
+                        stroke="currentColor"
+                        stroke-width="1.5"
+                        stroke-linecap="round"
+                      />
+                    </svg>
+                  </button>
+                </div>
+
+                <div class="e-card-body">
+                  <div class="e-summary-row">
+                    <span class="e-summary-main" id="e-summary-main">총 9번 · 성공 56%</span>
+                    <span class="e-summary-sub" id="e-summary-sub">성공 5 · 실패 4</span>
+                  </div>
+
+                  <div class="e-section">
+                    <div class="e-sec-head">
+                      <span class="e-sec-label">이번 방의 흐름</span>
+                      <span class="e-sec-meta">위 성공 · 아래 실패</span>
+                    </div>
+                    <div class="e-flow-box">
+                      <div class="e-flow-midline" aria-hidden="true"></div>
+                      <div class="e-flow-strip" id="e-flow-strip"></div>
+                    </div>
+                    <div class="e-flow-detail" id="e-flow-detail"></div>
+                  </div>
+
+                  <div class="e-section">
+                    <div class="e-sec-head">
+                      <span class="e-sec-label">결과별 확률</span>
+                      <span class="e-sec-meta" id="e-prob-mode">기본 확률</span>
+                    </div>
+                    <div class="e-prob-list" id="e-prob-list"></div>
+                    <p class="e-prob-note">
+                      실패한 메시지를 보내면 운을 하나 얻어요. 운을 쓰면 1은 0%, 12는 17%가 돼요.
+                    </p>
+                  </div>
+
+                  <p class="e-principle" id="e-principle"></p>
+                </div>
+              </section>
+
+              <section
+                class="e-card e-settings-card"
+                id="e-settings-card"
+                aria-label="설정"
+                hidden
+              >
+                <div class="e-card-head">
+                  <span class="e-card-title">설정</span>
+                  <button
+                    type="button"
+                    class="e-icon-close"
+                    id="btn-close-settings"
+                    aria-label="설정 닫기"
+                  >
+                    <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                      <path
+                        d="M4 4l8 8M12 4l-8 8"
+                        stroke="currentColor"
+                        stroke-width="1.5"
+                        stroke-linecap="round"
+                      />
+                    </svg>
+                  </button>
+                </div>
+
+                <div class="e-card-body">
+                  <div class="e-section">
+                    <div class="e-sec-head">
+                      <span class="e-sec-label">주사위와 판</span>
+                    </div>
+                    <div class="e-skin-grid" id="e-skin-grid"></div>
+                  </div>
+
+                  <div class="e-section">
+                    <div class="e-sec-head">
+                      <span class="e-sec-label">연출</span>
+                    </div>
+                    <div class="e-seg" id="e-motion-seg"></div>
+                    <p class="e-set-hint" id="e-motion-hint"></p>
+                  </div>
+
+                  <div class="e-set-row">
+                    <div>
+                      <div class="e-set-row-title">익스텐션 사용</div>
+                      <div class="e-set-row-sub">끄면 입력창 주사위 버튼도 쉬어요.</div>
+                    </div>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked="true"
+                      class="ui-switch"
+                      id="e-switch-ext"
+                      aria-label="익스텐션 켜고 끄기"
+                    ></button>
+                  </div>
+
+                  <div class="e-set-row">
+                    <div>
+                      <div class="e-set-row-title">패널 접기</div>
+                      <div class="e-set-row-sub">접어 두면 굴려도 열리지 않아요.</div>
+                    </div>
+                    <button type="button" class="e-mini-btn" id="btn-collapse">접기</button>
+                  </div>
+                </div>
+              </section>
+            </div>
+
+            <div class="e-off-bar" id="e-off-bar" hidden>
+              <span>익스텐션이 꺼져 있어요.</span>
+              <button type="button" class="e-turn-on-btn" id="btn-turn-on">켜기</button>
+            </div>
+
+            <!-- 작은 판 위 한 줄: 접이식 기록과 확률 + 톱니 설정 버튼 -->
+            <div class="e-top-bar">
+              <button
+                type="button"
+                class="e-history-trigger"
+                id="btn-toggle-history"
+                aria-expanded="false"
+                aria-controls="e-history-card"
+              >
+                <span>기록과 확률</span>
+                <svg class="e-chevron" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                  <path
+                    d="M4.5 9.5L8 6l3.5 3.5"
+                    stroke="currentColor"
+                    stroke-width="1.5"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  />
+                </svg>
+              </button>
+
+              <button
+                type="button"
+                class="e-gear-btn"
+                id="btn-toggle-settings"
+                aria-label="설정"
+                aria-expanded="false"
+                aria-controls="e-settings-card"
+                title="설정"
+              >
+                <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                  <path
+                    d="M10 12.6a2.6 2.6 0 1 0 0-5.2 2.6 2.6 0 0 0 0 5.2Z"
+                    stroke="currentColor"
+                    stroke-width="1.5"
+                  />
+                  <path
+                    d="M16.2 12.2a1.2 1.2 0 0 0 .24 1.32l.04.04a1.45 1.45 0 1 1-2.05 2.05l-.04-.04a1.2 1.2 0 0 0-1.32-.24 1.2 1.2 0 0 0-.73 1.1v.12a1.45 1.45 0 0 1-2.9 0v-.06a1.2 1.2 0 0 0-.79-1.1 1.2 1.2 0 0 0-1.32.24l-.04.04a1.45 1.45 0 1 1-2.05-2.05l.04-.04a1.2 1.2 0 0 0 .24-1.32 1.2 1.2 0 0 0-1.1-.73h-.12a1.45 1.45 0 0 1 0-2.9h.06a1.2 1.2 0 0 0 1.1-.79 1.2 1.2 0 0 0-.24-1.32l-.04-.04a1.45 1.45 0 1 1 2.05-2.05l.04.04a1.2 1.2 0 0 0 1.32.24h.06a1.2 1.2 0 0 0 .73-1.1v-.12a1.45 1.45 0 0 1 2.9 0v.06a1.2 1.2 0 0 0 .73 1.1 1.2 1.2 0 0 0 1.32-.24l.04-.04a1.45 1.45 0 1 1 2.05 2.05l-.04.04a1.2 1.2 0 0 0-.24 1.32v.06a1.2 1.2 0 0 0 1.1.73h.12a1.45 1.45 0 0 1 0 2.9h-.06a1.2 1.2 0 0 0-1.1.73Z"
+                    stroke="currentColor"
+                    stroke-width="1.35"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  />
+                </svg>
+              </button>
+            </div>
+
+            <!-- 작은 주사위 판 자리 + 한 줄 정보(마지막 결과, 운과 운 걸기) -->
+            <div class="e-idle-row">
+              <div
+                class="e-board-anchor"
+                id="e-board-anchor"
+                role="img"
+                aria-label="마지막 주사위 결과"
+              ></div>
+
+              <div class="e-info-col">
+                <div class="e-result-line" id="e-result-line">
+                  <span class="e-result-text">10 · 예</span>
+                </div>
+
+                <div class="e-luck-bar">
+                  <span class="e-luck-label" id="e-luck-label">운 2</span>
+                  <div class="e-luck-pips" id="e-luck-pips" aria-hidden="true"></div>
+                </div>
+
+                <button type="button" class="e-luck-bet-btn" id="btn-bet-luck">
+                  운 하나 쓰고 눈에 +1
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- 접힌 상태 / 여백 280px 미만 자동 접힘 알약 -->
+          <div class="e-collapsed-wrap" id="e-collapsed-wrap" hidden>
+            <span class="e-narrow-tip" id="e-narrow-tip" hidden>창을 넓히면 열려요</span>
+            <button
+              type="button"
+              class="e-collapsed-pill"
+              id="btn-expand-pill"
+              aria-label="운명의 주사위 펼치기"
+            >
+              <span class="e-pill-dot" aria-hidden="true"></span>
+              <span id="e-pill-text">운 2</span>
+            </button>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <script type="module" src="./e.js"></script>
+  </body>
+</html>
