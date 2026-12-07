@@ -33,11 +33,16 @@ describe('지문 찾기', () => {
     expect(findVerdicts(no.verdict).map((m) => m.answer.id)).toEqual(['no']);
   });
 
-  it('예전에 보내던 짧은 지문도 같은 답으로 찾아요', () => {
+  it('예전에 보내던 지문도 같은 답으로 찾아요', () => {
     const text = 'a [판정: 이 시도는 실패한다.] b [판정: 이 시도는 성공한다.]';
     const found = findVerdicts(text);
     expect(found.map((m) => m.answer.id)).toEqual(['no', 'yes']);
     expect(text.slice(found[0]!.start, found[0]!.end)).toBe('[판정: 이 시도는 실패한다.]');
+    for (const answer of ANSWERS) {
+      for (const former of answer.formerVerdicts ?? []) {
+        expect(findVerdicts(`앞 ${former} 뒤`).map((m) => m.answer.id)).toEqual([answer.id]);
+      }
+    }
   });
 
   it('한 글에 여러 지문이 있으면 앞에서부터 위치와 함께 돌려줘요', () => {

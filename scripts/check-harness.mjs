@@ -6,13 +6,15 @@ import { pathToFileURL } from 'node:url';
 import { launch } from './browser.mjs';
 
 const VERDICT = {
-  noAnd: '[판정: 이 시도는 실패한다. 게다가 상황이 전보다 나빠진다.]',
-  no: '[판정: 이 시도는 실패한다. 무엇 때문에 실패하는지는 네가 정해서 장면에 쓴다.]',
-  yes: '[판정: 이 시도는 성공한다. 무엇 덕분에 성공하는지는 네가 정해서 장면에 쓴다.]',
-  yesBut: '[판정: 이 시도는 성공한다. 다만 작은 문제가 하나 따라온다.]',
-  yesAnd: '[판정: 이 시도는 성공한다. 게다가 뜻밖의 좋은 일이 하나 더 생긴다.]',
+  noAnd: '[판정: 이 시도는 실패한다. 실패에 이르는 과정은 네가 사건과 묘사로 만든다. 다만 이 답변이 끝날 때는 시도한 일이 이루어지지 않았고, 상황이 전보다 나빠져 있다.]',
+  no: '[판정: 이 시도는 실패한다. 실패에 이르는 과정은 네가 사건과 묘사로 만든다. 다만 이 답변이 끝날 때는 시도한 일이 이루어지지 않은 채다.]',
+  yes: '[판정: 이 시도는 성공한다. 성공에 이르는 과정은 네가 사건과 묘사로 만든다. 다만 이 답변이 끝날 때는 조건이나 되묻기 없이 시도한 일이 이루어져 있다.]',
+  yesBut: '[판정: 이 시도는 성공한다. 성공에 이르는 과정은 네가 사건과 묘사로 만든다. 다만 이 답변이 끝날 때는 시도한 일이 이루어져 있고, 작은 문제가 하나 생겨 있다.]',
+  yesAnd: '[판정: 이 시도는 성공한다. 성공에 이르는 과정은 네가 사건과 묘사로 만든다. 다만 이 답변이 끝날 때는 시도한 일이 이루어져 있고, 뜻밖의 좋은 일이 하나 더 생겨 있다.]',
 };
 const url = pathToFileURL(resolve('harness/index.html')).href;
+/** 연습용 페이지에 처음부터 있는 말풍선의 지문입니다. 예전 문장이라, 지난 말풍선에도 배지가 붙는지 함께 확인합니다. */
+const SEED_VERDICT = '[판정: 이 시도는 실패한다. 게다가 상황이 전보다 나빠진다.]';
 mkdirSync('artifacts', { recursive: true });
 
 let failures = 0;
@@ -154,7 +156,7 @@ check(size?.width === 32 && size?.height === 32, '버튼 크기가 32px이에요
 section('수용 기준 6: 말풍선을 지웠다 다시 만들어도 배지는 한 번만');
 const verdictBubbles = await page.evaluate(
   (vs) => [...document.querySelectorAll('[data-key]')].filter((el) => vs.some((v) => el.textContent.includes(v))).length,
-  Object.values(VERDICT),
+  [...Object.values(VERDICT), SEED_VERDICT],
 );
 for (let i = 0; i < 3; i++) {
   await page.locator('[data-tool="recreate"]').click();
@@ -294,7 +296,7 @@ await page.evaluate(() => chrome.storage.local.set({ enabled: false }));
 await page.waitForTimeout(200);
 check((await page.locator('zeta-dice-button, zeta-dice-badge, zeta-dice-panel').count()) === 0, '끄면 버튼과 배지가 사라져요');
 const restored = await page.evaluate(() => document.querySelector('[data-index="24"] p').innerHTML);
-check(restored.endsWith(VERDICT.noAnd) && !restored.includes('zeta-dice'), '끄면 말풍선 글이 원래대로 돌아와요');
+check(restored.endsWith(SEED_VERDICT) && !restored.includes('zeta-dice'), '끄면 말풍선 글이 원래대로 돌아와요');
 await page.evaluate(() => chrome.storage.local.set({ enabled: true }));
 await page.waitForTimeout(200);
 check((await page.locator('zeta-dice-button').count()) === 1 && (await badgeCount()) > 0, '다시 켜면 버튼과 배지가 돌아와요');

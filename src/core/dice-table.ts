@@ -31,6 +31,13 @@ export interface Answer {
   note: string;
 }
 
+/**
+ * 여섯 지문은 같은 틀을 씁니다. 판정은 "이 답변이 끝날 때 어디에 와 있는지"만 정하고,
+ * 거기에 이르는 사건과 묘사는 모델이 만듭니다. 답마다 달라지는 것은 끝점 문장뿐입니다.
+ */
+const SUCCESS = '[판정: 이 시도는 성공한다. 성공에 이르는 과정은 네가 사건과 묘사로 만든다. 다만 이 답변이 끝날 때는 ';
+const FAILURE = '[판정: 이 시도는 실패한다. 실패에 이르는 과정은 네가 사건과 묘사로 만든다. 다만 이 답변이 끝날 때는 ';
+
 /** 눈이 작은 것부터 큰 것 순서입니다. 구간은 1부터 12까지 빈틈없이 이어져야 합니다. */
 export const ANSWERS: readonly Answer[] = [
   {
@@ -39,7 +46,8 @@ export const ANSWERS: readonly Answer[] = [
     family: 'no',
     from: 1,
     to: 1,
-    verdict: '[판정: 이 시도는 실패한다. 게다가 상황이 전보다 나빠진다.]',
+    verdict: `${FAILURE}시도한 일이 이루어지지 않았고, 상황이 전보다 나빠져 있다.]`,
+    formerVerdicts: ['[판정: 이 시도는 실패한다. 게다가 상황이 전보다 나빠진다.]'],
     note: '실패하고, 상황이 전보다 나빠져요.',
   },
   {
@@ -48,8 +56,11 @@ export const ANSWERS: readonly Answer[] = [
     family: 'no',
     from: 2,
     to: 3,
-    verdict: '[판정: 이 시도는 실패한다. 무엇 때문에 실패하는지는 네가 정해서 장면에 쓴다.]',
-    formerVerdicts: ['[판정: 이 시도는 실패한다.]'],
+    verdict: `${FAILURE}시도한 일이 이루어지지 않은 채다.]`,
+    formerVerdicts: [
+      '[판정: 이 시도는 실패한다. 무엇 때문에 실패하는지는 네가 정해서 장면에 쓴다.]',
+      '[판정: 이 시도는 실패한다.]',
+    ],
     note: '이번 시도는 실패해요.',
   },
   {
@@ -58,7 +69,8 @@ export const ANSWERS: readonly Answer[] = [
     family: 'no',
     from: 4,
     to: 5,
-    verdict: '[판정: 이 시도는 실패한다. 다만 실패 속에서 작은 수확이 하나 생긴다.]',
+    verdict: `${FAILURE}시도한 일이 이루어지지 않았고, 작은 수확이 하나 남아 있다.]`,
+    formerVerdicts: ['[판정: 이 시도는 실패한다. 다만 실패 속에서 작은 수확이 하나 생긴다.]'],
     note: '실패하지만, 작은 수확이 하나 생겨요.',
   },
   {
@@ -67,7 +79,8 @@ export const ANSWERS: readonly Answer[] = [
     family: 'yes',
     from: 6,
     to: 8,
-    verdict: '[판정: 이 시도는 성공한다. 다만 작은 문제가 하나 따라온다.]',
+    verdict: `${SUCCESS}시도한 일이 이루어져 있고, 작은 문제가 하나 생겨 있다.]`,
+    formerVerdicts: ['[판정: 이 시도는 성공한다. 다만 작은 문제가 하나 따라온다.]'],
     note: '성공하지만, 작은 문제가 하나 따라와요.',
   },
   {
@@ -76,8 +89,11 @@ export const ANSWERS: readonly Answer[] = [
     family: 'yes',
     from: 9,
     to: 11,
-    verdict: '[판정: 이 시도는 성공한다. 무엇 덕분에 성공하는지는 네가 정해서 장면에 쓴다.]',
-    formerVerdicts: ['[판정: 이 시도는 성공한다.]'],
+    verdict: `${SUCCESS}조건이나 되묻기 없이 시도한 일이 이루어져 있다.]`,
+    formerVerdicts: [
+      '[판정: 이 시도는 성공한다. 무엇 덕분에 성공하는지는 네가 정해서 장면에 쓴다.]',
+      '[판정: 이 시도는 성공한다.]',
+    ],
     note: '이번 시도는 성공해요.',
   },
   {
@@ -86,7 +102,8 @@ export const ANSWERS: readonly Answer[] = [
     family: 'yes',
     from: 12,
     to: 12,
-    verdict: '[판정: 이 시도는 성공한다. 게다가 뜻밖의 좋은 일이 하나 더 생긴다.]',
+    verdict: `${SUCCESS}시도한 일이 이루어져 있고, 뜻밖의 좋은 일이 하나 더 생겨 있다.]`,
+    formerVerdicts: ['[판정: 이 시도는 성공한다. 게다가 뜻밖의 좋은 일이 하나 더 생긴다.]'],
     note: '성공하고, 뜻밖의 좋은 일이 하나 더 생겨요.',
   },
 ];
