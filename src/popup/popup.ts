@@ -19,7 +19,7 @@ function renderRules(): void {
     })
     .join('');
   if (luck) {
-    luck.textContent = `“아니”가 나온 메시지를 보내면 운을 하나 얻어요(최대 ${MAX_LUCK}개). 굴리기 전에 운을 걸면 나온 눈에 1을 더해요.`;
+    luck.textContent = `실패가 나온 메시지를 보내면 운을 하나 얻어요(최대 ${MAX_LUCK}개). 굴리기 전에 운을 걸면 나온 눈에 1을 더해요.`;
   }
 }
 

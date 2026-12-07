@@ -11,12 +11,17 @@ export const MAX_LUCK = 3;
 
 export type AnswerId = 'no-and' | 'no' | 'no-but' | 'yes-but' | 'yes' | 'yes-and';
 export type Family = 'yes' | 'no';
+/*
+ * id와 family는 처음 이름("예, 그리고"부터 "아니, 그리고"까지)에서 왔습니다.
+ * 화면 이름은 "대성공"부터 "대실패"까지로 바꿨지만, id는 저장된 굴림 기록에 쓰이므로 그대로 둡니다.
+ * yes는 성공 쪽, no는 실패 쪽이고, and는 덤이나 탈이 더 붙는 답, but은 반대쪽 것이 조금 섞이는 답입니다.
+ */
 
 export interface Answer {
   id: AnswerId;
   /** 화면에 보이는 답 이름 */
   name: string;
-  /** "아니" 계열이 붙은 메시지를 보내면 운을 하나 얻습니다. */
+  /** 실패 쪽 답(1~5)이 붙은 메시지를 보내면 운을 하나 얻습니다. */
   family: Family;
   /** 이 답이 나오는 눈의 구간(양 끝 포함) */
   from: number;
@@ -42,7 +47,7 @@ const FAILURE = '[판정: 이 시도는 실패한다. 실패에 이르는 과정
 export const ANSWERS: readonly Answer[] = [
   {
     id: 'no-and',
-    name: '아니, 그리고',
+    name: '대실패',
     family: 'no',
     from: 1,
     to: 1,
@@ -52,7 +57,7 @@ export const ANSWERS: readonly Answer[] = [
   },
   {
     id: 'no',
-    name: '아니',
+    name: '실패',
     family: 'no',
     from: 2,
     to: 3,
@@ -65,7 +70,7 @@ export const ANSWERS: readonly Answer[] = [
   },
   {
     id: 'no-but',
-    name: '아니, 하지만',
+    name: '아까운 실패',
     family: 'no',
     from: 4,
     to: 5,
@@ -75,7 +80,7 @@ export const ANSWERS: readonly Answer[] = [
   },
   {
     id: 'yes-but',
-    name: '예, 하지만',
+    name: '겨우 성공',
     family: 'yes',
     from: 6,
     to: 8,
@@ -85,7 +90,7 @@ export const ANSWERS: readonly Answer[] = [
   },
   {
     id: 'yes',
-    name: '예',
+    name: '성공',
     family: 'yes',
     from: 9,
     to: 11,
@@ -98,7 +103,7 @@ export const ANSWERS: readonly Answer[] = [
   },
   {
     id: 'yes-and',
-    name: '예, 그리고',
+    name: '대성공',
     family: 'yes',
     from: 12,
     to: 12,

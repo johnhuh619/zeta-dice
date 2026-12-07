@@ -74,7 +74,7 @@ export function startRoll(state: RoomState, req: RollRequest): RollOutcome {
   };
 }
 
-/** 지문이 든 메시지가 전송됐습니다. 대기를 풀고, "아니" 계열이면 운을 하나 줍니다(최대 3). */
+/** 지문이 든 메시지가 전송됐습니다. 대기를 풀고, 실패 쪽 답이면 운을 하나 줍니다(최대 3). */
 export function confirmSent(state: RoomState, rollId: string, at: number): RoomState {
   const pending = state.pending;
   if (!pending || pending.id !== rollId) return state;
@@ -86,7 +86,7 @@ export function confirmSent(state: RoomState, rollId: string, at: number): RoomS
   };
 }
 
-/** 판정을 내려놓습니다. 건 운은 돌아오지 않고, "아니"였어도 운을 얻지 못합니다. */
+/** 판정을 내려놓습니다. 건 운은 돌아오지 않고, 실패였어도 운을 얻지 못합니다. */
 export function dropPending(state: RoomState, at: number): RoomState {
   if (!state.pending) return state;
   return {

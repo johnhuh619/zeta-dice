@@ -84,7 +84,7 @@ const attempt = '*"주말에 영화 보러 가자"라고 넌지시 청한다.*';
 await textarea.fill(attempt);
 await diceButton.click();
 const pcts = await panel.locator('.odds .pct').allTextContents();
-check(pcts.join(',') === '8%,25%,25%,17%,17%,8%', '운 없이 확률을 보여 줘요(예, 그리고부터)', pcts.join(','));
+check(pcts.join(',') === '8%,25%,25%,17%,17%,8%', '운 없이 확률을 보여 줘요(대성공부터)', pcts.join(','));
 check(await panel.locator('[data-action="toggle-bet"]').isDisabled(), '운이 없으면 운 걸기를 누를 수 없어요');
 await page.waitForTimeout(250);
 await page.screenshot({ path: 'artifacts/1-ready.png' });
@@ -109,7 +109,7 @@ await panel.locator('[data-action="roll"]').click();
 const rollMs = Math.round(await timing);
 check(rollMs <= 1200, '굴림 연출이 1.2초 안에 끝나요(1, 12 연출 포함)', `${rollMs}ms`);
 await panel.locator('.status').filter({ hasNotText: '붙이고 있어요' }).waitFor();
-check((await panel.locator('.answer').textContent()) === '아니', '눈 2는 "아니"예요');
+check((await panel.locator('.answer').textContent()) === '실패', '눈 2는 "실패"예요');
 check((await statusText()).includes('지문을 붙였어요'), '지문을 붙였다고 알려 줘요', await statusText());
 check((await textarea.inputValue()) === `${attempt} ${VERDICT.no}`, '입력창 끝에 공백 한 칸과 지문이 붙어요');
 check((await page.evaluate(() => window.__harness.appValue())) === `${attempt} ${VERDICT.no}`, '앱(연습용 페이지)이 값을 인식했어요');
@@ -122,7 +122,7 @@ await page.mouse.click(5, 300);
 check(!(await panel.isVisible()), '바깥을 누르면 패널이 닫혀요');
 await diceButton.click();
 check((await panel.locator('[data-action="roll"]').count()) === 0, '대기 중인 판정이 있으면 새로 굴릴 수 없어요');
-check((await panel.locator('.answer').textContent()) === '아니', '버튼을 누르면 같은 결과를 다시 보여 줘요');
+check((await panel.locator('.answer').textContent()) === '실패', '버튼을 누르면 같은 결과를 다시 보여 줘요');
 await page.keyboard.press('Escape');
 
 const badgesBefore = await badgeCount();
@@ -132,10 +132,10 @@ check((await badgeCount()) === badgesBefore + 1, '보낸 말풍선에 배지가 
 const lastUser = page.locator('[data-key^="message-MESSAGE-h"]').last();
 check((await lastUser.locator('zeta-dice-badge').count()) === 1, '보낸 말풍선의 배지는 하나예요');
 await page.waitForTimeout(300);
-check((await lastUser.locator('zeta-dice-badge').getAttribute('data-label')) === '아니|2', '배지에 답 이름과 눈이 보여요');
+check((await lastUser.locator('zeta-dice-badge').getAttribute('data-label')) === '실패|2', '배지에 답 이름과 눈이 보여요');
 check((await lastUser.textContent()).includes(VERDICT.no), '원래 지문 글자는 말풍선에 그대로 남아 있어요(복사, 낭독기)');
 let room = await stored();
-check(room.luck === 1 && room.pending === null, '"아니"를 보내 운이 1이 되고 대기가 풀렸어요', JSON.stringify({ luck: room.luck, pending: room.pending }));
+check(room.luck === 1 && room.pending === null, '"실패"를 보내 운이 1이 되고 대기가 풀렸어요', JSON.stringify({ luck: room.luck, pending: room.pending }));
 await page.screenshot({ path: 'artifacts/3-sent.png' });
 
 section('수용 기준 5: 입력 영역을 통째로 다시 그려도 버튼은 하나');
@@ -168,7 +168,7 @@ const perItem = await page.evaluate(() =>
 check(Math.max(...perItem) === 1, '어느 말풍선에도 배지가 두 개 붙지 않아요', perItem.join(','));
 check((await badgeCount()) === verdictBubbles, '지문이 있는 말풍선마다 배지가 하나씩 다시 붙어요', `${await badgeCount()}/${verdictBubbles}`);
 check(
-  (await page.locator('[data-key^="message-MESSAGE-h"] zeta-dice-badge').last().getAttribute('data-label')) === '아니|2',
+  (await page.locator('[data-key^="message-MESSAGE-h"] zeta-dice-badge').last().getAttribute('data-label')) === '실패|2',
   '다시 만든 말풍선에도 눈이 보여요',
 );
 
@@ -182,7 +182,7 @@ await page.screenshot({ path: 'artifacts/4-bet.png' });
 await forceFace(11);
 await panel.locator('[data-action="roll"]').click();
 await panel.locator('.status').filter({ hasNotText: '붙이고 있어요' }).waitFor();
-check((await panel.locator('.answer').textContent()) === '예, 그리고', '눈 11에 운 1을 더해 12, "예, 그리고"예요');
+check((await panel.locator('.answer').textContent()) === '대성공', '눈 11에 운 1을 더해 12, "대성공"이에요');
 check((await panel.locator('.detail').textContent()).startsWith('눈 11 + 운 1 = 12'), '나온 눈과 최종 눈을 함께 보여 줘요');
 check((await panel.locator('.die').getAttribute('data-crit')) === 'high', '12는 다른 연출(data-crit=high)을 써요');
 room = await stored();
@@ -232,7 +232,7 @@ await rollWith(9);
 await page.reload();
 await diceButton.waitFor();
 await diceButton.click();
-check((await panel.locator('.answer').textContent()) === '예', '새로고침 뒤에도 같은 판정을 보여 줘요');
+check((await panel.locator('.answer').textContent()) === '성공', '새로고침 뒤에도 같은 판정을 보여 줘요');
 check((await statusText()).includes('지워졌어요'), '입력창에 지문이 없으면 다시 붙일 수 있다고 알려요');
 await textarea.fill('*몰래 쪽지를 건넨다.*');
 await diceButton.click();

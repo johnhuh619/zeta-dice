@@ -84,7 +84,7 @@ function readyFoot(luck: number, bet: boolean): string {
   const hint = bet
     ? '나온 눈에 1을 더해요. 건 운은 굴리는 순간 써요.'
     : luck < 1
-      ? '“아니”가 나온 메시지를 보내면 운을 하나 얻어요.'
+      ? '실패가 나온 메시지를 보내면 운을 하나 얻어요.'
       : '운을 걸면 나온 눈에 1을 더해요.';
   return `<button type="button" class="roll" data-action="roll">굴리기</button><p class="hint">${hint}</p>`;
 }
@@ -126,7 +126,7 @@ function resultFoot(view: Extract<PanelView, { kind: 'result' }>): string {
       : '';
   const canReinsert = status === 'missing' || status === 'copied' || status === 'manual';
   const actions = confirmDrop
-    ? `<div class="confirm"><p>판정을 내려놓으면 건 운은 돌아오지 않고, “아니”였어도 운을 얻지 못해요.</p>` +
+    ? `<div class="confirm"><p>판정을 내려놓으면 건 운은 돌아오지 않고, 실패였어도 운을 얻지 못해요.</p>` +
       `<div class="actions"><button type="button" class="secondary" data-action="drop">내려놓기</button>` +
       `<button type="button" class="ghost" data-action="cancel-drop">취소</button></div></div>`
     : `<div class="actions">` +

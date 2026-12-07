@@ -43,7 +43,7 @@ describe('대기 중인 판정의 잠금', () => {
 });
 
 describe('전송 확인', () => {
-  it('"아니" 계열을 보내면 운을 하나 얻고 대기가 풀려요', () => {
+  it('실패 쪽 답을 보내면 운을 하나 얻고 대기가 풀려요', () => {
     const state = confirmSent(rolled(emptyRoom(), 3), 'r1', 5);
     expect(state.luck).toBe(1);
     expect(state.pending).toBeNull();
@@ -63,7 +63,7 @@ describe('전송 확인', () => {
     expect(state.luck).toBe(3);
   });
 
-  it('운을 걸어 "아니"가 나와도 운을 하나 얻어요(소모 뒤 지급)', () => {
+  it('운을 걸어 실패가 나와도 운을 하나 얻어요(소모 뒤 지급)', () => {
     const state = confirmSent(rolled({ ...emptyRoom(), luck: 1 }, 2, true), 'r1', 5);
     expect(state.pending).toBeNull();
     expect(state.luck).toBe(1);
@@ -77,7 +77,7 @@ describe('전송 확인', () => {
 });
 
 describe('내려놓기', () => {
-  it('내려놓으면 대기가 풀리고, 건 운은 돌아오지 않고, "아니"여도 운을 얻지 못해요', () => {
+  it('내려놓으면 대기가 풀리고, 건 운은 돌아오지 않고, 실패여도 운을 얻지 못해요', () => {
     const state = dropPending(rolled({ ...emptyRoom(), luck: 1 }, 1, true), 9);
     expect(state.luck).toBe(0);
     expect(state.pending).toBeNull();

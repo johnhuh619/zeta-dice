@@ -16,12 +16,12 @@ describe('주사위 표', () => {
   it('눈과 답의 구간이 PRD 4장과 같아요', () => {
     const byFace = Array.from({ length: 12 }, (_, i) => answerForFace(i + 1).name);
     expect(byFace).toEqual([
-      '아니, 그리고',
-      '아니', '아니',
-      '아니, 하지만', '아니, 하지만',
-      '예, 하지만', '예, 하지만', '예, 하지만',
-      '예', '예', '예',
-      '예, 그리고',
+      '대실패',
+      '실패', '실패',
+      '아까운 실패', '아까운 실패',
+      '겨우 성공', '겨우 성공', '겨우 성공',
+      '성공', '성공', '성공',
+      '대성공',
     ]);
   });
 
@@ -38,7 +38,7 @@ describe('주사위 표', () => {
     expect(Object.fromEntries(ANSWERS.map((a) => [a.id, a.verdict]))).toEqual(PRD_VERDICTS);
   });
 
-  it('"아니" 계열은 1~5, "예" 계열은 6~12예요', () => {
+  it('실패 쪽은 1~5, 성공 쪽은 6~12예요', () => {
     for (let face = 1; face <= 12; face++) {
       expect(answerForFace(face).family).toBe(face <= 5 ? 'no' : 'yes');
     }

@@ -8,7 +8,7 @@
   var ANSWERS = [
     {
       id: "no-and",
-      name: "아니, 그리고",
+      name: "대실패",
       family: "no",
       from: 1,
       to: 1,
@@ -18,7 +18,7 @@
     },
     {
       id: "no",
-      name: "아니",
+      name: "실패",
       family: "no",
       from: 2,
       to: 3,
@@ -31,7 +31,7 @@
     },
     {
       id: "no-but",
-      name: "아니, 하지만",
+      name: "아까운 실패",
       family: "no",
       from: 4,
       to: 5,
@@ -41,7 +41,7 @@
     },
     {
       id: "yes-but",
-      name: "예, 하지만",
+      name: "겨우 성공",
       family: "yes",
       from: 6,
       to: 8,
@@ -51,7 +51,7 @@
     },
     {
       id: "yes",
-      name: "예",
+      name: "성공",
       family: "yes",
       from: 9,
       to: 11,
@@ -64,7 +64,7 @@
     },
     {
       id: "yes-and",
-      name: "예, 그리고",
+      name: "대성공",
       family: "yes",
       from: 12,
       to: 12,
@@ -626,7 +626,7 @@ svg { width: 20px; height: 20px; }
     return `<ol class="odds" aria-label="결과별 확률">${rows}</ol><div class="luck"><div class="luck-count"><span class="label">운</span><span class="pips" role="img" aria-label="운 ${luck}개, 최대 ${MAX_LUCK}개">${pips}</span></div><button type="button" class="bet" data-action="toggle-bet" aria-pressed="${bet}"${luck < 1 ? " disabled" : ""}>${bet ? "운 하나 걸었어요" : "운 하나 걸기"}</button></div>`;
   }
   function readyFoot(luck, bet) {
-    const hint = bet ? "나온 눈에 1을 더해요. 건 운은 굴리는 순간 써요." : luck < 1 ? "“아니”가 나온 메시지를 보내면 운을 하나 얻어요." : "운을 걸면 나온 눈에 1을 더해요.";
+    const hint = bet ? "나온 눈에 1을 더해요. 건 운은 굴리는 순간 써요." : luck < 1 ? "실패가 나온 메시지를 보내면 운을 하나 얻어요." : "운을 걸면 나온 눈에 1을 더해요.";
     return `<button type="button" class="roll" data-action="roll">굴리기</button><p class="hint">${hint}</p>`;
   }
   function resultMain(pending, luck) {
@@ -651,7 +651,7 @@ svg { width: 20px; height: 20px; }
     if (status === "inserting") return `<p class="status">${STATUS_TEXT.inserting}</p>`;
     const verdictBox = status === "copied" || status === "manual" ? `<p class="verdict-copy">${answerById(pending.answerId).verdict}</p>` : "";
     const canReinsert = status === "missing" || status === "copied" || status === "manual";
-    const actions = confirmDrop ? `<div class="confirm"><p>판정을 내려놓으면 건 운은 돌아오지 않고, “아니”였어도 운을 얻지 못해요.</p><div class="actions"><button type="button" class="secondary" data-action="drop">내려놓기</button><button type="button" class="ghost" data-action="cancel-drop">취소</button></div></div>` : `<div class="actions">` + (canReinsert ? `<button type="button" class="secondary" data-action="reinsert">지문 다시 붙이기</button>` : "") + `<button type="button" class="ghost" data-action="ask-drop">이 판정 내려놓기</button></div>`;
+    const actions = confirmDrop ? `<div class="confirm"><p>판정을 내려놓으면 건 운은 돌아오지 않고, 실패였어도 운을 얻지 못해요.</p><div class="actions"><button type="button" class="secondary" data-action="drop">내려놓기</button><button type="button" class="ghost" data-action="cancel-drop">취소</button></div></div>` : `<div class="actions">` + (canReinsert ? `<button type="button" class="secondary" data-action="reinsert">지문 다시 붙이기</button>` : "") + `<button type="button" class="ghost" data-action="ask-drop">이 판정 내려놓기</button></div>`;
     return `<p class="status">${STATUS_TEXT[status]}</p>${verdictBox}${actions}`;
   }
   function message(title, sub) {

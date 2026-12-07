@@ -56,7 +56,7 @@ describe('말풍선 배지(스냅샷 구조)', () => {
         ? { id: 'r', face: 1, luckUsed: false, final: 1, answerId: 'no-and', rolledAt: 0, outcome: 'sent', endedAt: 0 }
         : undefined,
     );
-    expect(document.querySelector('zeta-dice-badge')?.getAttribute('data-label')).toBe('아니, 그리고|1');
+    expect(document.querySelector('zeta-dice-badge')?.getAttribute('data-label')).toBe('대실패|1');
   });
 
   it('배지를 떼면 말풍선 HTML이 원래와 같아져요', () => {

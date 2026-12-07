@@ -7,7 +7,7 @@
   var ANSWERS = [
     {
       id: "no-and",
-      name: "아니, 그리고",
+      name: "대실패",
       family: "no",
       from: 1,
       to: 1,
@@ -17,7 +17,7 @@
     },
     {
       id: "no",
-      name: "아니",
+      name: "실패",
       family: "no",
       from: 2,
       to: 3,
@@ -30,7 +30,7 @@
     },
     {
       id: "no-but",
-      name: "아니, 하지만",
+      name: "아까운 실패",
       family: "no",
       from: 4,
       to: 5,
@@ -40,7 +40,7 @@
     },
     {
       id: "yes-but",
-      name: "예, 하지만",
+      name: "겨우 성공",
       family: "yes",
       from: 6,
       to: 8,
@@ -50,7 +50,7 @@
     },
     {
       id: "yes",
-      name: "예",
+      name: "성공",
       family: "yes",
       from: 9,
       to: 11,
@@ -63,7 +63,7 @@
     },
     {
       id: "yes-and",
-      name: "예, 그리고",
+      name: "대성공",
       family: "yes",
       from: 12,
       to: 12,
@@ -86,7 +86,7 @@
       return `<li><span class="faces">${faces}</span><span class="name">${a.name}</span><span class="note">${a.note}</span></li>`;
     }).join("");
     if (luck) {
-      luck.textContent = `“아니”가 나온 메시지를 보내면 운을 하나 얻어요(최대 ${MAX_LUCK}개). 굴리기 전에 운을 걸면 나온 눈에 1을 더해요.`;
+      luck.textContent = `실패가 나온 메시지를 보내면 운을 하나 얻어요(최대 ${MAX_LUCK}개). 굴리기 전에 운을 걸면 나온 눈에 1을 더해요.`;
     }
   }
   function renderToggle(on) {
