@@ -1,0 +1,388 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>시안 C · 호흡하는 여백 — 운명의 주사위</title>
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "https://unpkg.com/three@0.170.0/build/three.module.js"
+        }
+      }
+    </script>
+    <link rel="stylesheet" href="./shared.css" />
+    <link rel="stylesheet" href="./c.css" />
+  </head>
+  <body>
+    <div class="zeta-shell">
+      <div class="zeta-left-margin" aria-hidden="true"></div>
+      <main class="zeta-chat" id="zeta-chat"></main>
+      <section class="zeta-right-slot" aria-label="운명의 주사위 패널">
+        <div class="panel-c-wrap" id="panel-wrap">
+          <div class="panel-c" id="panel-c" data-status="idle">
+            <header class="panel-c-topbar">
+              <div class="panel-c-brand">
+                <span class="panel-c-title">운명의 주사위</span>
+                <span class="panel-c-ext-pill">확장</span>
+              </div>
+              <div class="panel-c-top-actions">
+                <button type="button" class="panel-c-mini-btn" id="btn-collapse">접기</button>
+              </div>
+            </header>
+
+            <div class="panel-c-off-strip">
+              <span>익스텐션이 쉬고 있어요.</span>
+              <button type="button" class="panel-c-on-btn" id="btn-turn-on">켜기</button>
+            </div>
+
+            <!-- 평소에는 얇은 리본(132px), 굴릴 때/잠겼을 때 극장 크기로 확장 -->
+            <section class="panel-c-stage-shell" aria-label="주사위 무대">
+              <div class="panel-c-stage-overlay-top">
+                <span class="panel-c-stage-tag" id="stage-mode-tag">대기 · 축소 무대</span>
+                <button type="button" class="panel-c-expand-toggle" id="btn-stage-size">크게 보기</button>
+              </div>
+              <div class="panel-c-stage-inner">
+                <div class="panel-c-stage-canvas" id="stage-mount"></div>
+                <div class="panel-c-stage-info" id="stage-info"></div>
+              </div>
+            </section>
+
+            <!-- 조용한 방 정보 -->
+            <div class="panel-c-middle">
+              <section class="panel-c-quiet-card">
+                <div class="panel-c-card-row">
+                  <span class="panel-c-card-label">이 방의 운 (<span id="luck-num">2</span>/3)</span>
+                  <button type="button" class="panel-c-luck-btn" id="btn-bet-luck">운 1개 걸기 (+1)</button>
+                </div>
+                <div class="panel-c-luck-bars" id="luck-bars"></div>
+              </section>
+
+              <section class="panel-c-quiet-card">
+                <div class="panel-c-card-row">
+                  <span class="panel-c-card-label">이번 방의 굴림 기록</span>
+                  <span class="panel-c-card-sub">오래된 순 → 최근</span>
+                </div>
+                <div class="panel-c-timeline" id="history-timeline"></div>
+              </section>
+
+              <section class="panel-c-quiet-card">
+                <div class="panel-c-card-row">
+                  <span class="panel-c-card-label">판정 확률표</span>
+                  <span class="panel-c-card-sub" id="prob-subtitle">기본 12면체</span>
+                </div>
+                <div class="panel-c-prob-grid" id="prob-grid"></div>
+              </section>
+
+              <p class="panel-c-principle" id="principle-text"></p>
+            </div>
+
+            <!-- 하단 아코디언 설정 (위쪽 주사위 미리보기 유지) -->
+            <section class="panel-c-settings-bar" aria-label="패널 설정">
+              <button type="button" class="panel-c-settings-trigger" id="btn-settings-toggle">
+                <span>스킨과 설정</span>
+                <span id="settings-arrow">열기</span>
+              </button>
+              <div class="panel-c-settings-drawer">
+                <div>
+                  <div class="panel-c-set-label">주사위 스킨 (위 무대에 바로 보여요)</div>
+                  <div class="panel-c-skin-grid" id="dice-skin-grid"></div>
+                </div>
+                <div>
+                  <div class="panel-c-set-label">판 스킨</div>
+                  <div class="panel-c-skin-grid" id="board-skin-grid"></div>
+                </div>
+                <div>
+                  <div class="panel-c-set-label">연출 세기</div>
+                  <div class="panel-c-seg" id="motion-seg"></div>
+                </div>
+                <div class="panel-c-switch-row">
+                  <div>
+                    <div class="panel-c-card-label">익스텐션 켜고 끄기</div>
+                    <div class="panel-c-card-sub">끄면 입력창 주사위 버튼도 멈춰요.</div>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked="true"
+                    class="ui-switch"
+                    id="switch-ext"
+                    aria-label="익스텐션 켜고 끄기"
+                  ></button>
+                </div>
+                <div class="panel-c-switch-row">
+                  <div>
+                    <div class="panel-c-card-label">패널 접기</div>
+                    <div class="panel-c-card-sub">오른쪽 끝 손잡이만 남겨 둬요.</div>
+                  </div>
+                  <button type="button" class="panel-c-mini-btn" id="btn-set-collapse">접기</button>
+                </div>
+              </div>
+            </section>
+          </div>
+
+          <button type="button" class="panel-c-handle" id="btn-expand-handle">주사위</button>
+        </div>
+      </section>
+    </div>
+
+    <script type="module">
+      import {
+        OUTCOMES,
+        DICE_SKINS,
+        BOARD_SKINS,
+        MOTION_OPTIONS,
+        PRINCIPLE_TEXT,
+        LOCKED_STATUS_TEXT,
+        getOutcomeForFace,
+        mountFakeChat,
+        mountStateSwitcher,
+        createStageAdapter,
+        createPanelController,
+      } from './shared.js';
+
+      const wrapEl = document.getElementById('panel-wrap');
+      const panelEl = document.getElementById('panel-c');
+      const stageMount = document.getElementById('stage-mount');
+      const stageModeTag = document.getElementById('stage-mode-tag');
+      const btnStageSize = document.getElementById('btn-stage-size');
+      const stageInfoEl = document.getElementById('stage-info');
+      const luckNumEl = document.getElementById('luck-num');
+      const luckBarsEl = document.getElementById('luck-bars');
+      const btnBetLuck = document.getElementById('btn-bet-luck');
+      const historyTimelineEl = document.getElementById('history-timeline');
+      const probSubtitleEl = document.getElementById('prob-subtitle');
+      const probGridEl = document.getElementById('prob-grid');
+      const settingsArrowEl = document.getElementById('settings-arrow');
+      const diceSkinGrid = document.getElementById('dice-skin-grid');
+      const boardSkinGrid = document.getElementById('board-skin-grid');
+      const motionSeg = document.getElementById('motion-seg');
+      const switchExt = document.getElementById('switch-ext');
+      const handleBtn = document.getElementById('btn-expand-handle');
+
+      document.getElementById('principle-text').textContent = PRINCIPLE_TEXT;
+
+      let manualExpandIdle = false;
+      const narrowMq = window.matchMedia('(max-width: 1039px)');
+
+      const stageAdapter = createStageAdapter(stageMount, {
+        initialTheme: 'aether',
+        initialBoard: 'nebula',
+      });
+
+      let controller = null;
+
+      const chatApi = mountFakeChat(document.getElementById('zeta-chat'), {
+        onRollRequest: () => controller.triggerRoll(),
+        onSendMessage: () => {
+          const res = controller.sendMessage();
+          if (narrowMq.matches) controller.setCollapsed(true);
+          return res;
+        },
+      });
+
+      const switcherApi = mountStateSwitcher({
+        currentId: 'c',
+        label: '시안 C · 호흡하는 여백',
+        onSelectState: (presetId) => {
+          manualExpandIdle = false;
+          controller.applyPreset(presetId);
+        },
+      });
+
+      function render(st) {
+        const isStageExpanded =
+          !st.settingsOpen && (st.status === 'rolling' || st.status === 'locked' || manualExpandIdle);
+
+        wrapEl.classList.toggle('is-collapsed', st.collapsed);
+        panelEl.classList.toggle('is-disabled', !st.extensionEnabled);
+        panelEl.classList.toggle('is-settings-open', st.settingsOpen);
+        panelEl.classList.toggle('is-stage-expanded', isStageExpanded);
+        panelEl.dataset.status = st.status;
+        panelEl.dataset.face = st.result ? String(st.result.finalFace) : '';
+        switchExt.setAttribute('aria-checked', String(st.extensionEnabled));
+        settingsArrowEl.textContent = st.settingsOpen ? '닫기' : '열기';
+        handleBtn.textContent = st.status === 'locked' && st.result ? `눈 ${st.result.finalFace}` : '주사위';
+
+        // 무대 크기 토글 버튼(대기 상태에서만 노출)
+        if (st.status === 'idle' && !st.settingsOpen) {
+          btnStageSize.style.display = 'inline-block';
+          btnStageSize.textContent = manualExpandIdle ? '줄이기' : '크게 보기';
+        } else {
+          btnStageSize.style.display = 'none';
+        }
+
+        // 무대 상태 및 결과 텍스트
+        if (st.status === 'rolling') {
+          stageModeTag.textContent = '굴리는 중 · 무대 확장';
+          stageInfoEl.className = 'panel-c-stage-info';
+          stageInfoEl.innerHTML = `
+            <div class="panel-c-status-kicker">판정 진행 중</div>
+            <div class="panel-c-result-headline">
+              <span class="panel-c-result-label">주사위가 판 위로 구르고 있어요</span>
+            </div>
+            <p class="panel-c-result-desc">멈춘 눈이 이번 시도의 결과를 정해요.</p>
+          `;
+        } else if (st.status === 'locked' && st.result) {
+          const { finalFace, rawFace, usedLuck, outcome } = st.result;
+          stageModeTag.textContent = '결과 잠김 · 무대 확장';
+          stageInfoEl.className = `panel-c-stage-info ${outcome.tierClass}`;
+          stageInfoEl.innerHTML = `
+            <div class="panel-c-status-kicker">${usedLuck ? `운 +1 적용 (${rawFace} → ${finalFace})` : '이번 시도 판정'}</div>
+            <div class="panel-c-result-headline">
+              <span class="panel-c-result-num">${finalFace}</span>
+              <span class="panel-c-result-label">${outcome.label}</span>
+            </div>
+            <p class="panel-c-result-desc">${outcome.desc}</p>
+            <div class="panel-c-lock-line">${LOCKED_STATUS_TEXT}</div>
+          `;
+        } else {
+          const lastFace = st.history[st.history.length - 1] || 10;
+          const lastOut = getOutcomeForFace(lastFace);
+          stageModeTag.textContent = st.settingsOpen
+            ? '스킨 미리보기'
+            : isStageExpanded
+              ? '대기 · 펼침'
+              : '대기 · 조용한 리본';
+          stageInfoEl.className = `panel-c-stage-info ${lastOut.tierClass}`;
+          stageInfoEl.innerHTML = `
+            <div class="panel-c-status-kicker">${st.betLuck ? '운 1개 거는 중 (+1)' : '지난 굴림'}</div>
+            <div class="panel-c-result-headline">
+              <span class="panel-c-result-num">${lastFace}</span>
+              <span class="panel-c-result-label">${lastOut.label}</span>
+            </div>
+            <p class="panel-c-result-desc">굴리면 무대가 자동으로 크게 펼쳐져요.</p>
+          `;
+        }
+
+        // 운
+        luckNumEl.textContent = String(st.luck);
+        luckBarsEl.innerHTML = [0, 1, 2]
+          .map((i) => `<span class="panel-c-luck-slot ${i < st.luck ? 'is-filled' : ''}"></span>`)
+          .join('');
+        btnBetLuck.disabled = !st.extensionEnabled || st.status !== 'idle' || (st.luck === 0 && !st.betLuck);
+        btnBetLuck.classList.toggle('is-active', st.betLuck);
+        btnBetLuck.textContent = st.betLuck ? '운 거는 중 (+1)' : '운 1개 걸기 (+1)';
+
+        // 세로 타임라인 굴림 기록
+        historyTimelineEl.innerHTML = st.history
+          .map((face, idx) => {
+            const out = getOutcomeForFace(face);
+            const isLatest = idx === st.history.length - 1;
+            const tag = !out.isYes
+              ? '<span class="panel-c-tl-tag is-luck">+운</span>'
+              : isLatest
+                ? '<span class="panel-c-tl-tag">최근</span>'
+                : '<span class="panel-c-tl-tag">성공</span>';
+            return `
+              <div class="panel-c-tl-item ${out.tierClass} ${isLatest ? 'is-latest' : ''}">
+                <span class="panel-c-tl-turn">#${idx + 1}</span>
+                <span class="panel-c-tl-face">${face}</span>
+                <span class="panel-c-tl-name">${out.label}</span>
+                ${tag}
+              </div>
+            `;
+          })
+          .join('');
+
+        // 확률 그리드
+        probSubtitleEl.textContent = st.betLuck ? '운 +1 적용 시 확률' : '기본 12면체 확률';
+        probGridEl.innerHTML = OUTCOMES.map((o) => {
+          const pct = st.betLuck ? o.luckProb : o.baseProb;
+          const changed = st.betLuck && o.luckProb !== o.baseProb;
+          return `
+            <div class="panel-c-prob-cell ${o.tierClass} ${changed ? 'is-changed' : ''}">
+              <div class="panel-c-prob-left">
+                <span class="panel-c-prob-tier">${o.label}</span>
+                <span class="panel-c-prob-rng">눈 ${o.range}</span>
+              </div>
+              <span class="panel-c-prob-num">${pct}%</span>
+            </div>
+          `;
+        }).join('');
+
+        // 설정
+        diceSkinGrid.innerHTML = DICE_SKINS.map(
+          (s) => `
+            <button type="button" class="panel-c-skin-btn ${st.diceSkin === s.id ? 'is-selected' : ''}" data-dice-skin="${s.id}">
+              <span class="skin-preview-die ${s.cssClass}">12</span>
+              <span>${s.name}</span>
+            </button>
+          `
+        ).join('');
+
+        boardSkinGrid.innerHTML = BOARD_SKINS.map(
+          (b) => `
+            <button type="button" class="panel-c-skin-btn ${st.boardSkin === b.id ? 'is-selected' : ''}" data-board-skin="${b.id}">
+              <span class="skin-preview-board ${b.cssClass}"></span>
+              <span>${b.name}</span>
+            </button>
+          `
+        ).join('');
+
+        motionSeg.innerHTML = MOTION_OPTIONS.map(
+          (m) => `
+            <button type="button" class="panel-c-seg-btn ${st.motion === m.id ? 'is-selected' : ''}" data-motion="${m.id}">
+              ${m.label}
+            </button>
+          `
+        ).join('');
+
+        // 높이 전환 직후 WebGL 리사이즈 보정
+        if (!st.collapsed) {
+          setTimeout(() => stageAdapter.resize(), 340);
+        }
+      }
+
+      controller = createPanelController({
+        initialTheme: 'aether',
+        initialBoard: 'nebula',
+        stageAdapter,
+        chatApi,
+        switcherApi,
+        onRender: render,
+      });
+
+      btnStageSize.addEventListener('click', () => {
+        manualExpandIdle = !manualExpandIdle;
+        render(controller.state);
+      });
+      document.getElementById('btn-settings-toggle').addEventListener('click', () => {
+        controller.setSettingsOpen(!controller.state.settingsOpen);
+      });
+      document.getElementById('btn-collapse').addEventListener('click', () => controller.setCollapsed(true));
+      document.getElementById('btn-set-collapse').addEventListener('click', () => {
+        controller.setSettingsOpen(false);
+        controller.setCollapsed(true);
+      });
+      handleBtn.addEventListener('click', () => controller.setCollapsed(false));
+      document.getElementById('btn-turn-on').addEventListener('click', () => controller.setExtensionEnabled(true));
+      switchExt.addEventListener('click', () => controller.setExtensionEnabled(!controller.state.extensionEnabled));
+      btnBetLuck.addEventListener('click', () => controller.toggleBetLuck());
+
+      diceSkinGrid.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-dice-skin]');
+        if (btn) controller.setDiceSkin(btn.dataset.diceSkin);
+      });
+      boardSkinGrid.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-board-skin]');
+        if (btn) controller.setBoardSkin(btn.dataset.boardSkin);
+      });
+      motionSeg.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-motion]');
+        if (btn) controller.setMotion(btn.dataset.motion);
+      });
+
+      narrowMq.addEventListener('change', (e) => {
+        if (e.matches && controller.state.status === 'idle') {
+          controller.setCollapsed(true);
+        } else if (!e.matches) {
+          controller.setCollapsed(false);
+        }
+      });
+
+      controller.applyPreset('idle');
+      if (narrowMq.matches) controller.setCollapsed(true);
+    </script>
+  </body>
+</html>

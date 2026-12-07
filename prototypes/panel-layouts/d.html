@@ -1,0 +1,431 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>시안 D · 부유 테이블탑 — 운명의 주사위</title>
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "https://unpkg.com/three@0.170.0/build/three.module.js"
+        }
+      }
+    </script>
+    <link rel="stylesheet" href="./shared.css" />
+    <link rel="stylesheet" href="./d.css" />
+  </head>
+  <body>
+    <div class="zeta-shell">
+      <div class="zeta-left-margin" aria-hidden="true"></div>
+      <main class="zeta-chat" id="zeta-chat"></main>
+      <section class="zeta-right-slot" aria-label="운명의 주사위 패널">
+        <div class="panel-d-wrap" id="panel-wrap">
+          <div class="panel-d" id="panel-d" data-status="idle">
+            <header class="panel-d-hud-top">
+              <span class="panel-d-hud-chip">
+                <span class="panel-d-hud-dot" aria-hidden="true"></span>
+                <span>운명의 주사위</span>
+                <span id="hud-status-text">· 대기</span>
+              </span>
+              <div class="panel-d-hud-actions">
+                <button type="button" class="panel-d-hud-btn" id="btn-hud-settings">설정</button>
+                <button type="button" class="panel-d-hud-btn" id="btn-collapse">접기</button>
+              </div>
+            </header>
+
+            <div class="panel-d-off-banner">
+              <span>익스텐션이 꺼져 있어요.</span>
+              <button type="button" class="panel-d-on-btn" id="btn-turn-on">다시 켜기</button>
+            </div>
+
+            <!-- 테두리 없이 제타 어두운 여백에 직접 떠 있는 3D 주사위 무대 -->
+            <section class="panel-d-stage-area" aria-label="부유 주사위 무대">
+              <div class="panel-d-ambient-halo" aria-hidden="true"></div>
+              <div class="panel-d-stage-canvas" id="stage-mount"></div>
+              <div class="panel-d-caption" id="stage-caption"></div>
+            </section>
+
+            <!-- 하단 모듈형 부유 덱 -->
+            <div class="panel-d-deck">
+              <div class="panel-d-info-view">
+                <div class="panel-d-bento-row">
+                  <section class="panel-d-card">
+                    <div class="panel-d-card-head">
+                      <span class="panel-d-card-title">이 방의 운</span>
+                      <span class="panel-d-card-sub" id="luck-ratio">2 / 3</span>
+                    </div>
+                    <div class="panel-d-luck-tokens" id="luck-tokens"></div>
+                    <button type="button" class="panel-d-bet-btn" id="btn-bet-luck">운 1개 걸기 (+1)</button>
+                  </section>
+
+                  <section class="panel-d-card">
+                    <div class="panel-d-card-head">
+                      <span class="panel-d-card-title">빠른 꾸미기</span>
+                      <span class="panel-d-card-sub" id="active-skin-name">흑요석</span>
+                    </div>
+                    <div class="panel-d-quick-swatches" id="quick-swatches"></div>
+                    <button type="button" class="panel-d-open-set-btn" id="btn-open-full-settings">전체 설정</button>
+                  </section>
+                </div>
+
+                <section class="panel-d-card" style="margin-top:9px">
+                  <div class="panel-d-card-head">
+                    <span class="panel-d-card-title">이번 방의 굴림 흐름</span>
+                    <span class="panel-d-card-sub">위 예 · 아래 아니</span>
+                  </div>
+                  <div class="panel-d-diverge" id="diverge-bars"></div>
+                  <div class="panel-d-diverge-foot" id="diverge-foot"></div>
+                </section>
+
+                <section class="panel-d-card" style="margin-top:9px">
+                  <div class="panel-d-card-head">
+                    <span class="panel-d-card-title">판정 확률 분포</span>
+                    <span class="panel-d-card-sub" id="prob-mode-label">기본 12면체</span>
+                  </div>
+                  <div class="panel-d-spectrum" id="prob-spectrum"></div>
+                  <div class="panel-d-prob-cols" id="prob-cols"></div>
+                </section>
+
+                <p class="panel-d-principle" id="principle-text"></p>
+              </div>
+
+              <!-- 전체 설정 인플레이스 뷰 (위쪽 3D 무대가 살아 있어 스킨을 즉시 확인) -->
+              <div class="panel-d-settings-view">
+                <section class="panel-d-card">
+                  <div class="panel-d-card-head">
+                    <span class="panel-d-card-title">주사위 스킨</span>
+                    <button type="button" class="panel-d-hud-btn" id="btn-close-settings">돌아가기</button>
+                  </div>
+                  <div class="panel-d-skin-grid" id="dice-skin-grid"></div>
+                </section>
+
+                <section class="panel-d-card">
+                  <div class="panel-d-card-head">
+                    <span class="panel-d-card-title">판 스킨</span>
+                    <span class="panel-d-card-sub">바닥 광원 분위기</span>
+                  </div>
+                  <div class="panel-d-skin-grid" id="board-skin-grid"></div>
+                </section>
+
+                <section class="panel-d-card">
+                  <div class="panel-d-card-head">
+                    <span class="panel-d-card-title">연출 세기</span>
+                    <span class="panel-d-card-sub">굴림 속도 조절</span>
+                  </div>
+                  <div class="panel-d-motion-row" id="motion-row"></div>
+                </section>
+
+                <section class="panel-d-card">
+                  <div class="panel-d-set-row">
+                    <div>
+                      <div class="panel-d-card-title">익스텐션 켜고 끄기</div>
+                      <div class="panel-d-card-sub">끄면 입력창 주사위 버튼도 쉬어요.</div>
+                    </div>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked="true"
+                      class="ui-switch"
+                      id="switch-ext"
+                      aria-label="익스텐션 켜고 끄기"
+                    ></button>
+                  </div>
+                </section>
+
+                <section class="panel-d-card">
+                  <div class="panel-d-set-row">
+                    <div>
+                      <div class="panel-d-card-title">패널 접기</div>
+                      <div class="panel-d-card-sub">오른쪽 위 작은 배지로 줄여 둬요.</div>
+                    </div>
+                    <button type="button" class="panel-d-hud-btn" id="btn-set-collapse">접기</button>
+                  </div>
+                </section>
+              </div>
+            </div>
+          </div>
+
+          <button type="button" class="panel-d-mini-hud" id="btn-expand-hud">
+            <span>운명의 주사위</span>
+            <span class="panel-d-mini-hud-sub" id="mini-hud-meta">운 2 · 대기</span>
+          </button>
+        </div>
+      </section>
+    </div>
+
+    <script type="module">
+      import {
+        OUTCOMES,
+        DICE_SKINS,
+        BOARD_SKINS,
+        MOTION_OPTIONS,
+        PRINCIPLE_TEXT,
+        LOCKED_STATUS_TEXT,
+        getOutcomeForFace,
+        mountFakeChat,
+        mountStateSwitcher,
+        createStageAdapter,
+        createPanelController,
+      } from './shared.js';
+
+      const wrapEl = document.getElementById('panel-wrap');
+      const panelEl = document.getElementById('panel-d');
+      const stageMount = document.getElementById('stage-mount');
+      const hudStatusText = document.getElementById('hud-status-text');
+      const btnHudSettings = document.getElementById('btn-hud-settings');
+      const stageCaption = document.getElementById('stage-caption');
+      const luckRatio = document.getElementById('luck-ratio');
+      const luckTokens = document.getElementById('luck-tokens');
+      const btnBetLuck = document.getElementById('btn-bet-luck');
+      const activeSkinName = document.getElementById('active-skin-name');
+      const quickSwatches = document.getElementById('quick-swatches');
+      const divergeBars = document.getElementById('diverge-bars');
+      const divergeFoot = document.getElementById('diverge-foot');
+      const probModeLabel = document.getElementById('prob-mode-label');
+      const probSpectrum = document.getElementById('prob-spectrum');
+      const probCols = document.getElementById('prob-cols');
+      const diceSkinGrid = document.getElementById('dice-skin-grid');
+      const boardSkinGrid = document.getElementById('board-skin-grid');
+      const motionRow = document.getElementById('motion-row');
+      const switchExt = document.getElementById('switch-ext');
+      const miniHudMeta = document.getElementById('mini-hud-meta');
+
+      document.getElementById('principle-text').textContent = PRINCIPLE_TEXT;
+
+      let selectedBarIdx = null;
+
+      const stageAdapter = createStageAdapter(stageMount, {
+        initialTheme: 'obsidian',
+        initialBoard: 'altar',
+      });
+
+      let controller = null;
+
+      const chatApi = mountFakeChat(document.getElementById('zeta-chat'), {
+        onRollRequest: () => controller.triggerRoll(),
+        onSendMessage: () => controller.sendMessage(),
+      });
+
+      const switcherApi = mountStateSwitcher({
+        currentId: 'd',
+        label: '시안 D · 부유 테이블탑',
+        onSelectState: (presetId) => controller.applyPreset(presetId),
+      });
+
+      function render(st) {
+        wrapEl.classList.toggle('is-collapsed', st.collapsed);
+        panelEl.classList.toggle('is-disabled', !st.extensionEnabled);
+        panelEl.classList.toggle('is-settings-open', st.settingsOpen);
+        panelEl.dataset.status = st.status;
+        panelEl.dataset.face = st.result ? String(st.result.finalFace) : '';
+        btnHudSettings.classList.toggle('is-active', st.settingsOpen);
+        btnHudSettings.textContent = st.settingsOpen ? '정보' : '설정';
+        switchExt.setAttribute('aria-checked', String(st.extensionEnabled));
+
+        const statusWord =
+          st.status === 'rolling'
+            ? '굴리는 중'
+            : st.status === 'locked' && st.result
+              ? `눈 ${st.result.finalFace} 잠김`
+              : st.betLuck
+                ? '운 +1 대기'
+                : '대기';
+        hudStatusText.textContent = `· ${statusWord}`;
+        miniHudMeta.textContent = `운 ${st.luck} · ${statusWord}`;
+
+        // 부유 캡션
+        if (st.status === 'rolling') {
+          stageCaption.className = 'panel-d-caption';
+          stageCaption.innerHTML = `
+            <div class="panel-d-cap-main">
+              <span class="panel-d-cap-label">주사위가 구르고 있어요</span>
+            </div>
+            <p class="panel-d-cap-desc">잠시 뒤 어두운 판 위에 결과가 내려앉아요.</p>
+          `;
+        } else if (st.status === 'locked' && st.result) {
+          const { finalFace, rawFace, usedLuck, outcome } = st.result;
+          stageCaption.className = `panel-d-caption ${outcome.tierClass}`;
+          stageCaption.innerHTML = `
+            <div class="panel-d-cap-main">
+              <span class="panel-d-cap-num">${finalFace}</span>
+              <span class="panel-d-cap-label">${outcome.label}</span>
+            </div>
+            <p class="panel-d-cap-desc">${outcome.desc}${usedLuck ? ` (운 +1: ${rawFace}→${finalFace})` : ''}</p>
+            <span class="panel-d-cap-lock">${LOCKED_STATUS_TEXT}</span>
+          `;
+        } else {
+          const lastFace = st.history[st.history.length - 1] || 10;
+          const lastOut = getOutcomeForFace(lastFace);
+          stageCaption.className = `panel-d-caption ${lastOut.tierClass}`;
+          stageCaption.innerHTML = `
+            <div class="panel-d-cap-main">
+              <span class="panel-d-cap-num">${lastFace}</span>
+              <span class="panel-d-cap-label">직전 · ${lastOut.label}</span>
+            </div>
+            <p class="panel-d-cap-desc">입력창 옆 주사위 버튼을 누르면 여기로 굴러와요.</p>
+          `;
+        }
+
+        // 운 모듈
+        luckRatio.textContent = `${st.luck} / 3`;
+        luckTokens.innerHTML = [0, 1, 2]
+          .map((i) => `<span class="panel-d-token ${i < st.luck ? 'is-on' : ''}">${i < st.luck ? '+1' : ''}</span>`)
+          .join('');
+        btnBetLuck.disabled = !st.extensionEnabled || st.status !== 'idle' || (st.luck === 0 && !st.betLuck);
+        btnBetLuck.classList.toggle('is-active', st.betLuck);
+        btnBetLuck.textContent = st.betLuck ? '운 1개 거는 중 (+1)' : '운 1개 걸기 (+1)';
+
+        // 빠른 꾸미기 스와치
+        const curSkinObj = DICE_SKINS.find((s) => s.id === st.diceSkin) || DICE_SKINS[0];
+        activeSkinName.textContent = curSkinObj.name;
+        quickSwatches.innerHTML = DICE_SKINS.map(
+          (s) => `
+            <button type="button" class="panel-d-swatch-btn ${st.diceSkin === s.id ? 'is-selected' : ''}" data-quick-skin="${s.id}" title="${s.name}">
+              <span class="skin-preview-die ${s.cssClass}">12</span>
+            </button>
+          `
+        ).join('');
+
+        // 양방향 편차 바 굴림 기록
+        const focusIdx =
+          selectedBarIdx !== null && selectedBarIdx < st.history.length
+            ? selectedBarIdx
+            : st.history.length - 1;
+        divergeBars.innerHTML = st.history
+          .map((face, idx) => {
+            const out = getOutcomeForFace(face);
+            const isSel = idx === focusIdx;
+            if (out.isYes) {
+              const barH = Math.round(9 + ((face - 5) / 7) * 21);
+              return `
+                <button type="button" class="panel-d-bar-col ${out.tierClass} ${isSel ? 'is-selected' : ''}" data-bar-idx="${idx}" title="${idx + 1}번째: 눈 ${face} (${out.label})">
+                  <span class="panel-d-half is-up">
+                    <span class="panel-d-bar-num">${face}</span>
+                    <span class="panel-d-bar-fill" style="height:${barH}px"></span>
+                  </span>
+                  <span class="panel-d-half is-down"></span>
+                </button>
+              `;
+            }
+            const barH = Math.round(9 + ((6 - face) / 5) * 21);
+            return `
+              <button type="button" class="panel-d-bar-col ${out.tierClass} ${isSel ? 'is-selected' : ''}" data-bar-idx="${idx}" title="${idx + 1}번째: 눈 ${face} (${out.label})">
+                <span class="panel-d-half is-up"></span>
+                <span class="panel-d-half is-down">
+                  <span class="panel-d-bar-fill" style="height:${barH}px"></span>
+                  <span class="panel-d-bar-num">${face}</span>
+                </span>
+              </button>
+            `;
+          })
+          .join('');
+
+        const fFace = st.history[focusIdx];
+        const fOut = getOutcomeForFace(fFace);
+        divergeFoot.innerHTML = `
+          <span>${focusIdx + 1}번째 · 눈 ${fFace} (${fOut.label})</span>
+          <span>${fOut.isYes ? '성공 계열' : '실패 · 운 +1'}</span>
+        `;
+
+        // 확률 스펙트럼 + 6단계 칩
+        probModeLabel.textContent = st.betLuck ? '운 1개 적용 (+1)' : '기본 12면체';
+        probSpectrum.innerHTML = OUTCOMES.map((o) => {
+          const pct = st.betLuck ? o.luckProb : o.baseProb;
+          return `<span class="panel-d-spec-seg ${o.tierClass} ${pct === 0 ? 'is-zero' : ''}" style="flex-grow:${pct}" title="${o.label} ${pct}%"></span>`;
+        }).join('');
+
+        probCols.innerHTML = OUTCOMES.map((o) => {
+          const pct = st.betLuck ? o.luckProb : o.baseProb;
+          const changed = st.betLuck && o.luckProb !== o.baseProb;
+          return `
+            <div class="panel-d-prob-chip ${o.tierClass} ${changed ? 'is-changed' : ''}">
+              <div class="panel-d-prob-top">
+                <span class="panel-d-prob-rng">${o.range}</span>
+                <span class="panel-d-prob-pct">${pct}%</span>
+              </div>
+              <span class="panel-d-prob-name">${o.label}</span>
+            </div>
+          `;
+        }).join('');
+
+        // 전체 설정 뷰
+        diceSkinGrid.innerHTML = DICE_SKINS.map(
+          (s) => `
+            <button type="button" class="panel-d-skin-tile ${st.diceSkin === s.id ? 'is-selected' : ''}" data-dice-skin="${s.id}">
+              <span class="skin-preview-die ${s.cssClass}">12</span>
+              <span>${s.name}</span>
+            </button>
+          `
+        ).join('');
+
+        boardSkinGrid.innerHTML = BOARD_SKINS.map(
+          (b) => `
+            <button type="button" class="panel-d-skin-tile ${st.boardSkin === b.id ? 'is-selected' : ''}" data-board-skin="${b.id}">
+              <span class="skin-preview-board ${b.cssClass}"></span>
+              <span>${b.name}</span>
+            </button>
+          `
+        ).join('');
+
+        motionRow.innerHTML = MOTION_OPTIONS.map(
+          (m) => `
+            <button type="button" class="panel-d-motion-btn ${st.motion === m.id ? 'is-selected' : ''}" data-motion="${m.id}">
+              ${m.label}
+            </button>
+          `
+        ).join('');
+      }
+
+      controller = createPanelController({
+        initialTheme: 'obsidian',
+        initialBoard: 'altar',
+        stageAdapter,
+        chatApi,
+        switcherApi,
+        onRender: render,
+      });
+
+      btnHudSettings.addEventListener('click', () => controller.setSettingsOpen(!controller.state.settingsOpen));
+      document.getElementById('btn-open-full-settings').addEventListener('click', () => controller.setSettingsOpen(true));
+      document.getElementById('btn-close-settings').addEventListener('click', () => controller.setSettingsOpen(false));
+      document.getElementById('btn-collapse').addEventListener('click', () => controller.setCollapsed(true));
+      document.getElementById('btn-set-collapse').addEventListener('click', () => {
+        controller.setSettingsOpen(false);
+        controller.setCollapsed(true);
+      });
+      document.getElementById('btn-expand-hud').addEventListener('click', () => controller.setCollapsed(false));
+      document.getElementById('btn-turn-on').addEventListener('click', () => controller.setExtensionEnabled(true));
+      switchExt.addEventListener('click', () => controller.setExtensionEnabled(!controller.state.extensionEnabled));
+      btnBetLuck.addEventListener('click', () => controller.toggleBetLuck());
+
+      quickSwatches.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-quick-skin]');
+        if (btn) controller.setDiceSkin(btn.dataset.quickSkin);
+      });
+      divergeBars.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-bar-idx]');
+        if (!btn) return;
+        selectedBarIdx = Number(btn.dataset.barIdx);
+        render(controller.state);
+      });
+      diceSkinGrid.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-dice-skin]');
+        if (btn) controller.setDiceSkin(btn.dataset.diceSkin);
+      });
+      boardSkinGrid.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-board-skin]');
+        if (btn) controller.setBoardSkin(btn.dataset.boardSkin);
+      });
+      motionRow.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-motion]');
+        if (btn) controller.setMotion(btn.dataset.motion);
+      });
+
+      const narrowMq = window.matchMedia('(max-width: 1039px)');
+      narrowMq.addEventListener('change', (e) => controller.setCollapsed(e.matches));
+
+      controller.applyPreset('idle');
+      if (narrowMq.matches) controller.setCollapsed(true);
+    </script>
+  </body>
+</html>

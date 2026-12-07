@@ -1,0 +1,391 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>운명의 주사위 — 오른쪽 패널 배치 시안 4종</title>
+    <style>
+      :root {
+        --bg: #0f0f10;
+        --surface: #16161b;
+        --surface-2: #1d1d24;
+        --border: rgba(255, 255, 255, 0.08);
+        --border-strong: rgba(138, 107, 255, 0.45);
+        --accent: #5b2bf0;
+        --accent-soft: rgba(91, 43, 240, 0.16);
+        --accent-text: #cfc1ff;
+        --text: #f3f3f6;
+        --text-sub: #a4a4b0;
+        --text-muted: #6f6f7d;
+        --font: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Pretendard", "Malgun Gothic", "Segoe UI", sans-serif;
+      }
+
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        min-height: 100vh;
+        background: var(--bg);
+        color: var(--text);
+        font-family: var(--font);
+        line-height: 1.5;
+        -webkit-font-smoothing: antialiased;
+      }
+
+      .page {
+        max-width: 1080px;
+        margin: 0 auto;
+        padding: 44px 24px 64px;
+      }
+
+      .header {
+        margin-bottom: 32px;
+      }
+
+      .kicker {
+        display: inline-block;
+        font-size: 11px;
+        font-weight: 600;
+        color: var(--accent-text);
+        background: var(--accent-soft);
+        border: 1px solid rgba(138, 107, 255, 0.3);
+        padding: 3px 9px;
+        border-radius: 999px;
+        margin-bottom: 12px;
+      }
+
+      h1 {
+        margin: 0 0 8px;
+        font-size: 26px;
+        font-weight: 700;
+        letter-spacing: -0.02em;
+      }
+
+      .subtitle {
+        margin: 0;
+        font-size: 14px;
+        color: var(--text-sub);
+        max-width: 680px;
+        word-break: keep-all;
+      }
+
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 18px;
+      }
+
+      @media (max-width: 760px) {
+        .grid {
+          grid-template-columns: 1fr;
+        }
+      }
+
+      .card {
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        gap: 16px;
+        padding: 20px;
+        border-radius: 14px;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        text-decoration: none;
+        color: inherit;
+        transition: border-color 160ms ease, transform 160ms ease, background 160ms ease;
+      }
+
+      .card:hover {
+        border-color: var(--border-strong);
+        background: #191920;
+        transform: translateY(-2px);
+      }
+
+      .card-top {
+        display: flex;
+        gap: 16px;
+        align-items: flex-start;
+      }
+
+      /* 시안 구조를 한눈에 보여 주는 미니 와이어프레임 */
+      .wire {
+        width: 78px;
+        height: 112px;
+        flex-shrink: 0;
+        border-radius: 8px;
+        background: #101014;
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        padding: 5px;
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        position: relative;
+      }
+
+      .wire-stage {
+        border-radius: 5px;
+        background: rgba(91, 43, 240, 0.28);
+        border: 1px solid rgba(138, 107, 255, 0.45);
+      }
+
+      .wire-box {
+        border-radius: 4px;
+        background: rgba(255, 255, 255, 0.08);
+      }
+
+      .wire-tabs {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 3px;
+      }
+
+      .wire-tab {
+        height: 7px;
+        border-radius: 3px;
+        background: rgba(255, 255, 255, 0.1);
+      }
+
+      .wire-tab.is-on {
+        background: rgba(138, 107, 255, 0.6);
+      }
+
+      .wire-drawer {
+        position: absolute;
+        top: 5px;
+        right: 5px;
+        bottom: 5px;
+        width: 24px;
+        border-radius: 4px;
+        background: rgba(138, 107, 255, 0.18);
+        border-left: 1px dashed rgba(138, 107, 255, 0.55);
+      }
+
+      .wire-row2 {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 4px;
+      }
+
+      .wire-floating {
+        border-radius: 50%;
+        width: 40px;
+        height: 40px;
+        margin: 4px auto;
+        background: radial-gradient(circle, rgba(138, 107, 255, 0.45), rgba(91, 43, 240, 0.05) 70%);
+        border: 1px dashed rgba(138, 107, 255, 0.5);
+      }
+
+      .card-info {
+        flex: 1;
+        min-width: 0;
+      }
+
+      .card-code {
+        font-size: 11px;
+        font-weight: 600;
+        color: var(--accent-text);
+        margin-bottom: 3px;
+      }
+
+      .card-title {
+        margin: 0 0 6px;
+        font-size: 17px;
+        font-weight: 700;
+      }
+
+      .card-desc {
+        margin: 0;
+        font-size: 13px;
+        color: var(--text-sub);
+        word-break: keep-all;
+      }
+
+      .traits {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 6px;
+        padding-top: 12px;
+        border-top: 1px solid rgba(255, 255, 255, 0.06);
+        font-size: 11.5px;
+      }
+
+      .trait {
+        color: var(--text-muted);
+      }
+
+      .trait strong {
+        color: var(--text-sub);
+        font-weight: 600;
+      }
+
+      .card-foot {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        font-size: 12px;
+        color: var(--accent-text);
+        font-weight: 600;
+      }
+
+      .guide {
+        margin-top: 26px;
+        padding: 16px 18px;
+        border-radius: 12px;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        font-size: 12.5px;
+        color: var(--text-sub);
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px 24px;
+        justify-content: space-between;
+      }
+
+      .guide strong {
+        color: var(--text);
+      }
+    </style>
+  </head>
+  <body>
+    <main class="page">
+      <header class="header">
+        <span class="kicker">제타 크롬 익스텐션 · 우측 400px 패널 시안</span>
+        <h1>운명의 주사위 패널 배치 시안 4종</h1>
+        <p class="subtitle">
+          제타 채팅 칸(가운데 480px) 오른쪽 여백에 얹는 네 가지 다른 공간 구조예요.
+          각 페이지 왼쪽 아래의 상태 전환기로 대기·굴리는 중·결과(평소/12/1)·설정을 바로 비교해 볼 수 있어요.
+        </p>
+      </header>
+
+      <section class="grid" aria-label="시안 목록">
+        <a class="card" href="./a.html">
+          <div class="card-top">
+            <div class="wire" aria-hidden="true">
+              <div class="wire-stage" style="height:44px"></div>
+              <div class="wire-box" style="height:14px"></div>
+              <div class="wire-box" style="height:16px"></div>
+              <div class="wire-box" style="flex:1"></div>
+              <div class="wire-drawer"></div>
+            </div>
+            <div class="card-info">
+              <div class="card-code">시안 A</div>
+              <h2 class="card-title">제단 시트</h2>
+              <p class="card-desc">
+                위쪽에 3D 주사위 무대를 고정하고 아래로 운·기록·확률표를 한눈에 쌓아 둔 안정적인 카드 시트예요.
+              </p>
+            </div>
+          </div>
+          <div class="traits">
+            <div class="trait"><strong>무대</strong> 상단 44% 고정</div>
+            <div class="trait"><strong>설정</strong> 우측 슬라이드 서랍</div>
+            <div class="trait"><strong>기록</strong> 오각형 주사위 칩 줄</div>
+            <div class="trait"><strong>굴림 시</strong> 하단 정보 흐림</div>
+          </div>
+          <div class="card-foot">
+            <span>a.html 열기</span>
+            <span>기준형 · 안정감 →</span>
+          </div>
+        </a>
+
+        <a class="card" href="./b.html">
+          <div class="card-top">
+            <div class="wire" aria-hidden="true">
+              <div class="wire-tabs">
+                <div class="wire-tab is-on"></div>
+                <div class="wire-tab"></div>
+                <div class="wire-tab"></div>
+              </div>
+              <div class="wire-stage" style="flex:1"></div>
+              <div class="wire-box" style="height:18px"></div>
+              <div class="wire-box" style="height:14px"></div>
+            </div>
+            <div class="card-info">
+              <div class="card-code">시안 B</div>
+              <h2 class="card-title">판정 독</h2>
+              <p class="card-desc">
+                판정·기록과 규칙·설정을 3개 탭으로 깔끔하게 나눠, 굴릴 때 스크롤 없이 넓은 무대에 집중해요.
+              </p>
+            </div>
+          </div>
+          <div class="traits">
+            <div class="trait"><strong>무대</strong> 판정 탭 65% 차지</div>
+            <div class="trait"><strong>설정</strong> 독립 3번째 탭</div>
+            <div class="trait"><strong>기록</strong> 경계 점선 흐름 그래프</div>
+            <div class="trait"><strong>굴림 시</strong> 판정 탭 자동 전환</div>
+          </div>
+          <div class="card-foot">
+            <span>b.html 열기</span>
+            <span>탭 분리 · 무스크롤 →</span>
+          </div>
+        </a>
+
+        <a class="card" href="./c.html">
+          <div class="card-top">
+            <div class="wire" aria-hidden="true">
+              <div class="wire-stage" style="height:22px"></div>
+              <div class="wire-box" style="height:14px"></div>
+              <div class="wire-box" style="flex:1"></div>
+              <div class="wire-box" style="height:12px;border:1px solid rgba(138,107,255,0.35)"></div>
+            </div>
+            <div class="card-info">
+              <div class="card-code">시안 C</div>
+              <h2 class="card-title">호흡하는 여백</h2>
+              <p class="card-desc">
+                평소에는 무대를 얇은 리본으로 접어 채팅 방해를 최소화하고, 굴리는 순간 극장 크기로 펼쳐져요.
+              </p>
+            </div>
+          </div>
+          <div class="traits">
+            <div class="trait"><strong>무대</strong> 대기 축소 → 굴림 확장</div>
+            <div class="trait"><strong>설정</strong> 하단 아코디언 (실시간 미리보기)</div>
+            <div class="trait"><strong>기록</strong> 세로 타임라인 (+운 표시)</div>
+            <div class="trait"><strong>굴림 시</strong> 무대 60%로 펼쳐짐</div>
+          </div>
+          <div class="card-foot">
+            <span>c.html 열기</span>
+            <span>채팅 우선 · 동적 확장 →</span>
+          </div>
+        </a>
+
+        <a class="card" href="./d.html">
+          <div class="card-top">
+            <div class="wire" aria-hidden="true">
+              <div class="wire-floating"></div>
+              <div class="wire-row2">
+                <div class="wire-box" style="height:18px"></div>
+                <div class="wire-box" style="height:18px"></div>
+              </div>
+              <div class="wire-box" style="flex:1"></div>
+            </div>
+            <div class="card-info">
+              <div class="card-code">시안 D</div>
+              <h2 class="card-title">부유 테이블탑</h2>
+              <p class="card-desc">
+                패널 외곽 상자를 없애 3D 주사위 판을 어두운 여백에 직접 띄우고, 아래에 모듈형 카드를 얹었어요.
+              </p>
+            </div>
+          </div>
+          <div class="traits">
+            <div class="trait"><strong>무대</strong> 상단 43% 무테두리 부유</div>
+            <div class="trait"><strong>설정</strong> 빠른 스와치 + 인플레이스 확장</div>
+            <div class="trait"><strong>기록</strong> 위(예)·아래(아니) 양방향 바</div>
+            <div class="trait"><strong>굴림 시</strong> 하단 카드 후퇴 + 후광</div>
+          </div>
+          <div class="card-foot">
+            <span>d.html 열기</span>
+            <span>여백 융합 · 모듈형 →</span>
+          </div>
+        </a>
+      </section>
+
+      <aside class="guide">
+        <div><strong>테스트 방법</strong> 입력창 옆 주사위 버튼으로 직접 굴리고 보내기 버튼으로 잠금을 풀어 볼 수 있어요.</div>
+        <div><strong>반응형 확인</strong> 창 너비를 1600px, 1280px, 1100px, 1000px 이하로 줄이며 여백 변화를 확인해 보세요.</div>
+      </aside>
+    </main>
+  </body>
+</html>

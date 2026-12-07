@@ -1,0 +1,703 @@
+/* 운명의 주사위 패널 시안 공통 스타일 — 제타 다크 톤 기반 */
+
+:root {
+  --zeta-bg: #0f0f10;
+  --zeta-chat-bg: #171717;
+  --zeta-chat-border: rgba(255, 255, 255, 0.06);
+  --zeta-bubble-char: #232326;
+  --zeta-bubble-user: #2d2642;
+  --zeta-accent: #5b2bf0;
+  --zeta-accent-soft: rgba(91, 43, 240, 0.16);
+  --zeta-accent-bright: #8a6bff;
+
+  --panel-surface: #141418;
+  --panel-surface-2: #1b1b21;
+  --panel-surface-3: #22222a;
+  --panel-border: rgba(255, 255, 255, 0.08);
+  --panel-border-strong: rgba(255, 255, 255, 0.14);
+
+  --text-primary: #f3f3f6;
+  --text-secondary: #a4a4b0;
+  --text-muted: #6e6e7a;
+
+  /* 6단계 결과 톤 */
+  --tier-crit-fail: #e2556b;
+  --tier-crit-fail-bg: rgba(226, 85, 107, 0.14);
+  --tier-fail: #c4747e;
+  --tier-fail-bg: rgba(196, 116, 126, 0.13);
+  --tier-fail-but: #c79a6b;
+  --tier-fail-but-bg: rgba(199, 154, 107, 0.13);
+  --tier-yes-but: #7ca7d9;
+  --tier-yes-but-bg: rgba(124, 167, 217, 0.13);
+  --tier-yes: #8a74f5;
+  --tier-yes-bg: rgba(138, 116, 245, 0.15);
+  --tier-crit-yes: #c5adff;
+  --tier-crit-yes-bg: rgba(138, 107, 255, 0.22);
+
+  --luck-color: #e4c17a;
+  --luck-bg: rgba(228, 193, 122, 0.14);
+
+  --font-sans: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Pretendard", "Malgun Gothic", "Segoe UI", sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--zeta-bg);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+}
+
+button,
+input,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+  background: none;
+  border: none;
+  padding: 0;
+}
+
+button:focus-visible,
+[tabindex]:focus-visible {
+  outline: 2px solid var(--zeta-accent-bright);
+  outline-offset: 2px;
+}
+
+/* 제타 3열 화면 틀: 좌 여백 | 가운데 480px 채팅 | 우 패널 영역 */
+.zeta-shell {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 480px) minmax(0, 1fr);
+  width: 100vw;
+  height: 100vh;
+  background: var(--zeta-bg);
+  overflow: hidden;
+}
+
+.zeta-left-margin {
+  position: relative;
+  height: 100%;
+  background: var(--zeta-bg);
+  pointer-events: none;
+}
+
+.zeta-right-slot {
+  position: relative;
+  height: 100%;
+  min-width: 0;
+  overflow: hidden;
+  container-type: inline-size;
+  container-name: right-slot;
+}
+
+/* 가운데 480px 가짜 제타 채팅 칸 */
+.zeta-chat {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-width: 0;
+  background: var(--zeta-chat-bg);
+  border-left: 1px solid var(--zeta-chat-border);
+  border-right: 1px solid var(--zeta-chat-border);
+}
+
+.zeta-chat-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 13px 18px;
+  border-bottom: 1px solid var(--zeta-chat-border);
+  background: rgba(23, 23, 23, 0.92);
+  flex-shrink: 0;
+}
+
+.zeta-chat-char {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.zeta-avatar {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #4b3d7a, #211d2f 75%);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  display: grid;
+  place-items: center;
+  font-size: 12px;
+  font-weight: 600;
+  color: #ddd6ff;
+  flex-shrink: 0;
+}
+
+.zeta-chat-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.zeta-chat-sub {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.zeta-chat-tag {
+  font-size: 11px;
+  color: var(--text-muted);
+  padding: 3px 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.zeta-messages {
+  flex: 1;
+  overflow-y: auto;
+  padding: 18px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.12) transparent;
+}
+
+.zeta-msg {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-width: 86%;
+}
+
+.zeta-msg.is-char {
+  align-self: flex-start;
+}
+
+.zeta-msg.is-user {
+  align-self: flex-end;
+  align-items: flex-end;
+}
+
+.zeta-msg-sender {
+  font-size: 11px;
+  color: var(--text-muted);
+  padding: 0 4px;
+}
+
+.zeta-bubble {
+  padding: 11px 14px;
+  border-radius: 14px;
+  font-size: 13px;
+  line-height: 1.55;
+  color: #e6e6eb;
+  word-break: keep-all;
+}
+
+.zeta-msg.is-char .zeta-bubble {
+  background: var(--zeta-bubble-char);
+  border-top-left-radius: 4px;
+}
+
+.zeta-msg.is-user .zeta-bubble {
+  background: var(--zeta-bubble-user);
+  border: 1px solid rgba(138, 107, 255, 0.22);
+  border-top-right-radius: 4px;
+}
+
+.zeta-narration {
+  color: #a7a7b6;
+  font-size: 12px;
+  display: block;
+  margin-bottom: 5px;
+}
+
+.zeta-roll-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(91, 43, 240, 0.2);
+  border: 1px solid rgba(138, 107, 255, 0.3);
+  color: #d4c6ff;
+  margin-bottom: 4px;
+}
+
+/* 하단 채팅 입력창 + 주사위 버튼 */
+.zeta-composer {
+  padding: 12px 14px 14px;
+  border-top: 1px solid var(--zeta-chat-border);
+  background: #151517;
+  flex-shrink: 0;
+}
+
+.zeta-locked-banner {
+  display: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: rgba(91, 43, 240, 0.14);
+  border: 1px solid rgba(138, 107, 255, 0.28);
+  font-size: 11.5px;
+  color: #dcd2ff;
+}
+
+.zeta-locked-banner.is-visible {
+  display: flex;
+}
+
+.zeta-locked-banner strong {
+  color: #ffffff;
+  font-weight: 600;
+}
+
+.zeta-input-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: #202024;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.zeta-input-row:focus-within {
+  border-color: rgba(138, 107, 255, 0.5);
+}
+
+.zeta-input {
+  flex: 1;
+  min-width: 0;
+  background: transparent;
+  border: none;
+  resize: none;
+  outline: none;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--text-primary);
+  max-height: 84px;
+}
+
+.zeta-input::placeholder {
+  color: var(--text-muted);
+}
+
+.zeta-dice-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 8px;
+  background: rgba(91, 43, 240, 0.2);
+  border: 1px solid rgba(138, 107, 255, 0.45);
+  color: #e5dcff;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: background 140ms ease, border-color 140ms ease, opacity 140ms ease, transform 120ms ease;
+}
+
+.zeta-dice-btn:hover:not(:disabled) {
+  background: rgba(91, 43, 240, 0.34);
+  border-color: rgba(164, 140, 255, 0.7);
+}
+
+.zeta-dice-btn:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.zeta-dice-btn:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+.zeta-dice-btn .d12-mini {
+  width: 14px;
+  height: 14px;
+  display: inline-block;
+  flex-shrink: 0;
+}
+
+.zeta-send-btn {
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 8px;
+  background: var(--zeta-accent);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: background 140ms ease, opacity 140ms ease;
+}
+
+.zeta-send-btn:hover {
+  background: #6c3ef6;
+}
+
+/* 왼쪽 아래 구석: 시안 바깥 상태 전환기 */
+.proto-switcher {
+  position: fixed;
+  left: 14px;
+  bottom: 14px;
+  z-index: 900;
+  width: 248px;
+  max-width: calc(100vw - 28px);
+  padding: 10px 11px;
+  border-radius: 10px;
+  background: rgba(18, 18, 22, 0.92);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  backdrop-filter: blur(10px);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.48);
+  pointer-events: auto;
+}
+
+.proto-switcher-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.proto-switcher-title {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  letter-spacing: 0.01em;
+}
+
+.proto-nav-links {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.proto-nav-link {
+  font-size: 10.5px;
+  color: var(--text-muted);
+  text-decoration: none;
+  padding: 2px 5px;
+  border-radius: 4px;
+  border: 1px solid transparent;
+}
+
+.proto-nav-link:hover {
+  color: var(--text-primary);
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.proto-nav-link.is-current {
+  color: #d8cbff;
+  border-color: rgba(138, 107, 255, 0.4);
+  background: rgba(91, 43, 240, 0.18);
+}
+
+.proto-state-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 5px;
+}
+
+.proto-state-btn {
+  padding: 5px 6px;
+  border-radius: 6px;
+  font-size: 11px;
+  text-align: center;
+  color: var(--text-secondary);
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
+}
+
+.proto-state-btn:hover {
+  color: var(--text-primary);
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.proto-state-btn.is-active {
+  color: #ffffff;
+  background: rgba(91, 43, 240, 0.32);
+  border-color: rgba(138, 107, 255, 0.65);
+}
+
+.proto-switcher-foot {
+  margin-top: 7px;
+  padding-top: 6px;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 10.5px;
+  color: var(--text-muted);
+}
+
+/* 3D 주사위 무대 컨테이너 + 오각형 대체 그림 */
+.dice-stage-mount {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  user-select: none;
+}
+
+.dice-stage-mount canvas {
+  position: relative;
+  z-index: 2;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* 판 스킨 선택 시 무대 배경에 은은히 깔리는 분위기 오버레이 */
+.dice-stage-board-tint {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  transition: background 280ms ease, opacity 280ms ease;
+}
+
+.dice-stage-mount[data-board="altar"] .dice-stage-board-tint {
+  background: radial-gradient(circle at 50% 54%, rgba(91, 43, 240, 0.14), rgba(15, 15, 16, 0) 68%);
+}
+
+.dice-stage-mount[data-board="felt"] .dice-stage-board-tint {
+  background: radial-gradient(circle at 50% 54%, rgba(212, 164, 89, 0.12), rgba(22, 26, 36, 0.08) 46%, rgba(15, 15, 16, 0) 70%);
+}
+
+.dice-stage-mount[data-board="nebula"] .dice-stage-board-tint {
+  background: radial-gradient(circle at 50% 54%, rgba(69, 200, 255, 0.14), rgba(91, 43, 240, 0.07) 44%, rgba(15, 15, 16, 0) 70%);
+}
+
+/* stage.js 로드 실패 시 보이는 대체 오각형 주사위 */
+.dice-fallback {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.dice-stage-mount.is-fallback .dice-fallback {
+  display: flex;
+}
+
+.dice-fallback-board {
+  position: relative;
+  width: min(176px, 58%);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(circle, rgba(36, 33, 52, 0.92) 0%, rgba(20, 19, 28, 0.7) 58%, transparent 74%);
+  border: 1px solid rgba(138, 107, 255, 0.22);
+  transition: transform 240ms ease, box-shadow 240ms ease, border-color 240ms ease;
+}
+
+.dice-stage-mount[data-theme="velvet"] .dice-fallback-board {
+  background: radial-gradient(circle, rgba(36, 42, 56, 0.94) 0%, rgba(20, 23, 33, 0.72) 58%, transparent 74%);
+  border-color: rgba(222, 187, 118, 0.34);
+}
+
+.dice-stage-mount[data-theme="aether"] .dice-fallback-board {
+  background: radial-gradient(circle, rgba(36, 48, 66, 0.94) 0%, rgba(19, 24, 34, 0.72) 58%, transparent 74%);
+  border-color: rgba(112, 214, 255, 0.34);
+}
+
+.dice-fallback-pentagon {
+  width: 60%;
+  aspect-ratio: 1;
+  clip-path: polygon(50% 4%, 96% 38%, 79% 93%, 21% 93%, 4% 38%);
+  display: grid;
+  place-items: center;
+  background: linear-gradient(155deg, #2b2740 0%, #151320 100%);
+  box-shadow: inset 0 0 0 2px rgba(154, 128, 255, 0.45), 0 12px 24px rgba(0, 0, 0, 0.55);
+  transition: transform 280ms ease;
+}
+
+.dice-stage-mount[data-theme="velvet"] .dice-fallback-pentagon {
+  background: linear-gradient(155deg, #292f42 0%, #151822 100%);
+  box-shadow: inset 0 0 0 2px rgba(228, 193, 122, 0.55), 0 12px 24px rgba(0, 0, 0, 0.55);
+}
+
+.dice-stage-mount[data-theme="aether"] .dice-fallback-pentagon {
+  background: linear-gradient(155deg, #434d63 0%, #1f2533 100%);
+  box-shadow: inset 0 0 0 2px rgba(132, 224, 255, 0.55), 0 12px 24px rgba(0, 0, 0, 0.55);
+}
+
+.dice-fallback-num {
+  font-size: 32px;
+  font-weight: 700;
+  color: #f3f1ff;
+  transform: translateY(3px);
+}
+
+.dice-stage-mount[data-theme="velvet"] .dice-fallback-num {
+  color: #edd093;
+}
+
+.dice-stage-mount[data-theme="aether"] .dice-fallback-num {
+  color: #eefaff;
+}
+
+.dice-stage-mount.is-rolling .dice-fallback-pentagon {
+  animation: fallbackSpin 520ms linear infinite;
+}
+
+.dice-stage-mount[data-face="12"] .dice-fallback-board {
+  box-shadow: 0 0 28px rgba(138, 107, 255, 0.38);
+  border-color: rgba(197, 173, 255, 0.72);
+}
+
+.dice-stage-mount[data-face="1"] .dice-fallback-board {
+  box-shadow: 0 0 26px rgba(226, 85, 107, 0.35);
+  border-color: rgba(226, 85, 107, 0.7);
+}
+
+@keyframes fallbackSpin {
+  0% { transform: rotate(0deg) scale(0.94); }
+  50% { transform: rotate(180deg) scale(1.06); }
+  100% { transform: rotate(360deg) scale(0.94); }
+}
+
+/* CSS 스킨 미리보기 (주사위 / 판) */
+.skin-preview-die {
+  width: 34px;
+  height: 34px;
+  clip-path: polygon(50% 4%, 96% 38%, 79% 93%, 21% 93%, 4% 38%);
+  display: grid;
+  place-items: center;
+  font-size: 11px;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.skin-preview-die.is-obsidian {
+  background: linear-gradient(150deg, #2f2a47, #14121f);
+  color: #e6dcff;
+  box-shadow: inset 0 0 0 2px rgba(138, 107, 255, 0.55);
+}
+
+.skin-preview-die.is-velvet {
+  background: linear-gradient(150deg, #2d3345, #141722);
+  color: #edd093;
+  box-shadow: inset 0 0 0 2px rgba(222, 187, 118, 0.6);
+}
+
+.skin-preview-die.is-aether {
+  background: linear-gradient(150deg, #4b5770, #1f2533);
+  color: #e9f9ff;
+  box-shadow: inset 0 0 0 2px rgba(138, 224, 255, 0.6);
+}
+
+.skin-preview-board {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  position: relative;
+  flex-shrink: 0;
+}
+
+.skin-preview-board.is-altar {
+  background: radial-gradient(circle, #2a253d 0%, #15141e 72%);
+  border: 1.5px solid rgba(138, 107, 255, 0.55);
+  box-shadow: inset 0 0 0 4px rgba(138, 107, 255, 0.16);
+}
+
+.skin-preview-board.is-felt {
+  background: radial-gradient(circle, #232b3b 0%, #141923 72%);
+  border: 1.5px solid rgba(222, 187, 118, 0.6);
+  box-shadow: inset 0 0 0 4px rgba(222, 187, 118, 0.14);
+}
+
+.skin-preview-board.is-nebula {
+  background: radial-gradient(circle, #1e2d44 0%, #121726 72%);
+  border: 1.5px solid rgba(110, 212, 255, 0.58);
+  box-shadow: inset 0 0 0 4px rgba(110, 212, 255, 0.16);
+}
+
+/* 티어별 텍스트/배지 공통 색 */
+.tier-1 { --tier-fg: var(--tier-crit-fail); --tier-bg: var(--tier-crit-fail-bg); }
+.tier-2 { --tier-fg: var(--tier-fail); --tier-bg: var(--tier-fail-bg); }
+.tier-3 { --tier-fg: var(--tier-fail-but); --tier-bg: var(--tier-fail-but-bg); }
+.tier-4 { --tier-fg: var(--tier-yes-but); --tier-bg: var(--tier-yes-but-bg); }
+.tier-5 { --tier-fg: var(--tier-yes); --tier-bg: var(--tier-yes-bg); }
+.tier-6 { --tier-fg: var(--tier-crit-yes); --tier-bg: var(--tier-crit-yes-bg); }
+
+/* 토글 스위치 공통 */
+.ui-switch {
+  position: relative;
+  width: 36px;
+  height: 20px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  transition: background 160ms ease;
+  flex-shrink: 0;
+}
+
+.ui-switch::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #d8d8e2;
+  transition: transform 160ms ease, background 160ms ease;
+}
+
+.ui-switch[aria-checked="true"] {
+  background: var(--zeta-accent);
+}
+
+.ui-switch[aria-checked="true"]::after {
+  transform: translateX(16px);
+  background: #ffffff;
+}
+
+/* 좁은 화면 (<1040px, 오른쪽 여백 280px 미만) 기본 셸 대응 */
+@media (max-width: 1039px) {
+  .zeta-shell {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 480px) minmax(0, 1fr);
+  }
+
+  .proto-switcher {
+    width: auto;
+    left: 10px;
+    bottom: 10px;
+    padding: 8px 9px;
+  }
+
+  .proto-state-grid {
+    grid-template-columns: repeat(6, auto);
+  }
+}

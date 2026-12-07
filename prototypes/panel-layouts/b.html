@@ -1,0 +1,512 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>시안 B · 판정 독 — 운명의 주사위</title>
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "https://unpkg.com/three@0.170.0/build/three.module.js"
+        }
+      }
+    </script>
+    <link rel="stylesheet" href="./shared.css" />
+    <link rel="stylesheet" href="./b.css" />
+  </head>
+  <body>
+    <div class="zeta-shell">
+      <div class="zeta-left-margin" aria-hidden="true"></div>
+      <main class="zeta-chat" id="zeta-chat"></main>
+      <section class="zeta-right-slot" aria-label="운명의 주사위 패널">
+        <div class="panel-b-wrap" id="panel-wrap">
+          <div class="panel-b" id="panel-b" data-status="idle">
+            <header class="panel-b-header">
+              <div class="panel-b-title-group">
+                <span class="panel-b-ext-dot" aria-hidden="true"></span>
+                <span class="panel-b-title">운명의 주사위</span>
+                <span class="panel-b-subtag">확장</span>
+              </div>
+              <div class="panel-b-head-btns">
+                <button type="button" class="panel-b-ghost-btn" id="btn-collapse">접기</button>
+              </div>
+            </header>
+
+            <div class="panel-b-off-notice">
+              <span>익스텐션이 꺼져 있어요.</span>
+              <button type="button" class="panel-b-on-btn" id="btn-turn-on">다시 켜기</button>
+            </div>
+
+            <nav class="panel-b-tabs" role="tablist" aria-label="패널 탭">
+              <button type="button" role="tab" class="panel-b-tab is-active" data-tab="stage">판정</button>
+              <button type="button" role="tab" class="panel-b-tab" data-tab="info">기록·규칙</button>
+              <button type="button" role="tab" class="panel-b-tab" data-tab="settings">설정</button>
+            </nav>
+
+            <div class="panel-b-views">
+              <!-- 탭 1: 판정 -->
+              <div class="panel-b-view is-active" data-view="stage">
+                <div class="panel-b-stage-zone">
+                  <div class="panel-b-stage-meta">
+                    <span class="panel-b-state-badge">
+                      상태 <strong id="stage-status-label">대기</strong>
+                    </span>
+                    <span class="panel-b-state-badge" id="stage-luck-badge">운 2 / 3</span>
+                  </div>
+                  <div class="panel-b-stage-mount" id="stage-mount"></div>
+                </div>
+
+                <div class="panel-b-verdict-panel" id="verdict-panel"></div>
+
+                <div class="panel-b-dock-foot">
+                  <div class="panel-b-luck-line">
+                    <div class="panel-b-luck-label">
+                      <span>이 방의 운</span>
+                      <span class="panel-b-luck-dots" id="luck-dots"></span>
+                    </div>
+                    <span class="panel-b-card-meta" id="luck-help-text">아니 계열 전송 시 +1</span>
+                  </div>
+                  <div class="panel-b-foot-actions">
+                    <button type="button" class="panel-b-luck-toggle" id="btn-bet-luck">운 1개 걸기 (+1)</button>
+                    <button type="button" class="panel-b-roll-btn" id="btn-panel-roll">굴리기</button>
+                  </div>
+                </div>
+              </div>
+
+              <!-- 탭 2: 기록·규칙 -->
+              <div class="panel-b-view" data-view="info">
+                <div class="panel-b-scroll-view">
+                  <section class="panel-b-card">
+                    <div class="panel-b-card-head">
+                      <span class="panel-b-card-title">이번 방의 굴림 흐름</span>
+                      <span class="panel-b-card-meta">점선 위 예 · 아래 아니</span>
+                    </div>
+                    <div class="panel-b-chart-wrap">
+                      <svg class="panel-b-chart-svg" id="flow-chart" viewBox="0 0 320 146" aria-label="굴림 흐름 그래프"></svg>
+                    </div>
+                    <div class="panel-b-chart-caption" id="chart-caption"></div>
+                  </section>
+
+                  <section class="panel-b-card">
+                    <div class="panel-b-card-head">
+                      <span class="panel-b-card-title">판정 확률표</span>
+                      <button type="button" class="panel-b-prob-switch" id="btn-prob-luck">운 걸었을 때 보기</button>
+                    </div>
+                    <table class="panel-b-table">
+                      <thead>
+                        <tr>
+                          <th>눈</th>
+                          <th>답과 풀이</th>
+                          <th style="text-align:right">확률</th>
+                        </tr>
+                      </thead>
+                      <tbody id="prob-tbody"></tbody>
+                    </table>
+                  </section>
+
+                  <div class="panel-b-principle-box" id="principle-box"></div>
+                </div>
+              </div>
+
+              <!-- 탭 3: 설정 -->
+              <div class="panel-b-view" data-view="settings">
+                <div class="panel-b-scroll-view">
+                  <section class="panel-b-card">
+                    <div class="panel-b-card-head">
+                      <span class="panel-b-card-title">주사위 스킨</span>
+                      <span class="panel-b-card-meta">3D 무대에 바로 반영돼요</span>
+                    </div>
+                    <div class="panel-b-skin-row" id="dice-skin-list"></div>
+                  </section>
+
+                  <section class="panel-b-card">
+                    <div class="panel-b-card-head">
+                      <span class="panel-b-card-title">판 스킨</span>
+                      <span class="panel-b-card-meta">바닥 분위기 선택</span>
+                    </div>
+                    <div class="panel-b-skin-row" id="board-skin-list"></div>
+                  </section>
+
+                  <section class="panel-b-card">
+                    <div class="panel-b-card-head">
+                      <span class="panel-b-card-title">연출 세기</span>
+                      <span class="panel-b-card-meta">굴림 길이 조절</span>
+                    </div>
+                    <div class="panel-b-seg" id="motion-seg"></div>
+                  </section>
+
+                  <section class="panel-b-card">
+                    <div class="panel-b-setting-row">
+                      <div>
+                        <div class="panel-b-setting-title">익스텐션 켜기</div>
+                        <div class="panel-b-setting-desc">끄면 채팅 입력창의 주사위 버튼도 비활성화돼요.</div>
+                      </div>
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked="true"
+                        class="ui-switch"
+                        id="switch-ext"
+                        aria-label="익스텐션 켜고 끄기"
+                      ></button>
+                    </div>
+                  </section>
+
+                  <section class="panel-b-card">
+                    <div class="panel-b-setting-row">
+                      <div>
+                        <div class="panel-b-setting-title">패널 접어 두기</div>
+                        <div class="panel-b-setting-desc">오른쪽 아래 작은 알약 버튼으로 줄여요.</div>
+                      </div>
+                      <button type="button" class="panel-b-ghost-btn" id="btn-set-collapse">접기</button>
+                    </div>
+                  </section>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <button type="button" class="panel-b-pill" id="btn-expand-pill">
+            <span>운명의 주사위</span>
+            <span class="panel-b-pill-meta" id="pill-meta">운 2 · 대기</span>
+          </button>
+        </div>
+      </section>
+    </div>
+
+    <script type="module">
+      import {
+        OUTCOMES,
+        DICE_SKINS,
+        BOARD_SKINS,
+        MOTION_OPTIONS,
+        PRINCIPLE_TEXT,
+        LOCKED_STATUS_TEXT,
+        getOutcomeForFace,
+        mountFakeChat,
+        mountStateSwitcher,
+        createStageAdapter,
+        createPanelController,
+      } from './shared.js';
+
+      const TIER_COLORS = {
+        1: '#e2556b',
+        2: '#c4747e',
+        3: '#c79a6b',
+        4: '#7ca7d9',
+        5: '#8a74f5',
+        6: '#c5adff',
+      };
+
+      const wrapEl = document.getElementById('panel-wrap');
+      const panelEl = document.getElementById('panel-b');
+      const stageMount = document.getElementById('stage-mount');
+      const stageStatusLabel = document.getElementById('stage-status-label');
+      const stageLuckBadge = document.getElementById('stage-luck-badge');
+      const verdictPanel = document.getElementById('verdict-panel');
+      const luckDotsEl = document.getElementById('luck-dots');
+      const btnBetLuck = document.getElementById('btn-bet-luck');
+      const btnPanelRoll = document.getElementById('btn-panel-roll');
+      const flowChartSvg = document.getElementById('flow-chart');
+      const chartCaption = document.getElementById('chart-caption');
+      const btnProbLuck = document.getElementById('btn-prob-luck');
+      const probTbody = document.getElementById('prob-tbody');
+      const diceSkinList = document.getElementById('dice-skin-list');
+      const boardSkinList = document.getElementById('board-skin-list');
+      const motionSeg = document.getElementById('motion-seg');
+      const switchExt = document.getElementById('switch-ext');
+      const pillMeta = document.getElementById('pill-meta');
+
+      const tabButtons = Array.from(document.querySelectorAll('[data-tab]'));
+      const viewPanels = Array.from(document.querySelectorAll('[data-view]'));
+
+      document.getElementById('principle-box').textContent = PRINCIPLE_TEXT;
+
+      let activeTab = 'stage'; // 'stage' | 'info' | 'settings'
+      let selectedNodeIdx = null;
+      let probPreviewLuck = false;
+
+      const stageAdapter = createStageAdapter(stageMount, {
+        initialTheme: 'velvet',
+        initialBoard: 'felt',
+      });
+
+      let controller = null;
+
+      const chatApi = mountFakeChat(document.getElementById('zeta-chat'), {
+        onRollRequest: () => {
+          activeTab = 'stage';
+          controller.triggerRoll();
+        },
+        onSendMessage: () => controller.sendMessage(),
+      });
+
+      const switcherApi = mountStateSwitcher({
+        currentId: 'b',
+        label: '시안 B · 판정 독',
+        onSelectState: (presetId) => {
+          if (presetId === 'settings') {
+            activeTab = 'settings';
+          } else {
+            activeTab = 'stage';
+          }
+          controller.applyPreset(presetId);
+        },
+      });
+
+      function renderFlowChart(history) {
+        const w = 320;
+        const h = 146;
+        const padL = 24;
+        const padR = 16;
+        const padT = 18;
+        const padB = 22;
+        const plotW = w - padL - padR;
+        const plotH = h - padT - padB;
+
+        const yFor = (val) => padT + ((12 - val) / 11) * plotH;
+        const xFor = (idx, len) =>
+          len <= 1 ? padL + plotW / 2 : padL + (idx / (len - 1)) * plotW;
+
+        const thresholdY = yFor(5.5);
+        const pts = history.map((face, idx) => {
+          const out = getOutcomeForFace(face);
+          return {
+            idx,
+            face,
+            out,
+            x: xFor(idx, history.length),
+            y: yFor(face),
+            color: TIER_COLORS[out.tier],
+          };
+        });
+
+        const polylinePoints = pts.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
+        const focusIdx =
+          selectedNodeIdx !== null && selectedNodeIdx < pts.length ? selectedNodeIdx : pts.length - 1;
+
+        flowChartSvg.innerHTML = `
+          <rect x="${padL}" y="${padT}" width="${plotW}" height="${(thresholdY - padT).toFixed(1)}" fill="rgba(138, 116, 245, 0.05)" />
+          <rect x="${padL}" y="${thresholdY.toFixed(1)}" width="${plotW}" height="${(padT + plotH - thresholdY).toFixed(1)}" fill="rgba(226, 85, 107, 0.04)" />
+          <line x1="${padL}" y1="${thresholdY.toFixed(1)}" x2="${w - padR}" y2="${thresholdY.toFixed(1)}" stroke="rgba(255,255,255,0.22)" stroke-dasharray="4 4" stroke-width="1" />
+          <text x="4" y="${(padT + 4).toFixed(1)}" fill="#7f7f8f" font-size="9.5">12</text>
+          <text x="6" y="${(thresholdY + 3).toFixed(1)}" fill="#9d9db0" font-size="9">6</text>
+          <text x="8" y="${(padT + plotH + 3).toFixed(1)}" fill="#7f7f8f" font-size="9.5">1</text>
+          <polyline fill="none" stroke="rgba(216, 212, 240, 0.48)" stroke-width="1.6" stroke-dasharray="3 3" points="${polylinePoints}" />
+          ${pts
+            .map((p) => {
+              const isFocus = p.idx === focusIdx;
+              const labelY = p.face >= 11 ? p.y + 16 : p.y - 9;
+              return `
+                <g class="chart-node" data-node-idx="${p.idx}" style="cursor:pointer">
+                  ${isFocus ? `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="9" fill="${p.color}" opacity="0.24" />` : ''}
+                  <circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${isFocus ? 5 : 4}" fill="${p.color}" stroke="#131318" stroke-width="1.5" />
+                  <text x="${p.x.toFixed(1)}" y="${labelY.toFixed(1)}" text-anchor="middle" fill="${isFocus ? '#ffffff' : '#b7b7c7'}" font-size="10" font-weight="${isFocus ? '700' : '500'}">${p.face}</text>
+                </g>
+              `;
+            })
+            .join('')}
+        `;
+
+        const cur = pts[focusIdx];
+        chartCaption.innerHTML = `
+          <span>${cur.idx + 1}번째 · 눈 ${cur.face} (${cur.out.label})</span>
+          <span>${cur.out.isYes ? '성공' : '실패 · 운 +1'}</span>
+        `;
+      }
+
+      function render(st) {
+        if (st.settingsOpen) {
+          activeTab = 'settings';
+        } else if (st.status === 'rolling') {
+          activeTab = 'stage';
+        }
+
+        wrapEl.classList.toggle('is-collapsed', st.collapsed);
+        panelEl.classList.toggle('is-disabled', !st.extensionEnabled);
+        panelEl.dataset.status = st.status;
+        panelEl.dataset.face = st.result ? String(st.result.finalFace) : '';
+        switchExt.setAttribute('aria-checked', String(st.extensionEnabled));
+
+        tabButtons.forEach((btn) => {
+          const isAct = btn.dataset.tab === activeTab;
+          btn.classList.toggle('is-active', isAct);
+          btn.setAttribute('aria-selected', String(isAct));
+        });
+        viewPanels.forEach((view) => {
+          view.classList.toggle('is-active', view.dataset.view === activeTab);
+        });
+
+        if (activeTab === 'stage' && !st.collapsed) {
+          requestAnimationFrame(() => stageAdapter.resize());
+        }
+
+        // 플로팅 알약 요약
+        const statusShort =
+          st.status === 'rolling'
+            ? '굴리는 중'
+            : st.status === 'locked' && st.result
+              ? `눈 ${st.result.finalFace} 잠김`
+              : '대기';
+        pillMeta.textContent = `운 ${st.luck} · ${statusShort}`;
+        stageLuckBadge.textContent = `운 ${st.luck} / 3`;
+
+        // 판정 탭 상태/결과
+        if (st.status === 'rolling') {
+          stageStatusLabel.textContent = '굴리는 중';
+          verdictPanel.className = 'panel-b-verdict-panel';
+          verdictPanel.innerHTML = `
+            <div class="panel-b-verdict-top">
+              <div><span class="panel-b-verdict-num">...</span><span class="panel-b-verdict-name">주사위가 구르고 있어요</span></div>
+            </div>
+            <p class="panel-b-verdict-desc">잠시 뒤 나온 눈이 이번 시도의 결과를 정해요.</p>
+          `;
+        } else if (st.status === 'locked' && st.result) {
+          const { finalFace, rawFace, usedLuck, outcome } = st.result;
+          stageStatusLabel.textContent = '결과 잠김';
+          verdictPanel.className = `panel-b-verdict-panel ${outcome.tierClass}`;
+          verdictPanel.innerHTML = `
+            <div class="panel-b-verdict-top">
+              <div>
+                <span class="panel-b-verdict-num">${finalFace}</span>
+                <span class="panel-b-verdict-name">${outcome.label}</span>
+              </div>
+              ${usedLuck ? `<span class="panel-b-verdict-sub">운 +1 (${rawFace}→${finalFace})</span>` : ''}
+            </div>
+            <p class="panel-b-verdict-desc">${outcome.desc}</p>
+            <div class="panel-b-lock-bar">${LOCKED_STATUS_TEXT}</div>
+          `;
+        } else {
+          const lastFace = st.history[st.history.length - 1] || 10;
+          const lastOut = getOutcomeForFace(lastFace);
+          stageStatusLabel.textContent = st.betLuck ? '운 1개 대기' : '대기';
+          verdictPanel.className = `panel-b-verdict-panel ${lastOut.tierClass}`;
+          verdictPanel.innerHTML = `
+            <div class="panel-b-verdict-top">
+              <div>
+                <span class="panel-b-verdict-num">${lastFace}</span>
+                <span class="panel-b-verdict-name">직전 · ${lastOut.label}</span>
+              </div>
+              <span class="panel-b-card-meta">새 시도 대기</span>
+            </div>
+            <p class="panel-b-verdict-desc">${lastOut.desc}</p>
+          `;
+        }
+
+        // 하단 운 도크
+        luckDotsEl.innerHTML = [0, 1, 2]
+          .map((i) => `<span class="panel-b-luck-dot ${i < st.luck ? 'is-on' : ''}"></span>`)
+          .join('');
+        btnBetLuck.disabled = !st.extensionEnabled || st.status !== 'idle' || (st.luck === 0 && !st.betLuck);
+        btnBetLuck.classList.toggle('is-active', st.betLuck);
+        btnBetLuck.textContent = st.betLuck ? '운 1개 거는 중 (+1)' : '운 1개 걸기 (+1)';
+        btnPanelRoll.disabled = !st.extensionEnabled || st.status !== 'idle';
+
+        // 기록·규칙 탭
+        renderFlowChart(st.history);
+        const showLuckProb = st.betLuck || probPreviewLuck;
+        btnProbLuck.classList.toggle('is-active', showLuckProb);
+        btnProbLuck.textContent = showLuckProb ? '운 +1 적용 중' : '운 걸었을 때 보기';
+
+        probTbody.innerHTML = OUTCOMES.map((o) => {
+          const pct = showLuckProb ? o.luckProb : o.baseProb;
+          const diff = showLuckProb && o.luckProb !== o.baseProb;
+          return `
+            <tr class="${o.tierClass}">
+              <td class="panel-b-t-range">${o.range}</td>
+              <td>
+                <span class="panel-b-t-label">${o.label}</span>
+                <span class="panel-b-t-desc">${o.desc}</span>
+              </td>
+              <td class="panel-b-t-prob ${diff ? 'is-diff' : ''}">${pct}%</td>
+            </tr>
+          `;
+        }).join('');
+
+        // 설정 탭
+        diceSkinList.innerHTML = DICE_SKINS.map(
+          (s) => `
+            <button type="button" class="panel-b-skin-item ${st.diceSkin === s.id ? 'is-selected' : ''}" data-dice-skin="${s.id}">
+              <span class="skin-preview-die ${s.cssClass}">12</span>
+              <span class="panel-b-skin-name">${s.name}</span>
+              <span class="panel-b-skin-note">${s.note}</span>
+            </button>
+          `
+        ).join('');
+
+        boardSkinList.innerHTML = BOARD_SKINS.map(
+          (b) => `
+            <button type="button" class="panel-b-skin-item ${st.boardSkin === b.id ? 'is-selected' : ''}" data-board-skin="${b.id}">
+              <span class="skin-preview-board ${b.cssClass}"></span>
+              <span class="panel-b-skin-name">${b.name}</span>
+              <span class="panel-b-skin-note">${b.note}</span>
+            </button>
+          `
+        ).join('');
+
+        motionSeg.innerHTML = MOTION_OPTIONS.map(
+          (m) => `
+            <button type="button" class="panel-b-seg-btn ${st.motion === m.id ? 'is-selected' : ''}" data-motion="${m.id}">
+              ${m.label}
+            </button>
+          `
+        ).join('');
+      }
+
+      controller = createPanelController({
+        initialTheme: 'velvet',
+        initialBoard: 'felt',
+        stageAdapter,
+        chatApi,
+        switcherApi,
+        onRender: render,
+      });
+
+      tabButtons.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          activeTab = btn.dataset.tab;
+          controller.setSettingsOpen(activeTab === 'settings');
+        });
+      });
+
+      flowChartSvg.addEventListener('click', (e) => {
+        const node = e.target.closest('[data-node-idx]');
+        if (!node) return;
+        selectedNodeIdx = Number(node.dataset.nodeIdx);
+        renderFlowChart(controller.state.history);
+      });
+
+      btnProbLuck.addEventListener('click', () => {
+        probPreviewLuck = !probPreviewLuck;
+        render(controller.state);
+      });
+
+      btnBetLuck.addEventListener('click', () => controller.toggleBetLuck());
+      btnPanelRoll.addEventListener('click', () => controller.triggerRoll());
+      document.getElementById('btn-collapse').addEventListener('click', () => controller.setCollapsed(true));
+      document.getElementById('btn-set-collapse').addEventListener('click', () => controller.setCollapsed(true));
+      document.getElementById('btn-expand-pill').addEventListener('click', () => controller.setCollapsed(false));
+      document.getElementById('btn-turn-on').addEventListener('click', () => controller.setExtensionEnabled(true));
+      switchExt.addEventListener('click', () => controller.setExtensionEnabled(!controller.state.extensionEnabled));
+
+      diceSkinList.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-dice-skin]');
+        if (btn) controller.setDiceSkin(btn.dataset.diceSkin);
+      });
+      boardSkinList.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-board-skin]');
+        if (btn) controller.setBoardSkin(btn.dataset.boardSkin);
+      });
+      motionSeg.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-motion]');
+        if (btn) controller.setMotion(btn.dataset.motion);
+      });
+
+      const narrowMq = window.matchMedia('(max-width: 1039px)');
+      narrowMq.addEventListener('change', (e) => controller.setCollapsed(e.matches));
+
+      controller.applyPreset('idle');
+      if (narrowMq.matches) controller.setCollapsed(true);
+    </script>
+  </body>
+</html>
