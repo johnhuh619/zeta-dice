@@ -1439,7 +1439,7 @@ export function createDiceStage(container, { theme = 'obsidian', callbacks = {} 
       pos.x = THREE.MathUtils.lerp(startPos.x, bounce1Pos.x, p);
       pos.z = THREE.MathUtils.lerp(startPos.z, bounce1Pos.z, p);
       const baseH = THREE.MathUtils.lerp(startPos.y, restY + cornerLift, p * p);
-      const arc = Math.sin(p * Math.PI) * 0.95;
+      const arc = Math.sin(p * Math.PI) * rollState.firstArc;
       pos.y = baseH + arc;
     } else if (u < 0.72) {
       // 첫 번째 바운스
@@ -1795,6 +1795,8 @@ export function createDiceStage(container, { theme = 'obsidian', callbacks = {} 
         spinTotal: Math.PI * (6.2 + Math.random() * 1.6),
         tumbleTotal: Math.PI * (3.4 + Math.random() * 1.2) * (Math.random() > 0.5 ? 1 : -1),
         orbitStartRot: boardState?.orbitRingMesh ? boardState.orbitRingMesh.rotation.z : 0,
+        // 떠 있다가 떨어질 때는 더 솟지 않고 거의 그대로 떨어진다
+        firstArc: options.startPos ? 0.25 : 0.95,
         tmpPos: new THREE.Vector3(),
         tmpQ1: new THREE.Quaternion(),
         tmpQ2: new THREE.Quaternion(),
@@ -1804,9 +1806,10 @@ export function createDiceStage(container, { theme = 'obsidian', callbacks = {} 
     });
   }
 
-  // ───────── 연타: 클릭할 때마다 주사위가 다시 튀어 오른다. 멈추면 그때 눈이 정해져 굴러가 멎는다 ─────────
-  // 튀어 오른 동안에는 어떤 눈도 "결과"가 아니다. 결과는 settle(face) 로 한 번만 정해진다.
-  const JUGGLE_FLOOR = d12Data.restY + 0.1;
+  // ───────── 연타: 첫 클릭에 정해진 높이로 떠올라 제자리에서 돈다. 멈추면 그때 눈이 정해져 떨어져 멎는다 ─────────
+  // 떠 있는 동안에는 어떤 눈도 "결과"가 아니다. 결과는 settle(face) 로 한 번만 정해진다.
+  const HOVER_Y = d12Data.restY + 1.25; // 떠 있는 높이 (누를 때마다 바뀌지 않는다)
+  const SPIN_IDLE = 7; // 누르지 않아도 이 빠르기(rad/s)로는 계속 돈다
   let juggle = null;
   let juggleRaf = null;
   const jugTmpV = new THREE.Vector3();
@@ -1819,7 +1822,8 @@ export function createDiceStage(container, { theme = 'obsidian', callbacks = {} 
     }
   }
 
-  // 한 번 튕긴다. 이미 눈이 정해져 멎는 중이면 false.
+  // 한 번 누름. 처음이면 떠오르고, 떠 있는 중이면 회전축이 바뀌며 다시 빨라진다.
+  // 이미 눈이 정해져 멎는 중이면 false.
   function kick() {
     if (disposed || activeRoll) return false;
     const now = performance.now();
@@ -1831,19 +1835,17 @@ export function createDiceStage(container, { theme = 'obsidian', callbacks = {} 
         omega: new THREE.Vector3(),
         last: now,
         kicks: 0,
+        pop: 0,
       };
       juggleRaf = requestAnimationFrame(juggleTick);
     }
     const j = juggle;
     j.kicks += 1;
-    const a = Math.random() * Math.PI * 2;
-    j.vel.y = Math.max(j.vel.y, 0) * 0.25 + 6.0 + Math.random() * 1.3;
-    j.vel.x += Math.cos(a) * 1.7;
-    j.vel.z += Math.sin(a) * 1.7;
+    j.pop = 1;
     j.omega
-      .set(Math.random() - 0.5, (Math.random() - 0.5) * 0.5, Math.random() - 0.5)
+      .set(Math.random() - 0.5, (Math.random() - 0.5) * 0.6, Math.random() - 0.5)
       .normalize()
-      .multiplyScalar(13 + Math.random() * 6);
+      .multiplyScalar(17 + Math.random() * 5);
     return true;
   }
 
@@ -1856,44 +1858,31 @@ export function createDiceStage(container, { theme = 'obsidian', callbacks = {} 
     const dt = Math.min(0.033, Math.max(0.001, (now - j.last) / 1000));
     j.last = now;
 
-    // 판 가운데로 느슨하게 끌려온다 (판 밖으로 나가지 않게)
-    j.vel.x += (-j.pos.x * 14 - j.vel.x * 1.5) * dt;
-    j.vel.z += (-j.pos.z * 14 - j.vel.z * 1.5) * dt;
-    j.vel.y -= 32 * dt;
+    // 판 가운데 위 정해진 높이로 올라가 머문다 (출렁이지 않는 용수철)
+    j.vel.x += (-j.pos.x * 170 - j.vel.x * 26) * dt;
+    j.vel.y += ((HOVER_Y - j.pos.y) * 170 - j.vel.y * 26) * dt;
+    j.vel.z += (-j.pos.z * 170 - j.vel.z * 26) * dt;
     j.pos.addScaledVector(j.vel, dt);
 
-    if (j.pos.y <= JUGGLE_FLOOR) {
-      const impact = -j.vel.y;
-      j.pos.y = JUGGLE_FLOOR;
-      if (impact > 1.4) {
-        callbacks.onRattle?.({ strength: Math.min(1, impact / 8), kind: 'table' });
-        j.vel.y = impact * 0.42;
-        j.vel.x *= 0.8;
-        j.vel.z *= 0.8;
-        j.omega.multiplyScalar(0.7);
-        j.omega.x += (Math.random() - 0.5) * impact * 0.9;
-        j.omega.z += (Math.random() - 0.5) * impact * 0.9;
-      } else {
-        j.vel.y = 0;
-        const rest = Math.exp(-6 * dt);
-        j.omega.multiplyScalar(rest);
-        j.vel.x *= rest;
-        j.vel.z *= rest;
-      }
-    }
-
+    // 회전은 서서히 느려지되 멈추지는 않는다
     const speed = j.omega.length();
+    if (speed > SPIN_IDLE) j.omega.multiplyScalar(Math.max(SPIN_IDLE / speed, Math.exp(-1.6 * dt)));
     if (speed > 1e-4) {
       jugTmpQ.setFromAxisAngle(jugTmpV.copy(j.omega).divideScalar(speed), speed * dt);
       dieMesh.quaternion.premultiply(jugTmpQ);
     }
+
+    // 누른 순간 제자리에서 살짝 커졌다 돌아온다
+    j.pop *= Math.exp(-14 * dt);
+    dieMesh.scale.setScalar(1 + j.pop * 0.07);
+
     dieMesh.position.copy(j.pos);
     updateContactShadow(j.pos.x, j.pos.y, j.pos.z);
     renderOnce();
     juggleRaf = requestAnimationFrame(juggleTick);
   }
 
-  // 눈을 정하고, 지금 떠 있는 자리와 자세에서 이어서 굴려 멈춘다
+  // 눈을 정하고, 떠 있던 자리와 자세에서 이어서 떨어뜨려 멈춘다
   function settle(face, options = {}) {
     if (!juggle) return roll(face, options);
     const startPos = juggle.pos.clone();
@@ -1901,6 +1890,7 @@ export function createDiceStage(container, { theme = 'obsidian', callbacks = {} 
     const kicks = juggle.kicks;
     stopJuggleLoop();
     juggle = null;
+    dieMesh.scale.setScalar(1);
     return roll(face, { ...options, startPos, fromQuat }).then((res) => ({ ...res, kicks }));
   }
 

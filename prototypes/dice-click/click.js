@@ -1,5 +1,6 @@
-// 연타 시안: 클릭할 때마다 주사위가 차르륵 튀어 오른다. 클릭을 멈추면 그때 눈이 정해져 굴러가 멎는다.
-// 튀는 동안에는 결과가 보이지 않으므로, 연타는 "다시 굴리는 느낌"만 주고 눈을 골라 받는 수단이 되지 않는다.
+// 연타 시안: 첫 클릭에 주사위가 정해진 높이로 떠올라 제자리에서 돈다. 누를 때마다 차르륵 소리와 함께 다시 빨라진다.
+// 클릭을 멈추면 그때 눈이 정해져 떨어져 멎는다.
+// 도는 동안에는 결과가 보이지 않으므로, 연타는 "다시 굴리는 느낌"만 주고 눈을 골라 받는 수단이 되지 않는다.
 
 import { createDiceStage } from './stage-click.js';
 import { createClickSound } from './sound.js';
@@ -65,10 +66,6 @@ let closeTimer = null;
 const stage = createDiceStage(stageEl, {
   theme: 'obsidian',
   callbacks: {
-    // 튀어 오른 주사위가 판에 떨어질 때
-    onRattle(info) {
-      sound.hit(info.strength * 0.7);
-    },
     onBounce(index) {
       sound.hit([1, 0.6, 0.3][index] ?? 0.2);
     },
