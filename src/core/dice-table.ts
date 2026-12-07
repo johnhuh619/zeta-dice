@@ -23,6 +23,10 @@ export interface Answer {
   to: number;
   /** 모델에 보내는 지문 */
   verdict: string;
+  /**
+   * 예전에 보내던 지문입니다. 새로 붙이지는 않고, 지난 메시지의 배지를 그릴 때만 알아봅니다.
+   */
+  formerVerdicts?: readonly string[];
   /** 결과 화면과 팝업의 한 줄 풀이 */
   note: string;
 }
@@ -44,7 +48,8 @@ export const ANSWERS: readonly Answer[] = [
     family: 'no',
     from: 2,
     to: 3,
-    verdict: '[판정: 이 시도는 실패한다.]',
+    verdict: '[판정: 이 시도는 실패한다. 무엇 때문에 실패하는지는 네가 정해서 장면에 쓴다.]',
+    formerVerdicts: ['[판정: 이 시도는 실패한다.]'],
     note: '이번 시도는 실패해요.',
   },
   {
@@ -71,7 +76,8 @@ export const ANSWERS: readonly Answer[] = [
     family: 'yes',
     from: 9,
     to: 11,
-    verdict: '[판정: 이 시도는 성공한다.]',
+    verdict: '[판정: 이 시도는 성공한다. 무엇 덕분에 성공하는지는 네가 정해서 장면에 쓴다.]',
+    formerVerdicts: ['[판정: 이 시도는 성공한다.]'],
     note: '이번 시도는 성공해요.',
   },
   {

@@ -19,7 +19,8 @@
       family: "no",
       from: 2,
       to: 3,
-      verdict: "[판정: 이 시도는 실패한다.]",
+      verdict: "[판정: 이 시도는 실패한다. 무엇 때문에 실패하는지는 네가 정해서 장면에 쓴다.]",
+      formerVerdicts: ["[판정: 이 시도는 실패한다.]"],
       note: "이번 시도는 실패해요."
     },
     {
@@ -46,7 +47,8 @@
       family: "yes",
       from: 9,
       to: 11,
-      verdict: "[판정: 이 시도는 성공한다.]",
+      verdict: "[판정: 이 시도는 성공한다. 무엇 덕분에 성공하는지는 네가 정해서 장면에 쓴다.]",
+      formerVerdicts: ["[판정: 이 시도는 성공한다.]"],
       note: "이번 시도는 성공해요."
     },
     {
@@ -187,12 +189,14 @@
   function findVerdicts(text) {
     const matches = [];
     for (const answer of ANSWERS) {
-      let from = 0;
-      for (; ; ) {
-        const start = text.indexOf(answer.verdict, from);
-        if (start < 0) break;
-        matches.push({ answer, start, end: start + answer.verdict.length });
-        from = start + answer.verdict.length;
+      for (const verdict of [answer.verdict, ...answer.formerVerdicts ?? []]) {
+        let from = 0;
+        for (; ; ) {
+          const start = text.indexOf(verdict, from);
+          if (start < 0) break;
+          matches.push({ answer, start, end: start + verdict.length });
+          from = start + verdict.length;
+        }
       }
     }
     return matches.sort((a, b) => a.start - b.start);

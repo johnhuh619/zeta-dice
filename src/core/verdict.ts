@@ -19,16 +19,21 @@ export function isBlankAttempt(text: string): boolean {
   return text.trim() === '';
 }
 
-/** 글 안에서 여섯 지문과 글자까지 같은 부분을 모두 찾아 앞에서부터 돌려줍니다. */
+/**
+ * 글 안에서 여섯 지문과 글자까지 같은 부분을 모두 찾아 앞에서부터 돌려줍니다.
+ * 예전에 보내던 지문도 같은 답으로 찾습니다. 지난 메시지의 배지가 사라지지 않게 하기 위해서입니다.
+ */
 export function findVerdicts(text: string): VerdictMatch[] {
   const matches: VerdictMatch[] = [];
   for (const answer of ANSWERS) {
-    let from = 0;
-    for (;;) {
-      const start = text.indexOf(answer.verdict, from);
-      if (start < 0) break;
-      matches.push({ answer, start, end: start + answer.verdict.length });
-      from = start + answer.verdict.length;
+    for (const verdict of [answer.verdict, ...(answer.formerVerdicts ?? [])]) {
+      let from = 0;
+      for (;;) {
+        const start = text.indexOf(verdict, from);
+        if (start < 0) break;
+        matches.push({ answer, start, end: start + verdict.length });
+        from = start + verdict.length;
+      }
     }
   }
   return matches.sort((a, b) => a.start - b.start);

@@ -28,8 +28,16 @@ describe('지문 찾기', () => {
   });
 
   it('짧은 지문과 긴 지문을 헷갈리지 않아요', () => {
-    // "[판정: 이 시도는 실패한다.]"는 긴 실패 지문의 앞부분과 다릅니다(마침표 뒤가 ]).
+    // 실패 지문들은 "[판정: 이 시도는 실패한다."까지 같고 그 뒤가 다릅니다.
     expect(findVerdicts(noBut.verdict).map((m) => m.answer.id)).toEqual(['no-but']);
+    expect(findVerdicts(no.verdict).map((m) => m.answer.id)).toEqual(['no']);
+  });
+
+  it('예전에 보내던 짧은 지문도 같은 답으로 찾아요', () => {
+    const text = 'a [판정: 이 시도는 실패한다.] b [판정: 이 시도는 성공한다.]';
+    const found = findVerdicts(text);
+    expect(found.map((m) => m.answer.id)).toEqual(['no', 'yes']);
+    expect(text.slice(found[0]!.start, found[0]!.end)).toBe('[판정: 이 시도는 실패한다.]');
   });
 
   it('한 글에 여러 지문이 있으면 앞에서부터 위치와 함께 돌려줘요', () => {

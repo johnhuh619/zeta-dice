@@ -7,7 +7,8 @@ import { launch } from './browser.mjs';
 
 const VERDICT = {
   noAnd: '[판정: 이 시도는 실패한다. 게다가 상황이 전보다 나빠진다.]',
-  no: '[판정: 이 시도는 실패한다.]',
+  no: '[판정: 이 시도는 실패한다. 무엇 때문에 실패하는지는 네가 정해서 장면에 쓴다.]',
+  yes: '[판정: 이 시도는 성공한다. 무엇 덕분에 성공하는지는 네가 정해서 장면에 쓴다.]',
   yesBut: '[판정: 이 시도는 성공한다. 다만 작은 문제가 하나 따라온다.]',
   yesAnd: '[판정: 이 시도는 성공한다. 게다가 뜻밖의 좋은 일이 하나 더 생긴다.]',
 };
@@ -236,7 +237,7 @@ await diceButton.click();
 await diceButton.click();
 await panel.locator('[data-action="reinsert"]').click();
 await panel.locator('.status').filter({ hasNotText: '붙이고 있어요' }).waitFor();
-check((await textarea.inputValue()).endsWith('[판정: 이 시도는 성공한다.]'), '"지문 다시 붙이기"로 같은 결과를 다시 넣어요');
+check((await textarea.inputValue()).endsWith(VERDICT.yes), '"지문 다시 붙이기"로 같은 결과를 다시 넣어요');
 await page.keyboard.press('Escape');
 await textarea.press('Enter');
 await page.waitForTimeout(400);
