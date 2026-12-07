@@ -1795,8 +1795,8 @@ export function createDiceStage(container, { theme = 'obsidian', callbacks = {} 
         spinTotal: Math.PI * (6.2 + Math.random() * 1.6),
         tumbleTotal: Math.PI * (3.4 + Math.random() * 1.2) * (Math.random() > 0.5 ? 1 : -1),
         orbitStartRot: boardState?.orbitRingMesh ? boardState.orbitRingMesh.rotation.z : 0,
-        // 떠 있다가 떨어질 때는 더 솟지 않고 거의 그대로 떨어진다
-        firstArc: options.startPos ? 0.25 : 0.95,
+        // 떠 있다가 멎을 때 얼마나 더 솟았다 떨어질지 (tossHeight 로 받는다. 없으면 거의 그대로 떨어진다)
+        firstArc: options.startPos ? (options.tossHeight ?? 0.25) : 0.95,
         tmpPos: new THREE.Vector3(),
         tmpQ1: new THREE.Quaternion(),
         tmpQ2: new THREE.Quaternion(),

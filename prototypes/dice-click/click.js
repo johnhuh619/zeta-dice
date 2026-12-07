@@ -5,8 +5,14 @@
 import { createDiceStage } from './stage-click.js';
 import { createClickSound } from './sound.js';
 
-const SETTLE_AFTER_ONE_MS = 380; // 한 번만 눌렀을 때: 이만큼 지나면 굴러가 멎는다
-const SETTLE_AFTER_MANY_MS = 520; // 연타 중일 때: 마지막 클릭 뒤 이만큼 쉬면 굴러가 멎는다
+const SETTLE_AFTER_ONE_MS = 300; // 한 번만 눌렀을 때: 이만큼 지나면 멎기 시작한다
+const SETTLE_AFTER_MANY_MS = 450; // 연타 중일 때: 마지막 클릭 뒤 이만큼 쉬면 멎기 시작한다
+
+// 멎을 때의 마지막 한 번: 높이 튀어 올랐다 떨어지거나(toss), 떠 있던 자리에서 그대로 떨어진다(drop)
+const ENDINGS = {
+  toss: { tossHeight: 1.7, duration: 1150, specialDuration: 1250 },
+  drop: { tossHeight: 0.25, duration: 760, specialDuration: 1000 },
+};
 const CLOSE_DELAY_MS = 1100; // 결과를 본 뒤 작은 판으로 돌아가기까지
 const MINI = 0.3; // 평소 작은 판의 크기 (여백 전체가 1)
 
@@ -56,6 +62,7 @@ function randomFace() {
 const sound = createClickSound();
 let forcedFace = 'random';
 let sizeMode = 'medium';
+let endingMode = 'toss';
 let lockAfterRoll = false; // 제품처럼 한 메시지에 한 번만 굴리게 할지
 let locked = false;
 let scale = MINI;
@@ -123,13 +130,16 @@ function commit() {
   combo = 0;
   const face = forcedFace === 'random' ? randomFace() : Number(forcedFace);
   const special = face === 1 || face === 12;
-  stage.settle(face, { duration: special ? 1000 : 760 }).then((res) => {
+  const ending = ENDINGS[endingMode];
+  stage
+    .settle(face, { duration: special ? ending.specialDuration : ending.duration, tossHeight: ending.tossHeight })
+    .then((res) => {
     labStat.textContent = '누른 횟수 ' + presses + '번 · 눈 ' + res.face;
     if (combo > 0) return; // 벌써 다시 누르기 시작했다
     // 움직임 줄이기 설정이면 굴림 없이 바로 멈추므로 여기서 결과를 띄운다
     if (res.skipped) showVerdict(res.face);
     scheduleClose();
-  });
+    });
 }
 
 function press() {
@@ -217,6 +227,10 @@ bindSeg('face-seg', 'data-face', (v) => {
 
 bindSeg('size-seg', 'data-size', (v) => {
   sizeMode = v;
+});
+
+bindSeg('ending-seg', 'data-ending', (v) => {
+  endingMode = v;
 });
 
 bindSeg('theme-seg', 'data-theme', (v) => {
