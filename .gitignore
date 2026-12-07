@@ -3,3 +3,6 @@ harness/build/
 .cache/
 artifacts/
 .DS_Store
+
+# 시안 작업 중에 생긴 실행 기록
+prototypes/**/agy-run.log

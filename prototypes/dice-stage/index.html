@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>운명의 주사위 — 3D 주사위 판 시안</title>
+  <link rel="stylesheet" href="./styles.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.170.0/build/three.module.js"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div class="app-shell">
+    <div class="left-gutter" aria-hidden="true"></div>
+
+    <!-- 왼쪽: 제타 채팅 칸(480px) 대역 -->
+    <section class="chat-column" aria-label="가짜 채팅 영역">
+      <header class="chat-header">
+        <div class="chat-brand">
+          <span class="chat-dot"></span>
+          <span>zeta</span>
+        </div>
+        <span class="chat-tag">운명의 주사위 시안</span>
+      </header>
+
+      <div class="chat-body">
+        <article class="msg msg-npc">
+          <div class="msg-meta">경비병</div>
+          녹슨 철문 너머에서 낮고 규칙적인 발소리가 들려온다. 자물쇠는 꽤 낡았지만, 한 번 삐끗하면 소리가 복도 전체에 울릴 것이다.
+        </article>
+        <article class="msg msg-user">
+          <div class="msg-meta">나 · 시도</div>
+          숨을 죽이고 머리핀으로 철문 자물쇠를 조심스럽게 따 본다.
+        </article>
+        <article class="msg msg-npc">
+          <div class="msg-meta">판정 대기</div>
+          오른쪽 여백의 주사위 판에서 12면체 주사위를 굴려 성패를 확인하세요.
+        </article>
+      </div>
+
+      <div class="chat-input-bar">
+        <div class="chat-fake-input">시도할 행동을 입력하세요...</div>
+      </div>
+    </section>
+
+    <!-- 오른쪽: 주사위 판(400px × 화면 높이) -->
+    <main class="right-gutter">
+      <div class="stage-slot" id="stage-slot">
+        <div class="stage-canvas-host" id="dice-stage" aria-label="3D 주사위 판"></div>
+        <div class="stage-hint">굴리는 중 판을 클릭하면 바로 결과를 표시합니다</div>
+      </div>
+    </main>
+  </div>
+
+  <!-- 시험용 조작부 -->
+  <aside class="controls-dock" aria-label="주사위 판 시험용 조작부">
+    <div class="controls-top">
+      <span class="controls-title">운명의 주사위 조작부</span>
+      <span class="theme-badge" id="current-theme-name">흑요석 제단</span>
+    </div>
+
+    <div class="status-card" id="status-card" data-tier="idle">
+      <div class="status-face">
+        <span class="status-number" id="result-number">-</span>
+        <span class="status-verdict" id="result-verdict">아직 굴리지 않음</span>
+      </div>
+      <span class="status-state" id="roll-state">대기</span>
+    </div>
+
+    <div>
+      <div class="section-label">시안 선택</div>
+      <div class="theme-group" role="group" aria-label="시안 선택">
+        <button type="button" class="theme-btn" data-theme="obsidian" aria-pressed="true">흑요석 제단</button>
+        <button type="button" class="theme-btn" data-theme="velvet" aria-pressed="false">자정 펠트</button>
+        <button type="button" class="theme-btn" data-theme="aether" aria-pressed="false">성운의 원</button>
+      </div>
+    </div>
+
+    <div>
+      <div class="section-label">눈 지정 굴림 (1~12)</div>
+      <div class="face-grid" id="face-grid"></div>
+    </div>
+
+    <button type="button" class="random-btn" id="random-roll-btn">무작위 굴리기 (1~12)</button>
+  </aside>
+
+  <script type="module">
+    import { createDiceStage } from './stage.js';
+
+    const THEME_LABELS = {
+      obsidian: '흑요석 제단',
+      velvet: '자정 펠트',
+      aether: '성운의 원',
+    };
+
+    function getOutcome(face) {
+      if (face === 1) return { label: '아니, 그리고', tier: 'crit-fail' };
+      if (face <= 3) return { label: '아니', tier: 'no' };
+      if (face <= 5) return { label: '아니, 하지만', tier: 'no' };
+      if (face <= 8) return { label: '예, 하지만', tier: 'yes' };
+      if (face <= 11) return { label: '예', tier: 'yes' };
+      return { label: '예, 그리고', tier: 'crit-success' };
+    }
+
+    const stageHost = document.getElementById('dice-stage');
+    const themeBadge = document.getElementById('current-theme-name');
+    const statusCard = document.getElementById('status-card');
+    const resultNumberEl = document.getElementById('result-number');
+    const resultVerdictEl = document.getElementById('result-verdict');
+    const rollStateEl = document.getElementById('roll-state');
+    const faceGridEl = document.getElementById('face-grid');
+    const randomRollBtn = document.getElementById('random-roll-btn');
+    const themeButtons = Array.from(document.querySelectorAll('.theme-btn'));
+
+    const stage = createDiceStage(stageHost, { theme: 'obsidian' });
+
+    let rollTicket = 0;
+
+    // 1~12 버튼 생성
+    const faceButtons = [];
+    for (let face = 1; face <= 12; face++) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'face-btn';
+      btn.dataset.face = String(face);
+      btn.textContent = String(face);
+      btn.addEventListener('click', () => triggerRoll(face));
+      faceGridEl.appendChild(btn);
+      faceButtons.push(btn);
+    }
+
+    function setActiveFaceButton(face) {
+      for (const btn of faceButtons) {
+        btn.classList.toggle('is-active', Number(btn.dataset.face) === face);
+      }
+    }
+
+    function triggerRoll(face) {
+      const ticket = ++rollTicket;
+      setActiveFaceButton(face);
+      rollStateEl.textContent = '굴리는 중...';
+
+      stage.roll(face).then(() => {
+        if (ticket !== rollTicket) return;
+        const outcome = getOutcome(face);
+        resultNumberEl.textContent = String(face);
+        resultVerdictEl.textContent = outcome.label;
+        statusCard.dataset.tier = outcome.tier;
+        rollStateEl.textContent = '완료';
+      });
+    }
+
+    for (const btn of themeButtons) {
+      btn.addEventListener('click', () => {
+        const nextTheme = btn.dataset.theme;
+        stage.setTheme(nextTheme);
+        themeBadge.textContent = THEME_LABELS[nextTheme] || nextTheme;
+        for (const other of themeButtons) {
+          other.setAttribute('aria-pressed', String(other === btn));
+        }
+      });
+    }
+
+    randomRollBtn.addEventListener('click', () => {
+      const randomFace = Math.floor(Math.random() * 12) + 1;
+      triggerRoll(randomFace);
+    });
+
+    const handleResize = () => stage.resize();
+    window.addEventListener('resize', handleResize);
+
+    let resizeObserver = null;
+    if (typeof ResizeObserver !== 'undefined') {
+      resizeObserver = new ResizeObserver(() => stage.resize());
+      resizeObserver.observe(stageHost);
+    }
+
+    window.addEventListener('beforeunload', () => {
+      window.removeEventListener('resize', handleResize);
+      if (resizeObserver) resizeObserver.disconnect();
+      stage.dispose();
+    });
+  </script>
+</body>
+</html>
