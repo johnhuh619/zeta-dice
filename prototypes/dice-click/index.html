@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>연타 시안 · 누를 때마다 차르륵 — 운명의 주사위</title>
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "https://unpkg.com/three@0.170.0/build/three.module.js"
+        }
+      }
+    </script>
+    <link rel="stylesheet" href="./click.css" />
+  </head>
+  <body>
+    <div class="shell">
+      <!-- 왼쪽 여백: 시험용 조작부 (제품에는 없음) -->
+      <aside class="lab" aria-label="시험용 조작부">
+        <div class="lab-card">
+          <div class="lab-title">연타 시안 시험 조작부</div>
+          <p class="lab-note">제품에는 없는 칸이에요. 나올 눈을 정해 두고 손맛과 소리만 비교해 볼 수 있어요.</p>
+
+          <div class="lab-label">다음에 나올 눈</div>
+          <div class="lab-seg" id="face-seg">
+            <button type="button" data-face="random" aria-pressed="true">무작위</button>
+            <button type="button" data-face="1" aria-pressed="false">1</button>
+            <button type="button" data-face="4" aria-pressed="false">4</button>
+            <button type="button" data-face="7" aria-pressed="false">7</button>
+            <button type="button" data-face="10" aria-pressed="false">10</button>
+            <button type="button" data-face="12" aria-pressed="false">12</button>
+          </div>
+
+          <div class="lab-label">굴릴 때 크기</div>
+          <div class="lab-seg" id="size-seg">
+            <button type="button" data-size="small" aria-pressed="false">작게</button>
+            <button type="button" data-size="medium" aria-pressed="true">중간</button>
+            <button type="button" data-size="large" aria-pressed="false">크게</button>
+          </div>
+
+          <div class="lab-label">주사위와 판</div>
+          <div class="lab-seg" id="theme-seg">
+            <button type="button" data-theme="obsidian" aria-pressed="true">흑요석</button>
+            <button type="button" data-theme="velvet" aria-pressed="false">펠트</button>
+            <button type="button" data-theme="aether" aria-pressed="false">성운</button>
+          </div>
+
+          <div class="lab-row">
+            <span>소리</span>
+            <button type="button" class="lab-toggle" id="sound-toggle" aria-pressed="true">켜짐</button>
+          </div>
+
+          <div class="lab-row">
+            <span>굴린 뒤 잠금 (제품과 같게)</span>
+            <button type="button" class="lab-toggle" id="lock-toggle" aria-pressed="false">꺼짐</button>
+          </div>
+          <p class="lab-note lab-note-tight">켜면 한 번 굴린 뒤 다시 굴릴 수 없어요. 가운데 "메시지 보내기"를 누르면 풀려요.</p>
+
+          <div class="lab-label">방금 굴림</div>
+          <div class="lab-stat" id="lab-stat">아직 없어요</div>
+        </div>
+      </aside>
+
+      <!-- 가운데: 제타 채팅 칸 흉내 -->
+      <main class="chat" aria-label="가짜 채팅 영역">
+        <header class="chat-head">
+          <span class="chat-dot" aria-hidden="true"></span>
+          <span>폐성의 지하 감옥</span>
+        </header>
+        <div class="chat-body">
+          <article class="msg npc">
+            녹슨 철문 너머에서 낮고 규칙적인 발소리가 들려온다. 자물쇠는 낡았지만, 한 번 삐끗하면 소리가 복도 전체에 울릴 것이다.
+          </article>
+          <article class="msg me" id="pending-msg">
+            숨을 죽이고 머리핀으로 철문 자물쇠를 따 본다.
+            <span class="msg-badge" id="msg-badge" hidden></span>
+          </article>
+        </div>
+        <div class="chat-input">
+          <button type="button" class="chat-fake-input" id="fake-input">메시지 보내기</button>
+        </div>
+      </main>
+
+      <!-- 오른쪽 여백: 주사위 -->
+      <section class="margin" id="margin" data-compact="true" aria-label="운명의 주사위">
+        <div class="glow" id="glow" aria-hidden="true"></div>
+        <div class="flash" id="flash" aria-hidden="true"></div>
+
+        <div class="stage-wrap" id="stage-wrap">
+          <div class="stage" id="stage"></div>
+        </div>
+
+        <div class="combo" id="combo" hidden>
+          <span class="combo-num" id="combo-num">×2</span>
+          <span class="combo-sub">멈추면 결과가 나와요</span>
+        </div>
+
+        <div class="verdict" id="verdict" hidden>
+          <span class="verdict-num" id="verdict-num">12</span>
+          <span class="verdict-label" id="verdict-label">대성공</span>
+        </div>
+
+        <button
+          type="button"
+          class="roll-pad"
+          id="roll-pad"
+          aria-label="주사위 굴리기. 누를 때마다 다시 튀어 오르고, 멈추면 결과가 나와요"
+        ></button>
+
+        <div class="dock" id="dock">
+          <div class="dock-result" id="dock-result">아직 굴리지 않았어요</div>
+          <div class="dock-hint" id="dock-hint">눌러서 굴려요. 여러 번 눌러도 돼요</div>
+        </div>
+      </section>
+    </div>
+
+    <div class="sr-only" id="live" aria-live="polite"></div>
+    <script type="module" src="./click.js"></script>
+  </body>
+</html>
