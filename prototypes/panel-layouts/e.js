@@ -209,6 +209,7 @@ const state = {
   skinSet: 'obsidian',
   motionMode: 'zoom', // 'zoom' | 'flight'
   motionLevel: 'full', // 'full' | 'special-only' | 'off'
+  normalMs: 800, // 평소 눈(2~11)의 굴림 길이. 전환기에서 440 / 800 / 1100으로 바꿔 볼 수 있다.
   historyOpen: false,
   settingsOpen: false,
   userCollapsed: false,
@@ -541,6 +542,14 @@ function mountStateSwitcher() {
           <button type="button" class="proto-state-btn" data-sw-level="off">끔</button>
         </div>
       </div>
+      <div class="e-switcher-row">
+        <span class="e-switcher-label">평소 눈 길이</span>
+        <div class="e-switcher-seg">
+          <button type="button" class="proto-state-btn" data-sw-normal="440">짧게</button>
+          <button type="button" class="proto-state-btn" data-sw-normal="800">보통</button>
+          <button type="button" class="proto-state-btn" data-sw-normal="1100">길게</button>
+        </div>
+      </div>
     </div>
 
     <div class="proto-switcher-foot">
@@ -598,6 +607,13 @@ function mountStateSwitcher() {
     const levelBtn = e.target.closest('[data-sw-level]');
     if (levelBtn) {
       setMotionLevel(levelBtn.dataset.swLevel);
+      return;
+    }
+
+    const normalBtn = e.target.closest('[data-sw-normal]');
+    if (normalBtn) {
+      state.normalMs = Number(normalBtn.dataset.swNormal);
+      render();
     }
   });
 
@@ -628,6 +644,9 @@ function mountStateSwitcher() {
     });
     host.querySelectorAll('[data-sw-level]').forEach((b) => {
       b.classList.toggle('is-active', b.dataset.swLevel === state.motionLevel);
+    });
+    host.querySelectorAll('[data-sw-normal]').forEach((b) => {
+      b.classList.toggle('is-active', Number(b.dataset.swNormal) === state.normalMs);
     });
   }
 
@@ -869,7 +888,8 @@ async function performRoll({ forcedFinalFace = null, allowUnlock = false } = {})
   render();
 
   const isZoom = state.motionMode === 'zoom' || !stageReady;
-  const rollDuration = isSpecial ? 960 : isZoom ? 440 : 560;
+  // 비행형은 날아오는 거리가 있어 같은 설정에서 조금 더 길게 잡는다.
+  const rollDuration = isSpecial ? 960 : isZoom ? state.normalMs : state.normalMs + 120;
   const fxDuration = isSpecial ? 920 : 0;
 
   if (isZoom) {
@@ -901,7 +921,8 @@ async function performRoll({ forcedFinalFace = null, allowUnlock = false } = {})
       if (rollRes && rollRes.skipped) {
         applyZoomIdleTransform(true);
       } else {
-        const holdMs = isSpecial ? 80 : 120;
+        // 평소 눈은 커진 채로 잠깐 머물러야 숫자를 읽을 수 있다. 굴림 길이에 맞춰 늘린다.
+        const holdMs = isSpecial ? 80 : Math.min(420, Math.max(160, Math.round(state.normalMs * 0.4)));
         zoomReturnTimer = setTimeout(() => {
           zoomReturnTimer = null;
           if (mySeq !== rollSeq) return;
