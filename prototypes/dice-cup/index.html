@@ -31,6 +31,19 @@
             <button type="button" data-face="12" aria-pressed="false">12</button>
           </div>
 
+          <div class="lab-label">쥐었을 때 크기</div>
+          <div class="lab-seg" id="size-seg">
+            <button type="button" data-size="small" aria-pressed="false">작게</button>
+            <button type="button" data-size="medium" aria-pressed="true">중간</button>
+            <button type="button" data-size="large" aria-pressed="false">크게</button>
+          </div>
+
+          <div class="lab-label">짧게 클릭하면</div>
+          <div class="lab-seg" id="tap-seg">
+            <button type="button" data-tap="direct" aria-pressed="true">바로 굴림</button>
+            <button type="button" data-tap="cup" aria-pressed="false">컵이 흔들고 굴림</button>
+          </div>
+
           <div class="lab-label">주사위와 판</div>
           <div class="lab-seg" id="theme-seg">
             <button type="button" data-theme="obsidian" aria-pressed="true">흑요석</button>
@@ -69,11 +82,11 @@
       </main>
 
       <!-- 오른쪽 여백: 주사위 -->
-      <section class="margin" id="margin" aria-label="운명의 주사위">
+      <section class="margin" id="margin" data-compact="true" aria-label="운명의 주사위">
         <div class="glow" id="glow" aria-hidden="true"></div>
         <div class="flash" id="flash" aria-hidden="true"></div>
 
-        <div class="stage-wrap" id="stage-wrap" data-open="false">
+        <div class="stage-wrap" id="stage-wrap">
           <div class="stage" id="stage"></div>
         </div>
 

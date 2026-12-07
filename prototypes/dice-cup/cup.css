@@ -7,6 +7,8 @@
   --accent: #8f6bff;
   --mini: 0.3;
   --energy: 0;
+  --cur: 0.3; /* 지금 판의 크기 (0.3 = 평소의 작은 판, 1 = 여백 전체) */
+  --glow: 0.5;
   color-scheme: dark;
 }
 
@@ -217,8 +219,8 @@ button {
 .glow {
   position: absolute;
   inset: 0;
-  background: radial-gradient(circle at 50% 50%, rgba(143, 107, 255, 0.34), rgba(143, 107, 255, 0) 62%);
-  opacity: calc(var(--energy) * 0.9);
+  background: radial-gradient(circle at calc(var(--cur) * 50%) calc(100% - var(--cur) * 50%), rgba(143, 107, 255, 0.34), rgba(143, 107, 255, 0) 62%);
+  opacity: calc(var(--energy) * var(--glow));
   transition: opacity 120ms linear;
   pointer-events: none;
 }
@@ -231,12 +233,12 @@ button {
 }
 
 .flash[data-kind='crit'] {
-  background: radial-gradient(circle at 50% 50%, rgba(244, 210, 122, 0.4), rgba(244, 210, 122, 0) 66%);
+  background: radial-gradient(circle at calc(var(--cur) * 50%) calc(100% - var(--cur) * 50%), rgba(244, 210, 122, 0.4), rgba(244, 210, 122, 0) 66%);
   animation: flash-out 900ms ease-out;
 }
 
 .flash[data-kind='fumble'] {
-  background: radial-gradient(circle at 50% 50%, rgba(217, 43, 72, 0.42), rgba(217, 43, 72, 0) 66%);
+  background: radial-gradient(circle at calc(var(--cur) * 50%) calc(100% - var(--cur) * 50%), rgba(217, 43, 72, 0.42), rgba(217, 43, 72, 0) 66%);
   animation: flash-out 900ms ease-out;
 }
 
@@ -257,13 +259,9 @@ button {
   position: absolute;
   inset: 0;
   transform-origin: 0% 100%;
-  transform: scale(var(--mini));
+  transform: scale(var(--cur));
   transition: transform 260ms cubic-bezier(0.2, 0.8, 0.2, 1);
   pointer-events: none;
-}
-
-.stage-wrap[data-open='true'] {
-  transform: scale(1);
 }
 
 .stage {
@@ -296,7 +294,7 @@ button {
   transition: opacity 160ms ease;
 }
 
-.margin[data-open='true'] .dock {
+.margin[data-compact='false'] .dock {
   opacity: 0;
 }
 
@@ -316,8 +314,8 @@ button {
 .hold-hint {
   position: absolute;
   left: 0;
-  right: 0;
-  top: calc(50% + 172px);
+  width: calc(var(--cur) * 100%);
+  top: calc(100% - var(--cur) * 50% + var(--cur) * 172px);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -340,8 +338,8 @@ button {
 
 .verdict {
   position: absolute;
-  left: 50%;
-  top: calc(50% + 176px);
+  left: calc(var(--cur) * 50%);
+  top: calc(100% - var(--cur) * 50% + var(--cur) * 176px);
   transform: translateX(-50%);
   display: flex;
   align-items: baseline;

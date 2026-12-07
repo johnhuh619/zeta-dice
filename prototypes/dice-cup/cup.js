@@ -4,12 +4,19 @@
 import { createDiceStage } from './stage-cup.js';
 import { createCupSound } from './sound.js';
 
-const TAP_MS = 240; // 이보다 짧게 눌렀다 떼면 "한 번 클릭"으로 보고 알아서 짧게 흔든 뒤 굴린다
+const HOLD_MS = 150; // 이보다 오래 눌러야 "쥐기"다. 그 전에 떼면 클릭 한 번으로 본다
 const SHAKE_REACH_PX = 64; // 이만큼 움직이면 컵이 끝까지 간다
 const CLOSE_DELAY_MS = 1100; // 결과를 본 뒤 작은 판으로 돌아가기까지
+const MINI = 0.3; // 평소 작은 판의 크기 (여백 전체가 1)
+
+// 쥐었을 때 판이 얼마나 커지는지, 흔들 때 여백이 얼마나 달아오르는지
+const SIZES = {
+  small: { scale: MINI, glow: 0 },
+  medium: { scale: 0.58, glow: 0.5 },
+  large: { scale: 1, glow: 0.9 },
+};
 
 const marginEl = document.getElementById('margin');
-const stageWrap = document.getElementById('stage-wrap');
 const stageEl = document.getElementById('stage');
 const pad = document.getElementById('cup-pad');
 const holdHint = document.getElementById('hold-hint');
@@ -18,10 +25,13 @@ const verdictEl = document.getElementById('verdict');
 const verdictNum = document.getElementById('verdict-num');
 const verdictLabel = document.getElementById('verdict-label');
 const dockResult = document.getElementById('dock-result');
+const dockHint = document.getElementById('dock-hint');
 const flashEl = document.getElementById('flash');
 const msgBadge = document.getElementById('msg-badge');
 const labStat = document.getElementById('lab-stat');
 const liveEl = document.getElementById('live');
+
+const IDLE_HINT = dockHint.textContent;
 
 function outcomeOf(face) {
   if (face === 1) return { label: '대실패', tier: 'fumble' };
@@ -41,8 +51,16 @@ function randomFace() {
   return (buf[0] % 12) + 1;
 }
 
+function nextFace() {
+  return forcedFace === 'random' ? randomFace() : Number(forcedFace);
+}
+
 const sound = createCupSound();
 let forcedFace = 'random';
+let sizeMode = 'medium';
+let tapMode = 'direct';
+let scale = MINI;
+let pressTimer = null; // 누른 뒤 HOLD_MS 를 기다리는 중
 let hold = null; // 쥐고 있는 동안: { t0, x, y, auto, timers }
 let closeTimer = null;
 
@@ -53,6 +71,7 @@ const stage = createDiceStage(stageEl, {
       sound.rattle(info);
       marginEl.style.setProperty('--energy', info.energy.toFixed(3));
       holdCount.textContent = '달그락 ' + info.count;
+      if (scale <= MINI) dockHint.textContent = '놓으면 굴러요 · 달그락 ' + info.count;
     },
     onPour() {
       sound.pour();
@@ -68,26 +87,41 @@ const stage = createDiceStage(stageEl, {
   },
 });
 
-function setOpen(open) {
-  stageWrap.dataset.open = String(open);
-  marginEl.dataset.open = String(open);
+// 판의 크기를 바꾼다. 작은 판일 때는 옆의 한 줄 정보가 결과와 안내를 맡는다.
+function setScale(next) {
+  scale = next;
+  marginEl.style.setProperty('--cur', String(next));
+  marginEl.dataset.compact = String(next <= MINI);
 }
 
 function showVerdict(face) {
   const o = outcomeOf(face);
+  const special = face === 12 || face === 1;
+  // 1 과 12 는 멈추는 순간에 여백 전체로 터진다. 멈춘 뒤에 커지므로 결과를 미리 흘리지 않는다.
+  if (special) setScale(1);
   verdictNum.textContent = String(face);
   verdictLabel.textContent = o.label;
   verdictEl.dataset.tier = o.tier;
-  verdictEl.hidden = false;
+  verdictEl.hidden = scale <= MINI;
   dockResult.textContent = face + ' · ' + o.label;
+  dockHint.textContent = IDLE_HINT;
   msgBadge.textContent = '판정 ' + face + ' · ' + o.label;
   msgBadge.hidden = false;
   liveEl.textContent = '주사위 ' + face + ', ' + o.label;
-  if (face === 12 || face === 1) {
+  if (special) {
     flashEl.dataset.kind = '';
     void flashEl.offsetWidth;
     flashEl.dataset.kind = face === 12 ? 'crit' : 'fumble';
   }
+}
+
+function scheduleClose() {
+  clearTimeout(closeTimer);
+  closeTimer = setTimeout(() => {
+    if (hold) return;
+    verdictEl.hidden = true;
+    setScale(MINI);
+  }, CLOSE_DELAY_MS);
 }
 
 function clearHoldTimers() {
@@ -96,30 +130,37 @@ function clearHoldTimers() {
   hold.timers = [];
 }
 
+function resetHoldUi() {
+  pad.dataset.holding = 'false';
+  holdHint.hidden = true;
+  marginEl.style.setProperty('--energy', '0');
+}
+
 function beginHold(x, y) {
   if (hold) return false;
-  sound.unlock();
   if (!stage.cupBegin()) return false;
   clearTimeout(closeTimer);
   hold = { t0: performance.now(), x, y, auto: false, timers: [] };
+  const size = SIZES[sizeMode];
+  setScale(size.scale);
+  marginEl.style.setProperty('--glow', String(size.glow));
+  marginEl.style.setProperty('--energy', '0');
   pad.dataset.holding = 'true';
   verdictEl.hidden = true;
   holdCount.textContent = '';
-  holdHint.hidden = false;
-  marginEl.style.setProperty('--energy', '0');
-  setOpen(true);
+  holdHint.hidden = scale <= MINI;
+  if (scale <= MINI) dockHint.textContent = '놓으면 굴러요';
   return true;
 }
 
+// 컵을 기울여 쏟는다
 function release() {
   if (!hold) return;
   clearHoldTimers();
   hold = null;
-  pad.dataset.holding = 'false';
-  holdHint.hidden = true;
-  marginEl.style.setProperty('--energy', '0');
+  resetHoldUi();
 
-  const face = forcedFace === 'random' ? randomFace() : Number(forcedFace);
+  const face = nextFace();
   const special = face === 1 || face === 12;
   stage.cupRelease(face, { duration: special ? 1120 : 980 }).then((res) => {
     if (!res) return;
@@ -127,55 +168,73 @@ function release() {
       '쥐고 있던 시간 ' + (res.heldMs / 1000).toFixed(1) + '초 · 달그락 ' + res.rattles + '번 · 눈 ' + res.face;
     if (hold) return; // 벌써 다시 쥐었다
     // 움직임 줄이기 설정이면 굴림 없이 바로 멈추므로 여기서 결과를 띄운다
-    if (res.skipped && verdictEl.hidden) showVerdict(res.face);
-    clearTimeout(closeTimer);
-    closeTimer = setTimeout(() => {
-      if (hold) return;
-      verdictEl.hidden = true;
-      setOpen(false);
-    }, CLOSE_DELAY_MS);
+    if (res.skipped) showVerdict(res.face);
+    scheduleClose();
   });
 }
 
-function endHold() {
-  if (!hold || hold.auto) return;
-  const heldMs = performance.now() - hold.t0;
-  if (heldMs >= TAP_MS) {
-    release();
-    return;
-  }
-  // 한 번 클릭: 컵이 알아서 두 번 흔들고 쏟는다 (컵에 담기는 230ms 가 지난 뒤부터)
-  hold.auto = true;
-  const wait = Math.max(0, 240 - heldMs);
-  const moves = [
-    [wait, 0.9, -0.4],
-    [wait + 140, -0.9, 0.5],
-  ];
-  for (const [at, nx, nz] of moves) {
-    hold.timers.push(setTimeout(() => stage.cupMove(nx, nz), at));
-  }
-  hold.timers.push(setTimeout(release, wait + 300));
-}
-
 function cancelHold() {
+  clearTimeout(pressTimer);
+  pressTimer = null;
   if (!hold) return;
   clearHoldTimers();
   hold = null;
-  pad.dataset.holding = 'false';
-  holdHint.hidden = true;
-  marginEl.style.setProperty('--energy', '0');
+  resetHoldUi();
+  dockHint.textContent = IDLE_HINT;
   stage.cupCancel();
   clearTimeout(closeTimer);
   closeTimer = setTimeout(() => {
-    if (!hold) setOpen(false);
+    if (!hold) setScale(MINI);
   }, 260);
+}
+
+// 짧게 클릭했을 때: 컵 없이 작은 판 그대로 바로 굴리거나, 컵이 알아서 두 번 흔들고 쏟는다
+function tapRoll() {
+  if (hold) return;
+  if (tapMode === 'cup') {
+    if (!beginHold(0, 0)) return;
+    hold.auto = true;
+    hold.timers.push(setTimeout(() => stage.cupMove(0.9, -0.4), 240));
+    hold.timers.push(setTimeout(() => stage.cupMove(-0.9, 0.5), 380));
+    hold.timers.push(setTimeout(release, 540));
+    return;
+  }
+  clearTimeout(closeTimer);
+  verdictEl.hidden = true;
+  const face = nextFace();
+  const special = face === 1 || face === 12;
+  stage.roll(face, { duration: special ? 1120 : 800 }).then((res) => {
+    labStat.textContent = '컵 없이 바로 굴림 · 눈 ' + res.face;
+    if (hold) return;
+    if (res.skipped) showVerdict(res.face);
+    scheduleClose();
+  });
+}
+
+function pressDown(x, y) {
+  if (hold || pressTimer !== null) return;
+  sound.unlock();
+  pressTimer = setTimeout(() => {
+    pressTimer = null;
+    beginHold(x, y);
+  }, HOLD_MS);
+}
+
+function pressUp() {
+  if (pressTimer !== null) {
+    clearTimeout(pressTimer);
+    pressTimer = null;
+    tapRoll();
+    return;
+  }
+  if (hold && !hold.auto) release();
 }
 
 // ── 마우스 · 터치 ──
 pad.addEventListener('pointerdown', (e) => {
   if (e.button !== 0) return;
-  if (!beginHold(e.clientX, e.clientY)) return;
   pad.setPointerCapture(e.pointerId);
+  pressDown(e.clientX, e.clientY);
 });
 
 pad.addEventListener('pointermove', (e) => {
@@ -183,26 +242,22 @@ pad.addEventListener('pointermove', (e) => {
   stage.cupMove((e.clientX - hold.x) / SHAKE_REACH_PX, (e.clientY - hold.y) / SHAKE_REACH_PX);
 });
 
-pad.addEventListener('pointerup', endHold);
+pad.addEventListener('pointerup', pressUp);
 pad.addEventListener('pointercancel', cancelHold);
 pad.addEventListener('contextmenu', (e) => e.preventDefault());
 
 // ── 키보드: 스페이스나 엔터를 누르고 있으면 쥐고, 떼면 굴린다. Esc 는 내려놓기 ──
 pad.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape') {
-    cancelHold();
-    return;
-  }
   if (e.key !== ' ' && e.key !== 'Enter') return;
   e.preventDefault();
   if (e.repeat) return;
-  beginHold(0, 0);
+  pressDown(0, 0);
 });
 
 pad.addEventListener('keyup', (e) => {
   if (e.key !== ' ' && e.key !== 'Enter') return;
   e.preventDefault();
-  endHold();
+  pressUp();
 });
 
 pad.addEventListener('click', (e) => e.preventDefault());
@@ -226,6 +281,14 @@ bindSeg('face-seg', 'data-face', (v) => {
   forcedFace = v;
 });
 
+bindSeg('size-seg', 'data-size', (v) => {
+  sizeMode = v;
+});
+
+bindSeg('tap-seg', 'data-tap', (v) => {
+  tapMode = v;
+});
+
 bindSeg('theme-seg', 'data-theme', (v) => {
   stage.setTheme(v);
   sound.setTheme(v);
@@ -244,9 +307,6 @@ window.addEventListener('resize', () => stage.resize());
 // 처음에는 마지막 결과(예시로 10)가 작은 판에 놓여 있다
 stage.roll(10, { instant: true });
 dockResult.textContent = '10 · 성공';
-
-// 자동 점검용 (콘솔에서 써 볼 수 있다)
-window.__cup = { stage, beginHold, endHold, release, cancelHold };
 
 // 주소 끝에 #selftest 를 붙이면 손 대신 정해진 순서로 흔들고 굴린다 (마우스 없이 손맛 수치를 확인하려고)
 if (location.hash.includes('selftest')) {
