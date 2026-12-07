@@ -47,8 +47,14 @@
 
           <div class="lab-label">멈출 때</div>
           <div class="lab-seg" id="ending-seg">
-            <button type="button" data-ending="toss" aria-pressed="true">높이 튀어 올랐다 떨어짐</button>
+            <button type="button" data-ending="toss" aria-pressed="true">솟았다 떨어짐</button>
             <button type="button" data-ending="drop" aria-pressed="false">그대로 떨어짐</button>
+          </div>
+
+          <div class="lab-label">1과 12가 나오면</div>
+          <div class="lab-seg" id="crit-seg">
+            <button type="button" data-crit="inplace" aria-pressed="true">제자리에서 터짐</button>
+            <button type="button" data-crit="full" aria-pressed="false">여백 전체로 커짐</button>
           </div>
 
           <div class="lab-row">
@@ -89,17 +95,13 @@
 
       <!-- 오른쪽 여백: 주사위 -->
       <section class="margin" id="margin" data-compact="true" aria-label="운명의 주사위">
-        <div class="glow" id="glow" aria-hidden="true"></div>
         <div class="flash" id="flash" aria-hidden="true"></div>
 
         <div class="stage-wrap" id="stage-wrap">
           <div class="stage" id="stage"></div>
         </div>
 
-        <div class="combo" id="combo" hidden>
-          <span class="combo-num" id="combo-num">×2</span>
-          <span class="combo-sub">멈추면 결과가 나와요</span>
-        </div>
+        <div class="spin-hint" id="spin-hint" hidden>멈추면 결과가 나와요</div>
 
         <div class="verdict" id="verdict" hidden>
           <span class="verdict-num" id="verdict-num">12</span>
@@ -110,7 +112,7 @@
           type="button"
           class="roll-pad"
           id="roll-pad"
-          aria-label="주사위 굴리기. 누를 때마다 다시 튀어 오르고, 멈추면 결과가 나와요"
+          aria-label="주사위 굴리기. 누를 때마다 다시 돌고, 멈추면 결과가 나와요"
         ></button>
 
         <div class="dock" id="dock">

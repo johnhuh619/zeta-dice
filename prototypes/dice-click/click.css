@@ -6,9 +6,7 @@
   --muted: #9a9aa6;
   --accent: #8f6bff;
   --mini: 0.3;
-  --energy: 0;
   --cur: 0.3; /* 지금 판의 크기 (0.3 = 평소의 작은 판, 1 = 여백 전체) */
-  --glow: 0.5;
   color-scheme: dark;
 }
 
@@ -224,16 +222,6 @@ button {
   -webkit-user-select: none;
 }
 
-/* 흔들수록 여백이 조금씩 달아오른다 */
-.glow {
-  position: absolute;
-  inset: 0;
-  background: radial-gradient(circle at calc(var(--cur) * 50%) calc(100% - var(--cur) * 50%), rgba(143, 107, 255, 0.34), rgba(143, 107, 255, 0) 62%);
-  opacity: calc(var(--energy) * var(--glow));
-  transition: opacity 120ms linear;
-  pointer-events: none;
-}
-
 .flash {
   position: absolute;
   inset: 0;
@@ -242,13 +230,37 @@ button {
 }
 
 .flash[data-kind='crit'] {
-  background: radial-gradient(circle at calc(var(--cur) * 50%) calc(100% - var(--cur) * 50%), rgba(244, 210, 122, 0.4), rgba(244, 210, 122, 0) 66%);
-  animation: flash-out 900ms ease-out;
+  background: radial-gradient(circle at calc(var(--cur) * 50%) calc(100% - var(--cur) * 50%), rgba(244, 210, 122, 0.42), rgba(244, 210, 122, 0) 44%);
+  animation: flash-out 800ms ease-out;
 }
 
+/* 대실패는 넓게 번지지 않는다. 판 둘레만 짧게 붉어지고, 판이 흔들린다. */
 .flash[data-kind='fumble'] {
-  background: radial-gradient(circle at calc(var(--cur) * 50%) calc(100% - var(--cur) * 50%), rgba(217, 43, 72, 0.42), rgba(217, 43, 72, 0) 66%);
-  animation: flash-out 900ms ease-out;
+  background: radial-gradient(circle at calc(var(--cur) * 50%) calc(100% - var(--cur) * 50%), rgba(217, 43, 72, 0.38), rgba(217, 43, 72, 0) 34%);
+  animation: flash-out 520ms ease-out;
+}
+
+.stage[data-shake='true'] {
+  animation: fumble-shake 300ms cubic-bezier(0.3, 0.1, 0.3, 1);
+}
+
+@keyframes fumble-shake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  18% {
+    transform: translateX(-7px);
+  }
+  40% {
+    transform: translateX(6px);
+  }
+  62% {
+    transform: translateX(-4px);
+  }
+  82% {
+    transform: translateX(2px);
+  }
 }
 
 @keyframes flash-out {
@@ -323,6 +335,11 @@ button {
   font-variant-numeric: tabular-nums;
 }
 
+.dock-result[data-rolling='true'] {
+  color: var(--muted);
+  font-weight: 500;
+}
+
 .dock-hint {
   margin-top: 4px;
   color: var(--muted);
@@ -330,40 +347,25 @@ button {
   line-height: 1.45;
 }
 
-.combo {
+.spin-hint {
   position: absolute;
   left: 0;
   width: calc(var(--cur) * 100%);
-  top: calc(100% - var(--cur) * 50% + var(--cur) * 172px);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 2px;
-  pointer-events: none;
-}
-
-.combo-num {
-  font-size: 22px;
-  font-weight: 750;
-  color: #d9d2f5;
-  font-variant-numeric: tabular-nums;
-}
-
-.combo[data-pop='true'] .combo-num {
-  animation: combo-pop 140ms cubic-bezier(0.2, 0.8, 0.2, 1);
-}
-
-.combo-sub {
+  top: calc(100% - var(--cur) * 50% + var(--cur) * 180px);
+  text-align: center;
   font-size: 12.5px;
   color: var(--muted);
+  pointer-events: none;
+  /* 판이 커지는 동안 옆의 한 줄 정보가 사라지는 것과 겹치지 않게 조금 늦게 나타난다 */
+  animation: hint-in 180ms 160ms both;
 }
 
-@keyframes combo-pop {
+@keyframes hint-in {
   from {
-    transform: scale(1.28);
+    opacity: 0;
   }
   to {
-    transform: scale(1);
+    opacity: 1;
   }
 }
 
@@ -438,8 +440,8 @@ button {
   .verdict {
     animation: none;
   }
-  .combo[data-pop='true'] .combo-num,
-  .roll-pad[data-nudge='true'] {
+  .roll-pad[data-nudge='true'],
+  .stage[data-shake='true'] {
     animation: none;
   }
 }

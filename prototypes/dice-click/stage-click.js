@@ -39,6 +39,8 @@ const WORLD_BASIS_MATRIX = new THREE.Matrix4().makeBasis(WORLD_U, WORLD_W, WORLD
 
 const CAMERA_ELEVATION = THREE.MathUtils.degToRad(68);
 const CAMERA_FOV = 38;
+const RECATCH_UNTIL = 0.42; // 굴림의 이 지점(판에 처음 닿는 때)까지는 눈이 읽히지 않는다
+const SETTLE_MARK = 0.88; // 이 지점부터 눈이 읽힌다. 결과 글자도 이때 띄운다
 const FIT_WORLD_WIDTH = 5.2;
 const FIT_WORLD_HEIGHT = 5.2;
 
@@ -1447,14 +1449,14 @@ export function createDiceStage(container, { theme = 'obsidian', callbacks = {} 
       const eased = easeOutCubic(p);
       pos.x = THREE.MathUtils.lerp(bounce1Pos.x, bounce2Pos.x, eased);
       pos.z = THREE.MathUtils.lerp(bounce1Pos.z, bounce2Pos.z, eased);
-      pos.y = restY + cornerLift * (1 - p * 0.35) + Math.sin(p * Math.PI) * 0.82;
+      pos.y = restY + cornerLift * (1 - p * 0.35) + Math.sin(p * Math.PI) * rollState.secondArc;
     } else if (u < 0.88) {
       // 두 번째 작은 바운스
       const p = (u - 0.72) / 0.16;
       const eased = easeOutCubic(p);
       pos.x = THREE.MathUtils.lerp(bounce2Pos.x, endPos.x, eased * 0.85);
       pos.z = THREE.MathUtils.lerp(bounce2Pos.z, endPos.z, eased * 0.85);
-      pos.y = restY + cornerLift * 0.65 * (1 - p) + Math.sin(p * Math.PI) * 0.22;
+      pos.y = restY + cornerLift * 0.65 * (1 - p) + Math.sin(p * Math.PI) * rollState.thirdArc;
     } else {
       // 바닥에 면이 딱 맞게 안착
       const p = (u - 0.88) / 0.12;
@@ -1479,7 +1481,9 @@ export function createDiceStage(container, { theme = 'obsidian', callbacks = {} 
    * u = 1일 때 추가 회전각이 정확히 0이 되므로 튐 없이 목표 눈으로 안착한다.
    */
   function evaluateRotation(rollState, u) {
-    const spinRemain = 1 - easeOutQuart(u);
+    // 떠 있다가 멎는 굴림은 끝까지 구르다가 멎는다. 예전 곡선은 전체의 66% 쯤에서 이미 눈이 읽혀서
+    // 결과 글자가 0.4초 가까이 늦게 뜨는 것처럼 보였다.
+    const spinRemain = rollState.lateSpin ? Math.pow(1 - u, 2.2) : 1 - easeOutQuart(u);
     const tumbleRemain = u >= 0.92 ? 0 : 1 - easeOutCubic(u / 0.92);
 
     // 각도가 0으로 줄어드는 방향이 이동 방향과 일치하도록 음의 부호로 회전
@@ -1556,7 +1560,7 @@ export function createDiceStage(container, { theme = 'obsidian', callbacks = {} 
         ring.mat.color.setHex(idx === 0 ? cfg.fx.critSuccessColor : cfg.fx.critSuccessSub);
         const s = 0.65 + easeOutCubic(rp) * (2.15 + idx * 0.35);
         ring.mesh.scale.setScalar(s);
-        ring.mat.opacity = (1 - rp) * (idx === 0 ? 0.78 : 0.55);
+        ring.mat.opacity = (1 - rp) * (1 - rp) * (idx === 0 ? 0.78 : 0.5);
       });
 
       // 상승 성운/금빛 입자
@@ -1675,12 +1679,12 @@ export function createDiceStage(container, { theme = 'obsidian', callbacks = {} 
     const rollU = Math.min(1, elapsed / activeRoll.rollDuration);
 
     // 판에 부딪히는 순간과 멈추는 순간을 바깥(소리, 결과 글자)에 알린다
-    const marks = [0.42, 0.72, 0.88];
+    const marks = [RECATCH_UNTIL, 0.72, SETTLE_MARK];
     while (activeRoll.bounceIndex < marks.length && rollU >= marks[activeRoll.bounceIndex]) {
       callbacks.onBounce?.(activeRoll.bounceIndex, activeRoll.face);
       activeRoll.bounceIndex += 1;
     }
-    if (rollU >= 1 && !activeRoll.settled) {
+    if (rollU >= SETTLE_MARK && !activeRoll.settled) {
       activeRoll.settled = true;
       callbacks.onSettle?.(activeRoll.face);
     }
@@ -1690,6 +1694,16 @@ export function createDiceStage(container, { theme = 'obsidian', callbacks = {} 
       dieMesh.position.copy(pos);
       evaluateRotation(activeRoll, rollU);
       updateContactShadow(pos.x, pos.y, pos.z);
+      if (activeRoll.lateSpin) {
+        const up = rollU < RECATCH_UNTIL ? Math.sin((rollU / RECATCH_UNTIL) * Math.PI) : 0;
+        dieMesh.scale.setScalar(1 + activeRoll.tossScale * up);
+        if (activeRoll.bounceIndex > activeRoll.poolHits) {
+          // 판에 닿는 순간 바닥 빛이 한 번 번쩍인다
+          activeRoll.poolHits = activeRoll.bounceIndex;
+          groundPulse = activeRoll.bounceIndex === 1 ? 1 : 0.45;
+        }
+        updateGroundPool(pos.x, pos.y - d12Data.restY, pos.z, 1 / 60);
+      }
     } else {
       dieMesh.position.set(activeRoll.endPos.x, d12Data.restY, activeRoll.endPos.z);
       dieMesh.quaternion.copy(activeRoll.targetQuat);
@@ -1758,8 +1772,8 @@ export function createDiceStage(container, { theme = 'obsidian', callbacks = {} 
         back.normalize();
       }
       inward = back.clone().multiplyScalar(-1);
-      bounce1Pos = new THREE.Vector3(back.x * 0.62, d12Data.restY, back.z * 0.62);
-      bounce2Pos = new THREE.Vector3(back.x * 0.18, d12Data.restY, back.z * 0.18);
+      bounce1Pos = new THREE.Vector3(back.x * 0.3, d12Data.restY, back.z * 0.3);
+      bounce2Pos = new THREE.Vector3(back.x * 0.1, d12Data.restY, back.z * 0.1);
     } else {
       startPos = new THREE.Vector3(-3.2, 2.35 + Math.random() * 0.35, -0.75 + zJitter);
       bounce1Pos = new THREE.Vector3(-0.78 + (Math.random() - 0.5) * 0.25, d12Data.restY, 0.28 + zJitter * 0.22);
@@ -1782,6 +1796,7 @@ export function createDiceStage(container, { theme = 'obsidian', callbacks = {} 
         bounceIndex: 0,
         settled: false,
         fromQuat: options.fromQuat || null,
+        poolHits: 0,
         rollDuration,
         fxDuration,
         totalDuration: rollDuration + fxDuration,
@@ -1797,6 +1812,13 @@ export function createDiceStage(container, { theme = 'obsidian', callbacks = {} 
         orbitStartRot: boardState?.orbitRingMesh ? boardState.orbitRingMesh.rotation.z : 0,
         // 떠 있다가 멎을 때 얼마나 더 솟았다 떨어질지 (tossHeight 로 받는다. 없으면 거의 그대로 떨어진다)
         firstArc: options.startPos ? (options.tossHeight ?? 0.25) : 0.95,
+        // 떠 있다가 멎을 때는 두 번째, 세 번째 튐을 작게 한다 (세 번 튀는 것이 작은 화면에서 구분되지 않고 늘어져 보였다)
+        secondArc: options.startPos ? 0.36 : 0.82,
+        thirdArc: options.startPos ? 0.06 : 0.22,
+        // 솟는 동안 주사위를 얼마나 키울지. 위에서 내려다보는 화면에서는 "커지는 것"이 높이로 읽힌다.
+        tossScale: options.startPos ? (options.tossScale ?? 0) : 0,
+        lateSpin: Boolean(options.startPos),
+        kicks: options.kicks || 0,
         tmpPos: new THREE.Vector3(),
         tmpQ1: new THREE.Quaternion(),
         tmpQ2: new THREE.Quaternion(),
@@ -1812,6 +1834,7 @@ export function createDiceStage(container, { theme = 'obsidian', callbacks = {} 
   const SPIN_IDLE = 7; // 누르지 않아도 이 빠르기(rad/s)로는 계속 돈다
   let juggle = null;
   let juggleRaf = null;
+  let groundPulse = 0;
   const jugTmpV = new THREE.Vector3();
   const jugTmpQ = new THREE.Quaternion();
 
@@ -1825,8 +1848,27 @@ export function createDiceStage(container, { theme = 'obsidian', callbacks = {} 
   // 한 번 누름. 처음이면 떠오르고, 떠 있는 중이면 회전축이 바뀌며 다시 빨라진다.
   // 이미 눈이 정해져 멎는 중이면 false.
   function kick() {
-    if (disposed || activeRoll) return false;
+    if (disposed) return false;
     const now = performance.now();
+    if (activeRoll) {
+      // 솟아오르는 동안(판에 처음 닿기 전)에는 아직 어떤 눈도 읽을 수 없다.
+      // 이때 누르면 정해 둔 눈을 버리고 다시 돌던 상태로 돌아간다. 느긋하게 누르는 사람의 클릭이 씹히지 않게 하려는 것.
+      const u = (now - activeRoll.startTime) / activeRoll.rollDuration;
+      if (!activeRoll.lateSpin || u >= RECATCH_UNTIL) return false;
+      const rs = activeRoll;
+      activeRoll = null;
+      stopLoop();
+      juggle = {
+        pos: dieMesh.position.clone(),
+        vel: new THREE.Vector3(),
+        omega: new THREE.Vector3(),
+        last: now,
+        kicks: rs.kicks,
+        pop: 0,
+      };
+      juggleRaf = requestAnimationFrame(juggleTick);
+      rs.resolve({ face: rs.face, cancelled: true });
+    }
     if (!juggle) {
       resetVisualEffectsForIdle(null);
       juggle = {
@@ -1842,6 +1884,7 @@ export function createDiceStage(container, { theme = 'obsidian', callbacks = {} 
     const j = juggle;
     j.kicks += 1;
     j.pop = 1;
+    groundPulse = Math.max(groundPulse, 0.6);
     j.omega
       .set(Math.random() - 0.5, (Math.random() - 0.5) * 0.6, Math.random() - 0.5)
       .normalize()
@@ -1874,10 +1917,11 @@ export function createDiceStage(container, { theme = 'obsidian', callbacks = {} 
 
     // 누른 순간 제자리에서 살짝 커졌다 돌아온다
     j.pop *= Math.exp(-14 * dt);
-    dieMesh.scale.setScalar(1 + j.pop * 0.07);
+    dieMesh.scale.setScalar(1 + j.pop * 0.1);
 
     dieMesh.position.copy(j.pos);
     updateContactShadow(j.pos.x, j.pos.y, j.pos.z);
+    updateGroundPool(j.pos.x, j.pos.y - d12Data.restY, j.pos.z, dt);
     renderOnce();
     juggleRaf = requestAnimationFrame(juggleTick);
   }
@@ -1891,7 +1935,62 @@ export function createDiceStage(container, { theme = 'obsidian', callbacks = {} 
     stopJuggleLoop();
     juggle = null;
     dieMesh.scale.setScalar(1);
-    return roll(face, { ...options, startPos, fromQuat }).then((res) => ({ ...res, kicks }));
+    return roll(face, { ...options, startPos, fromQuat, kicks }).then((res) => ({ ...res, kicks }));
+  }
+
+  // 떨어지는 중에 누르면 남은 굴림을 건너뛰고 바로 결과를 보여 준다 (1 과 12 는 연출을 끝까지 본다)
+  function skipToResult() {
+    if (!activeRoll || !activeRoll.lateSpin) return false;
+    if (activeRoll.face === 1 || activeRoll.face === 12) return false;
+    const u = (performance.now() - activeRoll.startTime) / activeRoll.rollDuration;
+    if (u < RECATCH_UNTIL) return false;
+    const rs = activeRoll;
+    if (!rs.settled) {
+      rs.settled = true;
+      callbacks.onSettle?.(rs.face);
+    }
+    finishActiveRoll(true);
+    return true;
+  }
+
+  // 바닥 빛: 주사위가 떠 있는 동안 판 위 그 자리에 옅은 빛을 깔아 둔다.
+  // 거의 위에서 내려다보는 화면이라 높이는 "위로 밀린 것"처럼 보이고, 어두운 판 위의 어두운 그림자는 보이지 않는다.
+  // 바닥에 남은 빛과 주사위 사이가 벌어지는 것이 "떠 있다"로 읽힌다. 높이 뜰수록 작고 흐려진다.
+  function updateGroundPool(x, height, z, dt) {
+    groundPulse *= Math.exp(-9 * dt);
+    if (height <= 0.03 && groundPulse < 0.03) {
+      floorGlowMat.opacity = 0;
+      return;
+    }
+    const k = Math.min(1, Math.max(0, height) / 2.0);
+    floorGlowMat.color.setHex(THEME_CONFIGS[currentTheme].lights.rim[0]);
+    floorGlowMat.opacity = Math.min(0.9, (height > 0.03 ? 0.46 - 0.26 * k : 0) + groundPulse * 0.4);
+    floorGlowMesh.position.set(x, 0.008, z);
+    floorGlowMesh.scale.setScalar(0.86 * (1 - 0.4 * k) + groundPulse * 0.12);
+  }
+
+  // 검토용: 지금 주사위가 화면에서 어디에, 얼마나 크게 보이는지 (캔버스 기준 CSS 픽셀)
+  const probeCenter = new THREE.Vector3();
+  const probeEdge = new THREE.Vector3();
+  const probeRight = new THREE.Vector3();
+  function probe() {
+    const w = container.clientWidth || 1;
+    const h = container.clientHeight || 1;
+    camera.updateMatrixWorld();
+    probeRight.setFromMatrixColumn(camera.matrixWorld, 0);
+    probeCenter.copy(dieMesh.position);
+    probeEdge.copy(dieMesh.position).addScaledVector(probeRight, d12Data.circumRadius * dieMesh.scale.x);
+    probeCenter.project(camera);
+    probeEdge.project(camera);
+    const cx = (probeCenter.x * 0.5 + 0.5) * w;
+    const cy = (-probeCenter.y * 0.5 + 0.5) * h;
+    const ex = (probeEdge.x * 0.5 + 0.5) * w;
+    return {
+      worldY: +(dieMesh.position.y - d12Data.restY).toFixed(3),
+      cx: +cx.toFixed(1),
+      cy: +cy.toFixed(1),
+      r: +Math.abs(ex - cx).toFixed(1),
+    };
   }
 
   function setTheme(name) {
@@ -1952,6 +2051,8 @@ export function createDiceStage(container, { theme = 'obsidian', callbacks = {} 
     roll,
     kick,
     settle,
+    skipToResult,
+    probe,
     setTheme,
     resize,
     dispose,
