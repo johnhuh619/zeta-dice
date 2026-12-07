@@ -817,6 +817,8 @@ button:disabled { cursor: default; opacity: 0.4; }
     }
     unmount() {
       this.host.remove();
+      this.main.innerHTML = "";
+      this.foot.innerHTML = "";
       this.last = { main: "", foot: "" };
       this.live.textContent = "";
     }

@@ -58,6 +58,10 @@ export class RollPanel {
 
   unmount(): void {
     this.host.remove();
+    // 그려 둔 내용도 함께 비웁니다. last만 비우면 다음에 같은 문자열(예: 빈 foot)을 그릴 때
+    // "바뀐 것 없음"으로 판단해, 지난 결과의 문구와 버튼이 그대로 남습니다.
+    this.main.innerHTML = '';
+    this.foot.innerHTML = '';
     this.last = { main: '', foot: '' };
     this.live.textContent = '';
   }
