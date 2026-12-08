@@ -43,6 +43,30 @@ h2 { margin: 16px 0 6px; font-size: 12px; font-weight: 600; color: rgba(255, 255
 .key-row input::placeholder { color: rgba(255, 255, 255, 0.35); }
 .key-row input:focus-visible { outline: 2px solid #987dff; outline-offset: 1px; }
 
+/* 장면: 이 방의 테마(고르기 상자)와 내 그림, 전체 화면(나란한 단추). 테마는 제타 대화방에서만 고를 수 있습니다. */
+.option-scene { display: grid; gap: 8px; justify-content: stretch; }
+.option-scene > .state { margin-top: -4px; }
+.pick {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  margin: 0; padding: 0; border: 0; min-width: 0;
+}
+.pick-name { float: left; padding: 0; font-size: 12.5px; color: rgba(255, 255, 255, 0.75); }
+.pick select {
+  height: 30px; min-width: 128px; padding: 0 8px; border: 0; border-radius: 6px; background: #151516; color: #fff;
+  font: inherit; font-size: 12.5px; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12); cursor: pointer;
+}
+.pick select:disabled { color: rgba(255, 255, 255, 0.35); cursor: default; }
+.pick select:focus-visible { outline: 2px solid #987dff; outline-offset: 1px; }
+.seg { display: flex; padding: 2px; border-radius: 8px; background: #151516; }
+.seg label { position: relative; }
+.seg input { position: absolute; opacity: 0; pointer-events: none; }
+.seg span {
+  display: block; padding: 5px 9px; border-radius: 6px; font-size: 12px; color: rgba(255, 255, 255, 0.6);
+  white-space: nowrap; cursor: pointer; transition: background-color 150ms ease-out, color 150ms ease-out;
+}
+.seg input:checked + span { background: #5B33F0; color: #fff; }
+.seg input:focus-visible + span { outline: 2px solid #fff; outline-offset: 1px; }
+
 ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
 li {
   display: grid; grid-template-columns: 34px 76px 1fr; gap: 8px; align-items: baseline;

@@ -54,7 +54,24 @@ async function judge(text: string): Promise<JudgeReply> {
   return reply;
 }
 
+/** 그 탭에서 바깥 페이지가 알려 준 방 id. 제타 대화방이 아니거나 모르면 null입니다. */
+async function roomOfTab(tabId: number): Promise<string | null> {
+  const items = await chrome.storage.session.get(tabKey(tabId));
+  const roomId = items[tabKey(tabId)];
+  return typeof roomId === 'string' && roomId !== '' ? roomId : null;
+}
+
 chrome.runtime.onMessage.addListener((message: ExtMessage, sender, sendResponse) => {
+  // 팝업은 탭 안에 있지 않으므로 sender.tab이 없습니다. 익스텐션 자신의 페이지가 보낸 것만 받습니다.
+  if (message.type === 'get-tab-room') {
+    if (sender.id !== chrome.runtime.id) return;
+    roomOfTab(message.tabId).then(
+      (roomId) => sendResponse({ roomId } satisfies RoomReply),
+      () => sendResponse({ roomId: null } satisfies RoomReply),
+    );
+    return true;
+  }
+
   const tabId = sender.tab?.id;
   if (tabId === undefined) return;
 

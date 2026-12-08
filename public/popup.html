@@ -37,6 +37,23 @@
           <input id="encounter-key" type="password" autocomplete="off" spellcheck="false" placeholder="키를 붙여 넣어 주세요" />
         </label>
       </div>
+      <div class="option option-scene">
+        <p class="option-name">굴릴 때의 장면</p>
+        <label class="pick">
+          <span class="pick-name">이 방의 테마</span>
+          <select id="theme-select" disabled></select>
+        </label>
+        <p id="theme-state" class="state"></p>
+        <fieldset class="pick">
+          <legend class="pick-name">내 그림</legend>
+          <div id="portrait-pick" class="seg"></div>
+        </fieldset>
+        <fieldset class="pick">
+          <legend class="pick-name">굴림 화면</legend>
+          <div id="full-pick" class="seg"></div>
+        </fieldset>
+        <p id="full-state" class="state"></p>
+      </div>
       <section aria-labelledby="rules-title">
         <h2 id="rules-title">12면체 주사위 하나로 판정해요</h2>
         <ol id="rules"></ol>
