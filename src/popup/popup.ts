@@ -63,12 +63,19 @@ interface EncounterStatus {
   verdict?: EncounterKind | 'none';
 }
 
+/** 낱말 뒤에 "로"나 "으로"를 붙입니다. 받침이 없거나 ㄹ 받침이면 "로"입니다(위기로, 대립으로). */
+function withRo(word: string): string {
+  const last = word.charCodeAt(word.length - 1) - 0xac00;
+  const final = last >= 0 && last < 11172 ? last % 28 : 0;
+  return word + (final === 0 || final === 8 ? '로' : '으로');
+}
+
 /** 켜 놓아도 대부분의 답변에서는 아무 일도 없으므로, 마지막 판단을 한 줄로 보여 줘 동작하고 있음을 알립니다. */
 function lastVerdictLine(on: boolean, status: EncounterStatus | undefined): string {
   if (!on || status?.result !== 'ok' || !status.verdict) return '';
   const minutes = Math.floor((Date.now() - status.at) / 60000);
   const when = minutes < 1 ? '방금' : minutes < 60 ? minutes + '분 전' : Math.floor(minutes / 60) + '시간 전';
-  const what = status.verdict === 'none' ? '승부처가 아니라고 봤어요' : ENCOUNTER_COPY[status.verdict].word + '(으)로 봤어요';
+  const what = status.verdict === 'none' ? '승부처가 아니라고 봤어요' : withRo(ENCOUNTER_COPY[status.verdict].word) + ' 봤어요';
   return '마지막 판단: ' + when + ' 답변을 ' + what + '.';
 }
 
