@@ -1,6 +1,7 @@
 import { DiceApp } from './dice-app';
 import { trackComposition } from './insert-verdict';
 import { watchRoomId } from './room-link';
+import { connectStage } from './stage-link';
 import { ENABLED_KEY, loadEnabled, watchStorage } from './storage';
 
 /**
@@ -15,6 +16,13 @@ function boot(): void {
 
   trackComposition(document);
   const app = new DiceApp(document);
+  // 바깥 페이지 여백의 주사위 판과 잇습니다. 판이 없으면 패널 안에서 굴립니다.
+  app.useStage(
+    connectStage(
+      { roll: () => app.rollFromStage(), toggleBet: () => app.toggleBet(), poke: () => app.pokeFromStage() },
+      () => app.publish(),
+    ),
+  );
 
   let scheduled = false;
   const schedule = () => {

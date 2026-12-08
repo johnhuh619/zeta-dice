@@ -9,15 +9,19 @@ import {
   recordForMessage,
   refillDaily,
   startRoll,
+  type PendingRoll,
   type RoomState,
 } from '../core/room-state';
+import { toStageRoll, toStageState, type CanRoll } from '../core/stage-state';
 import { isBlankAttempt } from '../core/verdict';
+import type { RollReply } from '../messages';
 import { removeBadges, scanBadges, type FoundVerdict } from './badges';
 import { ensureDiceButton, removeDiceButtons } from './dice-button';
 import { insertVerdict } from './insert-verdict';
 import { announceText, type PanelView, type ResultStatus } from './panel-view';
 import { RollPanel, type PanelAction } from './roll-panel';
 import { watchSends, type PendingVerdict } from './send-watch';
+import { NO_STAGE, type StageLink } from './stage-link';
 import { loadRoom, roomKey, saveRoom } from './storage';
 import {
   OURS,
@@ -53,6 +57,8 @@ export class DiceApp {
   /** 내가 저장한 값이 저장소 변경 알림으로 되돌아올 때 무시하려고 기억합니다. */
   private readonly ownWrites = new Set<string>();
   private readonly panel: RollPanel;
+  /** 바깥 페이지 여백의 주사위 판. 없으면 패널 안에서 굴립니다. */
+  private stage: StageLink = NO_STAGE;
 
   constructor(
     private readonly doc: Document,
@@ -64,10 +70,18 @@ export class DiceApp {
     doc.addEventListener('keydown', (event) => {
       if (event.key === 'Escape' && this.mode !== 'closed') this.close(true);
     }, true);
-    doc.addEventListener('input', () => this.refreshPanel(), true);
+    doc.addEventListener('input', () => {
+      this.refreshPanel();
+      this.publish();
+    }, true);
   }
 
   /* ---------- 바깥에서 부르는 것 ---------- */
+
+  useStage(stage: StageLink): void {
+    this.stage = stage;
+    this.publish();
+  }
 
   setEnabled(on: boolean): void {
     this.enabled = on;
@@ -78,6 +92,7 @@ export class DiceApp {
     if (roomId === this.roomId) return;
     this.roomId = roomId;
     this.close(false);
+    this.bet = false;
     this.room = roomId ? await loadRoom(roomId) : emptyRoom();
     this.maxSeenIndex = -1;
     this.sentAwaitingKey = null;
@@ -98,6 +113,7 @@ export class DiceApp {
   sync(): void {
     if (!this.enabled || !this.roomId) {
       this.teardown();
+      this.publish();
       return;
     }
     ensureDiceButton(this.doc, () => this.onPress(), this.mode !== 'closed');
@@ -108,6 +124,47 @@ export class DiceApp {
     }
     const found = scanBadges(this.doc, (key) => recordForMessage(this.room, key));
     this.followMessages(found);
+    this.publish();
+  }
+
+  /* ---------- 여백의 주사위 판 ---------- */
+
+  /** 판에 지금 상태를 알립니다. 같은 상태면 통로가 걸러 냅니다. */
+  publish(): void {
+    const on = this.enabled && this.roomId !== null;
+    this.stage.publish(on ? toStageState(this.room, { bet: this.bet, can: this.canRoll() }) : null);
+  }
+
+  /** 유저가 판을 눌러 굴렸습니다. 눈을 뽑아 돌려주고, 판의 연출이 끝나면 지문을 붙입니다. */
+  async rollFromStage(): Promise<RollReply> {
+    const pending = this.commitRoll();
+    if (typeof pending === 'string') {
+      this.explain(pending);
+      return { ok: false, reason: pending };
+    }
+    clearTimeout(this.hintTimer);
+    if (this.mode !== 'closed') {
+      this.mode = 'result';
+      this.panel.render({ kind: 'rolling', dice: pending.second === undefined ? 1 : 2 });
+    }
+    await this.save();
+    void this.stage.played(pending.id).then(() => this.finishRoll(pending, true));
+    return { ok: true, roll: toStageRoll(pending) };
+  }
+
+  /** 판에서 운 걸기를 눌렀습니다. */
+  toggleBet(): void {
+    if (this.busy || this.room.pending || this.room.luck < 1) return;
+    this.bet = !this.bet;
+    this.render();
+    this.publish();
+  }
+
+  /** 굴릴 수 없을 때 판을 눌렀습니다. 이유를 패널로 알려 줍니다. */
+  pokeFromStage(): void {
+    if (!this.enabled || !this.roomId || this.busy) return;
+    const can = this.room.pending ? 'pending' : this.canRoll();
+    if (can !== 'ok') this.explain(can);
   }
 
   /* ---------- 버튼과 패널 ---------- */
@@ -125,11 +182,23 @@ export class DiceApp {
     } else if (!textarea) {
       return;
     } else if (isBlankAttempt(textarea.value) && !textarea.disabled) {
-      this.open('hint');
-      this.hintTimer = setTimeout(() => this.mode === 'hint' && this.close(false), HINT_CLOSE_MS);
+      this.openHint();
     } else {
       this.open('ready');
     }
+  }
+
+  private openHint(focus = true): void {
+    this.open('hint', focus);
+    this.hintTimer = setTimeout(() => this.mode === 'hint' && this.close(false), HINT_CLOSE_MS);
+  }
+
+  /** 굴리지 못한 이유를 패널로 보여 줍니다. 판에서 온 요청이므로 초점은 옮기지 않습니다. */
+  private explain(reason: Exclude<CanRoll, 'ok'> | 'off'): void {
+    if (reason === 'off' || this.busy) return;
+    if (reason === 'blank') return this.openHint(false);
+    if (reason === 'pending') this.status = this.pendingStatus();
+    this.open(reason === 'pending' ? 'result' : 'ready', false);
   }
 
   private async onPanelAction(action: PanelAction): Promise<void> {
@@ -156,7 +225,7 @@ export class DiceApp {
     }
   }
 
-  private open(mode: Exclude<Mode, 'closed'>): void {
+  private open(mode: Exclude<Mode, 'closed'>, focus = true): void {
     const dock = findBottomDock(this.doc);
     if (!dock) return;
     clearTimeout(this.hintTimer);
@@ -164,7 +233,7 @@ export class DiceApp {
     this.panel.mount(dock);
     this.render();
     ensureDiceButton(this.doc, () => this.onPress(), true);
-    if (mode !== 'hint') this.panel.focusFirstAction();
+    if (focus && mode !== 'hint') this.panel.focusFirstAction();
   }
 
   private close(returnFocus: boolean): void {
@@ -204,6 +273,7 @@ export class DiceApp {
 
   private render(): void {
     if (this.mode !== 'closed') this.panel.render(this.view());
+    this.publish();
   }
 
   /** 입력창이 바뀌면(지문을 지웠거나 입력이 막혔으면) 패널 문구를 맞춥니다. */
@@ -229,14 +299,21 @@ export class DiceApp {
 
   /* ---------- 굴림 ---------- */
 
-  private async roll(): Promise<void> {
-    if (this.busy || this.room.pending || !this.roomId) return;
+  private canRoll(): CanRoll {
     const textarea = findTextarea(this.doc);
-    if (!textarea || textarea.disabled || textarea.readOnly) return this.render();
-    if (isBlankAttempt(textarea.value)) {
-      this.mode = 'hint';
-      return this.render();
-    }
+    if (!textarea || textarea.disabled || textarea.readOnly) return 'blocked';
+    return isBlankAttempt(textarea.value) ? 'blank' : 'ok';
+  }
+
+  /**
+   * 굴릴 수 있으면 눈을 뽑아 방 상태에 적고 그 판정을 돌려줍니다. 굴릴 수 없으면 이유를 돌려줍니다.
+   * 눈은 여기 한 곳에서만 뽑습니다. 패널의 굴리기 버튼도, 여백의 주사위 판도 이 함수를 거칩니다.
+   */
+  private commitRoll(): PendingRoll | Exclude<CanRoll, 'ok'> | 'off' {
+    if (!this.enabled || !this.roomId) return 'off';
+    if (this.busy || this.room.pending) return 'pending';
+    const can = this.canRoll();
+    if (can !== 'ok') return can;
     this.refill();
     const bet = this.bet && this.room.luck > 0;
     // 운을 걸었거나 액운이 붙었으면 주사위를 둘 굴립니다. 둘이 겹치면 서로 지워져 하나만 굴립니다.
@@ -249,21 +326,43 @@ export class DiceApp {
       rolledAt: Date.now(),
       afterIndex: this.currentMaxIndex(),
     });
-    if (!outcome.ok) return this.render();
+    if (!outcome.ok) return 'pending';
 
-    // 결과는 연출 전에 먼저 저장합니다. 연출 중에 새로고침해도 다시 굴릴 수 없습니다.
     this.room = outcome.state;
     this.bet = false;
     this.busy = true;
-    this.mode = 'result';
     this.status = 'inserting';
     this.confirmDrop = false;
+    return outcome.pending;
+  }
+
+  /** 패널의 굴리기 버튼 */
+  private async roll(): Promise<void> {
+    const pending = this.commitRoll();
+    if (pending === 'blank') this.mode = 'hint';
+    if (typeof pending === 'string') return pending === 'pending' || pending === 'off' ? undefined : this.render();
+    this.mode = 'result';
+    // 결과는 연출 전에 먼저 저장합니다. 연출 중에 새로고침해도 다시 굴릴 수 없습니다.
     await this.save();
 
-    await this.panel.playRoll(outcome.pending, prefersReducedMotion(this.doc));
+    // 여백에 주사위 판이 있으면 거기서 굴리고, 없으면 패널 안에서 숫자를 굴립니다.
+    this.panel.render({ kind: 'rolling', dice: pending.second === undefined ? 1 : 2 });
+    const onStage = await this.stage.play(toStageRoll(pending));
+    if (!onStage) await this.panel.playRoll(pending, prefersReducedMotion(this.doc));
+    await this.finishRoll(pending, false);
+  }
+
+  /** 연출이 끝났습니다. 결과를 보여 주고 지문을 입력창에 붙입니다. */
+  private async finishRoll(pending: PendingRoll, reopen: boolean): Promise<void> {
+    // 연출을 기다리는 사이에 방이 바뀌었거나 판정이 사라졌으면 다른 방의 입력창에 붙이지 않습니다.
+    if (this.room.pending?.id !== pending.id) {
+      this.busy = false;
+      return;
+    }
+    if (reopen && this.mode === 'closed') this.open('result', false);
     this.panel.render(this.view());
-    this.panel.announce(announceText(outcome.pending));
-    this.status = await insertVerdict(this.doc, answerById(outcome.pending.answerId).verdict);
+    this.panel.announce(announceText(pending));
+    this.status = await insertVerdict(this.doc, answerById(pending.answerId).verdict);
     this.busy = false;
     this.render();
   }
@@ -351,6 +450,7 @@ export class DiceApp {
 
   private async save(): Promise<void> {
     if (!this.roomId) return;
+    this.publish();
     this.ownWrites.add(JSON.stringify(this.room));
     await saveRoom(this.roomId, this.room);
   }

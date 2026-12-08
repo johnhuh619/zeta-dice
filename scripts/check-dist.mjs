@@ -26,6 +26,7 @@ const files = new Set([
   ...Object.values(manifest.action?.default_icon ?? {}),
   ...Object.values(manifest.icons ?? {}),
   ...(manifest.content_scripts ?? []).flatMap((cs) => [...(cs.js ?? []), ...(cs.css ?? [])]),
+  ...(manifest.web_accessible_resources ?? []).flatMap((entry) => entry.resources ?? []),
 ]);
 const popup = manifest.action?.default_popup;
 if (popup && existsSync(join(dist, popup))) {
@@ -38,7 +39,7 @@ for (const file of files) {
 }
 
 // 원격 코드나 외부 통신이 들어가지 않았는지 묶음 파일을 훑어봅니다.
-for (const file of ['frame.js', 'page.js', 'background.js', 'popup.js']) {
+for (const file of ['frame.js', 'page.js', 'background.js', 'popup.js', 'stage.js']) {
   const code = readFileSync(join(dist, file), 'utf8');
   expect(!/\bfetch\(|XMLHttpRequest|WebSocket|importScripts|\beval\(/.test(code), `${file}에 외부 통신이나 원격 코드가 있어요`);
 }

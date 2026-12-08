@@ -1,0 +1,69 @@
+import { pickFor } from './dice';
+import type { AnswerId } from './dice-table';
+import type { PendingRoll, RoomState } from './room-state';
+
+/**
+ * 바깥 페이지의 주사위 판(src/page)에 보내는 정보입니다.
+ * 판은 그리기만 합니다. 눈을 뽑고 운을 셈하는 일은 프레임 쪽(방 상태)에서만 합니다.
+ */
+
+/** 지금 굴릴 수 있는지. blank는 시도를 아직 쓰지 않음, blocked는 입력창을 쓸 수 없음, pending은 이미 굴린 판정이 있음 */
+export type CanRoll = 'ok' | 'blank' | 'blocked' | 'pending';
+
+export interface StageRoll {
+  id: string;
+  /** 굴린 순서대로의 눈. 주사위를 하나만 굴렸으면 하나입니다. */
+  faces: number[];
+  /** 판정에 쓰인 주사위가 faces의 몇 번째인지 */
+  chosen: number;
+  final: number;
+  answerId: AnswerId;
+}
+
+export interface JourneyDot {
+  final: number;
+  answerId: AnswerId;
+}
+
+export interface StageState {
+  luck: number;
+  /** 다음 굴림에 운을 걸어 두었는지 */
+  bet: boolean;
+  cursed: boolean;
+  /** 다음 굴림에 굴릴 주사위 수 */
+  dice: 1 | 2;
+  can: CanRoll;
+  pending: StageRoll | null;
+  /** 이 방에서 보낸 최근 판정들. 오래된 것부터입니다. */
+  journey: JourneyDot[];
+}
+
+/** 여정 줄에 보여 줄 점의 수 */
+export const JOURNEY_DOTS = 8;
+
+export function toStageRoll(pending: PendingRoll): StageRoll {
+  const base = { id: pending.id, final: pending.final, answerId: pending.answerId };
+  // 눈에 1을 더하던 예전 기록은 주사위가 하나이고 final이 face와 다릅니다. 판정에 쓰인 눈을 보여 줍니다.
+  if (pending.second === undefined) return { ...base, faces: [pending.final], chosen: 0 };
+  // 액운이 붙은 굴림(운을 걸지 않음)은 낮은 눈을, 운을 건 굴림은 높은 눈을 씁니다. 같으면 먼저 굴린 쪽입니다.
+  const low = pending.cursed === true && !pending.luckUsed;
+  const firstWins = low ? pending.face <= pending.second : pending.face >= pending.second;
+  return { ...base, faces: [pending.face, pending.second], chosen: firstWins ? 0 : 1 };
+}
+
+export function toStageState(room: RoomState, view: { bet: boolean; can: CanRoll }): StageState {
+  const bet = view.bet && room.luck > 0;
+  const cursed = room.curse === true;
+  return {
+    luck: room.luck,
+    bet,
+    cursed,
+    dice: pickFor(bet, cursed) === 'one' ? 1 : 2,
+    can: room.pending ? 'pending' : view.can,
+    pending: room.pending ? toStageRoll(room.pending) : null,
+    journey: room.history
+      .filter((record) => record.outcome === 'sent')
+      .slice(-JOURNEY_DOTS)
+      .map((record) => ({ final: record.final, answerId: record.answerId })),
+  };
+}

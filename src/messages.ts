@@ -1,12 +1,47 @@
-/** 바깥 페이지, 백그라운드, 채팅 프레임 사이에 오가는 메시지입니다. */
+import type { CanRoll, StageRoll, StageState } from './core/stage-state';
+
+/**
+ * 바깥 페이지, 백그라운드, 채팅 프레임 사이에 오가는 메시지입니다.
+ *
+ * 주사위 판은 바깥 페이지의 오른쪽 여백에 있고, 눈을 뽑는 곳은 채팅 프레임입니다.
+ * 둘은 출처가 달라 직접 말할 수 없어서 백그라운드가 같은 탭 안에서 전해 줍니다.
+ * 이름이 dice-로 시작하면 프레임이 판에, stage-로 시작하면 판이 프레임에 보내는 것입니다.
+ */
 export type ExtMessage =
   /** 바깥 페이지 → 백그라운드: 주소가 바뀌어 방 id가 정해졌어요. */
   | { type: 'room-changed'; roomId: string | null }
   /** 채팅 프레임 → 백그라운드: 이 탭의 방 id를 알려 주세요. */
   | { type: 'get-room' }
   /** 백그라운드 → 채팅 프레임: 이 탭의 방 id예요. */
-  | { type: 'room'; roomId: string | null };
+  | { type: 'room'; roomId: string | null }
+  /** 프레임 → 판: 지금 방의 상태예요. null이면 판을 걷어 주세요(꺼졌거나 방이 아님). */
+  | { type: 'dice-state'; state: StageState | null }
+  /** 프레임 → 판: 패널에서 굴렸어요. 이 눈으로 굴려 보여 주세요. 답은 PlayReply입니다. */
+  | { type: 'dice-rolled'; roll: StageRoll }
+  /** 판 → 프레임: 판을 쓸 수 있게 됐어요(또는 못 쓰게 됐어요). 상태를 다시 보내 주세요. */
+  | { type: 'stage-hello'; ready: boolean }
+  /** 판 → 프레임: 유저가 판을 눌러 굴렸어요. 눈을 정해 주세요. 답은 RollReply입니다. */
+  | { type: 'stage-roll' }
+  /** 판 → 프레임: 운 걸기를 켜거나 꺼 주세요. */
+  | { type: 'stage-bet' }
+  /** 판 → 프레임: 굴릴 수 없을 때 판을 눌렀어요. 이유를 패널로 알려 주세요. */
+  | { type: 'stage-poke' }
+  /** 판 → 프레임: 굴림 연출이 끝났어요. */
+  | { type: 'stage-played'; rollId: string };
 
 export interface RoomReply {
   roomId: string | null;
+}
+
+/** stage-roll의 답. 굴리지 못했으면 이유를 돌려줍니다. */
+export type RollReply = { ok: true; roll: StageRoll } | { ok: false; reason: Exclude<CanRoll, 'ok'> | 'off' };
+
+/** dice-rolled의 답. 판이 연출을 맡았으면 accepted가 참입니다. */
+export interface PlayReply {
+  accepted: boolean;
+}
+
+/** dice-state의 답. 판이 그릴 준비가 됐는지입니다. */
+export interface StageReady {
+  ready: boolean;
 }

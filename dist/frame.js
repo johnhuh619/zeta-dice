@@ -252,6 +252,29 @@
     return isRoll(v) && (v.outcome === "sent" || v.outcome === "dropped") && typeof v.endedAt === "number";
   }
 
+  // src/core/stage-state.ts
+  var JOURNEY_DOTS = 8;
+  function toStageRoll(pending) {
+    const base = { id: pending.id, final: pending.final, answerId: pending.answerId };
+    if (pending.second === void 0) return { ...base, faces: [pending.final], chosen: 0 };
+    const low = pending.cursed === true && !pending.luckUsed;
+    const firstWins = low ? pending.face <= pending.second : pending.face >= pending.second;
+    return { ...base, faces: [pending.face, pending.second], chosen: firstWins ? 0 : 1 };
+  }
+  function toStageState(room, view) {
+    const bet = view.bet && room.luck > 0;
+    const cursed = room.curse === true;
+    return {
+      luck: room.luck,
+      bet,
+      cursed,
+      dice: pickFor(bet, cursed) === "one" ? 1 : 2,
+      can: room.pending ? "pending" : view.can,
+      pending: room.pending ? toStageRoll(room.pending) : null,
+      journey: room.history.filter((record) => record.outcome === "sent").slice(-JOURNEY_DOTS).map((record) => ({ final: record.final, answerId: record.answerId }))
+    };
+  }
+
   // src/core/verdict.ts
   function appendVerdict(text, verdict) {
     return { value: `${text} ${verdict}`, caret: text.length };
@@ -1025,6 +1048,84 @@ button:disabled { cursor: default; opacity: 0.4; }
     );
   }
 
+  // src/frame/stage-link.ts
+  var NO_STAGE = {
+    publish() {
+    },
+    play: () => Promise.resolve(false),
+    played: () => Promise.resolve()
+  };
+  var PLAYED_TIMEOUT_MS = 4e3;
+  function connectStage(requests, republish) {
+    let ready = false;
+    let lastSent;
+    const waiting = /* @__PURE__ */ new Map();
+    const send = (message2) => {
+      try {
+        return chrome.runtime.sendMessage(message2).catch(() => void 0);
+      } catch {
+        return Promise.resolve(void 0);
+      }
+    };
+    const played = (rollId) => new Promise((resolve) => {
+      const done = () => {
+        clearTimeout(timer);
+        waiting.delete(rollId);
+        resolve();
+      };
+      const timer = setTimeout(done, PLAYED_TIMEOUT_MS);
+      waiting.set(rollId, done);
+    });
+    try {
+      chrome.runtime.onMessage.addListener((message2, _sender, sendResponse) => {
+        switch (message2?.type) {
+          case "stage-hello":
+            ready = message2.ready;
+            lastSent = void 0;
+            republish();
+            return;
+          case "stage-roll":
+            void requests.roll().then(sendResponse);
+            return true;
+          // 눈을 뽑아 저장한 뒤에 답합니다.
+          case "stage-bet":
+            requests.toggleBet();
+            return;
+          case "stage-poke":
+            requests.poke();
+            return;
+          case "stage-played":
+            waiting.get(message2.rollId)?.();
+            return;
+        }
+      });
+    } catch {
+      return NO_STAGE;
+    }
+    return {
+      publish(state) {
+        const json = JSON.stringify(state);
+        if (json === lastSent) return;
+        lastSent = json;
+        void send({ type: "dice-state", state }).then((reply) => {
+          ready = reply?.ready === true;
+        });
+      },
+      async play(roll) {
+        if (!ready) return false;
+        const done = played(roll.id);
+        const reply = await send({ type: "dice-rolled", roll });
+        if (!reply?.accepted) {
+          waiting.get(roll.id)?.();
+          return false;
+        }
+        await done;
+        return true;
+      },
+      played
+    };
+  }
+
   // src/frame/storage.ts
   var ENABLED_KEY = "enabled";
   var roomKey = (roomId) => `room:${roomId}`;
@@ -1073,7 +1174,10 @@ button:disabled { cursor: default; opacity: 0.4; }
       doc.addEventListener("keydown", (event) => {
         if (event.key === "Escape" && this.mode !== "closed") this.close(true);
       }, true);
-      doc.addEventListener("input", () => this.refreshPanel(), true);
+      doc.addEventListener("input", () => {
+        this.refreshPanel();
+        this.publish();
+      }, true);
     }
     doc;
     random;
@@ -1092,7 +1196,13 @@ button:disabled { cursor: default; opacity: 0.4; }
     /** 내가 저장한 값이 저장소 변경 알림으로 되돌아올 때 무시하려고 기억합니다. */
     ownWrites = /* @__PURE__ */ new Set();
     panel;
+    /** 바깥 페이지 여백의 주사위 판. 없으면 패널 안에서 굴립니다. */
+    stage = NO_STAGE;
     /* ---------- 바깥에서 부르는 것 ---------- */
+    useStage(stage) {
+      this.stage = stage;
+      this.publish();
+    }
     setEnabled(on) {
       this.enabled = on;
       this.sync();
@@ -1101,6 +1211,7 @@ button:disabled { cursor: default; opacity: 0.4; }
       if (roomId === this.roomId) return;
       this.roomId = roomId;
       this.close(false);
+      this.bet = false;
       this.room = roomId ? await loadRoom(roomId) : emptyRoom();
       this.maxSeenIndex = -1;
       this.sentAwaitingKey = null;
@@ -1119,6 +1230,7 @@ button:disabled { cursor: default; opacity: 0.4; }
     sync() {
       if (!this.enabled || !this.roomId) {
         this.teardown();
+        this.publish();
         return;
       }
       ensureDiceButton(this.doc, () => this.onPress(), this.mode !== "closed");
@@ -1129,6 +1241,42 @@ button:disabled { cursor: default; opacity: 0.4; }
       }
       const found = scanBadges(this.doc, (key) => recordForMessage(this.room, key));
       this.followMessages(found);
+      this.publish();
+    }
+    /* ---------- 여백의 주사위 판 ---------- */
+    /** 판에 지금 상태를 알립니다. 같은 상태면 통로가 걸러 냅니다. */
+    publish() {
+      const on = this.enabled && this.roomId !== null;
+      this.stage.publish(on ? toStageState(this.room, { bet: this.bet, can: this.canRoll() }) : null);
+    }
+    /** 유저가 판을 눌러 굴렸습니다. 눈을 뽑아 돌려주고, 판의 연출이 끝나면 지문을 붙입니다. */
+    async rollFromStage() {
+      const pending = this.commitRoll();
+      if (typeof pending === "string") {
+        this.explain(pending);
+        return { ok: false, reason: pending };
+      }
+      clearTimeout(this.hintTimer);
+      if (this.mode !== "closed") {
+        this.mode = "result";
+        this.panel.render({ kind: "rolling", dice: pending.second === void 0 ? 1 : 2 });
+      }
+      await this.save();
+      void this.stage.played(pending.id).then(() => this.finishRoll(pending, true));
+      return { ok: true, roll: toStageRoll(pending) };
+    }
+    /** 판에서 운 걸기를 눌렀습니다. */
+    toggleBet() {
+      if (this.busy || this.room.pending || this.room.luck < 1) return;
+      this.bet = !this.bet;
+      this.render();
+      this.publish();
+    }
+    /** 굴릴 수 없을 때 판을 눌렀습니다. 이유를 패널로 알려 줍니다. */
+    pokeFromStage() {
+      if (!this.enabled || !this.roomId || this.busy) return;
+      const can = this.room.pending ? "pending" : this.canRoll();
+      if (can !== "ok") this.explain(can);
     }
     /* ---------- 버튼과 패널 ---------- */
     onPress() {
@@ -1144,11 +1292,21 @@ button:disabled { cursor: default; opacity: 0.4; }
       } else if (!textarea) {
         return;
       } else if (isBlankAttempt(textarea.value) && !textarea.disabled) {
-        this.open("hint");
-        this.hintTimer = setTimeout(() => this.mode === "hint" && this.close(false), HINT_CLOSE_MS);
+        this.openHint();
       } else {
         this.open("ready");
       }
+    }
+    openHint(focus = true) {
+      this.open("hint", focus);
+      this.hintTimer = setTimeout(() => this.mode === "hint" && this.close(false), HINT_CLOSE_MS);
+    }
+    /** 굴리지 못한 이유를 패널로 보여 줍니다. 판에서 온 요청이므로 초점은 옮기지 않습니다. */
+    explain(reason) {
+      if (reason === "off" || this.busy) return;
+      if (reason === "blank") return this.openHint(false);
+      if (reason === "pending") this.status = this.pendingStatus();
+      this.open(reason === "pending" ? "result" : "ready", false);
     }
     async onPanelAction(action) {
       switch (action) {
@@ -1173,7 +1331,7 @@ button:disabled { cursor: default; opacity: 0.4; }
           return this.save();
       }
     }
-    open(mode) {
+    open(mode, focus = true) {
       const dock = findBottomDock(this.doc);
       if (!dock) return;
       clearTimeout(this.hintTimer);
@@ -1181,7 +1339,7 @@ button:disabled { cursor: default; opacity: 0.4; }
       this.panel.mount(dock);
       this.render();
       ensureDiceButton(this.doc, () => this.onPress(), true);
-      if (mode !== "hint") this.panel.focusFirstAction();
+      if (focus && mode !== "hint") this.panel.focusFirstAction();
     }
     close(returnFocus) {
       clearTimeout(this.hintTimer);
@@ -1217,6 +1375,7 @@ button:disabled { cursor: default; opacity: 0.4; }
     }
     render() {
       if (this.mode !== "closed") this.panel.render(this.view());
+      this.publish();
     }
     /** 입력창이 바뀌면(지문을 지웠거나 입력이 막혔으면) 패널 문구를 맞춥니다. */
     refreshPanel() {
@@ -1236,14 +1395,20 @@ button:disabled { cursor: default; opacity: 0.4; }
       return textarea.value.includes(answerById(pending.answerId).verdict) ? "present" : "missing";
     }
     /* ---------- 굴림 ---------- */
-    async roll() {
-      if (this.busy || this.room.pending || !this.roomId) return;
+    canRoll() {
       const textarea = findTextarea(this.doc);
-      if (!textarea || textarea.disabled || textarea.readOnly) return this.render();
-      if (isBlankAttempt(textarea.value)) {
-        this.mode = "hint";
-        return this.render();
-      }
+      if (!textarea || textarea.disabled || textarea.readOnly) return "blocked";
+      return isBlankAttempt(textarea.value) ? "blank" : "ok";
+    }
+    /**
+     * 굴릴 수 있으면 눈을 뽑아 방 상태에 적고 그 판정을 돌려줍니다. 굴릴 수 없으면 이유를 돌려줍니다.
+     * 눈은 여기 한 곳에서만 뽑습니다. 패널의 굴리기 버튼도, 여백의 주사위 판도 이 함수를 거칩니다.
+     */
+    commitRoll() {
+      if (!this.enabled || !this.roomId) return "off";
+      if (this.busy || this.room.pending) return "pending";
+      const can = this.canRoll();
+      if (can !== "ok") return can;
       this.refill();
       const bet = this.bet && this.room.luck > 0;
       const two = pickFor(bet, this.room.curse === true) !== "one";
@@ -1255,18 +1420,36 @@ button:disabled { cursor: default; opacity: 0.4; }
         rolledAt: Date.now(),
         afterIndex: this.currentMaxIndex()
       });
-      if (!outcome.ok) return this.render();
+      if (!outcome.ok) return "pending";
       this.room = outcome.state;
       this.bet = false;
       this.busy = true;
-      this.mode = "result";
       this.status = "inserting";
       this.confirmDrop = false;
+      return outcome.pending;
+    }
+    /** 패널의 굴리기 버튼 */
+    async roll() {
+      const pending = this.commitRoll();
+      if (pending === "blank") this.mode = "hint";
+      if (typeof pending === "string") return pending === "pending" || pending === "off" ? void 0 : this.render();
+      this.mode = "result";
       await this.save();
-      await this.panel.playRoll(outcome.pending, prefersReducedMotion(this.doc));
+      this.panel.render({ kind: "rolling", dice: pending.second === void 0 ? 1 : 2 });
+      const onStage = await this.stage.play(toStageRoll(pending));
+      if (!onStage) await this.panel.playRoll(pending, prefersReducedMotion(this.doc));
+      await this.finishRoll(pending, false);
+    }
+    /** 연출이 끝났습니다. 결과를 보여 주고 지문을 입력창에 붙입니다. */
+    async finishRoll(pending, reopen) {
+      if (this.room.pending?.id !== pending.id) {
+        this.busy = false;
+        return;
+      }
+      if (reopen && this.mode === "closed") this.open("result", false);
       this.panel.render(this.view());
-      this.panel.announce(announceText(outcome.pending));
-      this.status = await insertVerdict(this.doc, answerById(outcome.pending.answerId).verdict);
+      this.panel.announce(announceText(pending));
+      this.status = await insertVerdict(this.doc, answerById(pending.answerId).verdict);
       this.busy = false;
       this.render();
     }
@@ -1343,6 +1526,7 @@ button:disabled { cursor: default; opacity: 0.4; }
     }
     async save() {
       if (!this.roomId) return;
+      this.publish();
       this.ownWrites.add(JSON.stringify(this.room));
       await saveRoom(this.roomId, this.room);
     }
@@ -1383,6 +1567,12 @@ button:disabled { cursor: default; opacity: 0.4; }
     scope.__zetaDiceLoaded = true;
     trackComposition(document);
     const app = new DiceApp(document);
+    app.useStage(
+      connectStage(
+        { roll: () => app.rollFromStage(), toggleBet: () => app.toggleBet(), poke: () => app.pokeFromStage() },
+        () => app.publish()
+      )
+    );
     let scheduled = false;
     const schedule = () => {
       if (scheduled) return;

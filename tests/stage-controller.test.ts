@@ -1,0 +1,219 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { StageRoll, StageState } from '../src/core/stage-state';
+import type { ExtMessage, RollReply } from '../src/messages';
+import {
+  AFTER_RESULT_QUIET_MS,
+  PANEL_SPIN_MS,
+  SETTLE_AFTER_MS,
+  SHRINK_AFTER_MS,
+  StageController,
+  type StageView,
+} from '../src/page/stage-controller';
+
+const READY: StageState = { luck: 1, bet: false, cursed: false, dice: 1, can: 'ok', pending: null, journey: [] };
+const ROLL: StageRoll = { id: 'r1', faces: [9], chosen: 0, final: 9, answerId: 'yes' };
+
+/** 부른 순서를 적어 두는 가짜 판. settle은 finishSettle을 부를 때 끝납니다. */
+function fakeView() {
+  const calls: string[] = [];
+  let finishSettle = () => {};
+  const view: StageView = {
+    setDice: (count) => void calls.push('dice:' + count),
+    setGrown: (grown) => void calls.push(grown ? 'grow' : 'shrink'),
+    kick: (combo) => void calls.push('kick:' + combo),
+    settle: (roll) => {
+      calls.push('settle:' + roll.final);
+      return new Promise<void>((resolve) => {
+        finishSettle = resolve;
+      });
+    },
+    skip: () => void calls.push('skip'),
+    show: (roll) => void calls.push('show:' + roll.final),
+    clearResult: () => void calls.push('clear'),
+    putDown: () => void calls.push('putDown'),
+    nudge: () => void calls.push('nudge'),
+    render: (state) => void calls.push(state ? 'render' : 'hide'),
+  };
+  return { view, calls, finishSettle: () => finishSettle() };
+}
+
+/** reply가 null이면 프레임이 답하지 않는 경우입니다. */
+function setup(reply: RollReply | null = { ok: true, roll: ROLL }) {
+  const sent: ExtMessage[] = [];
+  const fake = fakeView();
+  let clock = 10_000;
+  const controller = new StageController(
+    fake.view,
+    async <T>(message: ExtMessage) => {
+      sent.push(message);
+      return (message.type === 'stage-roll' ? (reply ?? undefined) : undefined) as T | undefined;
+    },
+    () => clock,
+  );
+  return { ...fake, controller, sent, tick: (ms: number) => (clock += ms) };
+}
+
+beforeEach(() => vi.useFakeTimers());
+afterEach(() => vi.useRealTimers());
+
+describe('주사위 판 누르기', () => {
+  it('누르면 판이 커지고 주사위가 돌아요. 눈은 아직 묻지 않아요', () => {
+    const { controller, calls, sent } = setup();
+    controller.setState(READY);
+    controller.press();
+    expect(calls).toContain('grow');
+    expect(calls).toContain('kick:1');
+    expect(sent).toEqual([]);
+  });
+
+  it('여러 번 눌러도 눈은 멈춘 뒤에 한 번만 물어요', async () => {
+    const { controller, calls, sent } = setup();
+    controller.setState(READY);
+    for (let i = 0; i < 4; i++) {
+      controller.press();
+      await vi.advanceTimersByTimeAsync(SETTLE_AFTER_MS - 100);
+    }
+    expect(sent).toEqual([]);
+    await vi.advanceTimersByTimeAsync(100);
+    expect(calls.filter((c) => c.startsWith('kick'))).toEqual(['kick:1', 'kick:2', 'kick:3', 'kick:4']);
+    expect(sent).toEqual([{ type: 'stage-roll' }]);
+    expect(calls).toContain('settle:9');
+  });
+
+  it('다 멎으면 프레임에 알리고, 조금 뒤 판이 작아져요', async () => {
+    const { controller, calls, sent, finishSettle } = setup();
+    controller.setState(READY);
+    controller.press();
+    await vi.advanceTimersByTimeAsync(SETTLE_AFTER_MS);
+    expect(sent.at(-1)).toEqual({ type: 'stage-roll' });
+    finishSettle();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(sent.at(-1)).toEqual({ type: 'stage-played', rollId: 'r1' });
+    expect(calls).not.toContain('shrink');
+    await vi.advanceTimersByTimeAsync(SHRINK_AFTER_MS);
+    expect(calls.at(-1)).toBe('shrink');
+  });
+
+  it('눈이 정해진 뒤의 누름은 연출을 건너뛸 뿐, 다시 굴리지 않아요', async () => {
+    const { controller, calls, sent } = setup();
+    controller.setState(READY);
+    controller.press();
+    await vi.advanceTimersByTimeAsync(SETTLE_AFTER_MS);
+    controller.press();
+    controller.press();
+    expect(calls.filter((c) => c === 'skip')).toHaveLength(2);
+    expect(calls.filter((c) => c.startsWith('kick'))).toEqual(['kick:1']);
+    expect(sent.filter((m) => m.type === 'stage-roll')).toHaveLength(1);
+  });
+
+  it('결과가 나온 직후의 누름은 받지 않아요', async () => {
+    const { controller, calls, finishSettle, tick } = setup();
+    controller.setState(READY);
+    controller.press();
+    await vi.advanceTimersByTimeAsync(SETTLE_AFTER_MS);
+    finishSettle();
+    await vi.advanceTimersByTimeAsync(0);
+    controller.press();
+    expect(calls.filter((c) => c.startsWith('kick'))).toEqual(['kick:1']);
+    tick(AFTER_RESULT_QUIET_MS);
+    controller.press();
+    expect(calls.filter((c) => c.startsWith('kick'))).toEqual(['kick:1', 'kick:1']);
+  });
+
+  it('굴릴 수 없을 때 누르면 돌지 않고, 이유는 프레임이 알려 주게 해요', () => {
+    for (const can of ['blank', 'blocked', 'pending'] as const) {
+      const { controller, calls, sent } = setup();
+      controller.setState({ ...READY, can, pending: can === 'pending' ? ROLL : null });
+      controller.press();
+      expect(calls).toContain('nudge');
+      expect(calls.some((c) => c.startsWith('kick'))).toBe(false);
+      expect(sent).toEqual([{ type: 'stage-poke' }]);
+    }
+  });
+
+  it('프레임이 굴림을 거절하면 주사위를 내려놓아요', async () => {
+    const { controller, calls, sent } = setup({ ok: false, reason: 'blank' });
+    controller.setState(READY);
+    controller.press();
+    await vi.advanceTimersByTimeAsync(SETTLE_AFTER_MS);
+    expect(calls).toContain('putDown');
+    expect(calls.some((c) => c.startsWith('settle'))).toBe(false);
+    expect(sent.some((m) => m.type === 'stage-played')).toBe(false);
+  });
+
+  it('프레임이 답하지 않아도 주사위가 계속 돌지 않아요', async () => {
+    const { controller, calls } = setup(null);
+    controller.setState(READY);
+    controller.press();
+    await vi.advanceTimersByTimeAsync(SETTLE_AFTER_MS);
+    expect(calls).toContain('putDown');
+  });
+
+  it('운을 걸었으면 주사위 둘을 굴려요', () => {
+    const { controller, calls } = setup();
+    controller.setState({ ...READY, bet: true, dice: 2 });
+    controller.press();
+    expect(calls).toContain('dice:2');
+  });
+});
+
+describe('패널에서 굴렸을 때', () => {
+  it('판이 잠깐 돌다가 받은 눈으로 멎고, 끝나면 알려요', async () => {
+    const { controller, calls, sent, finishSettle } = setup();
+    controller.setState(READY);
+    expect(controller.playFromPanel(ROLL)).toBe(true);
+    expect(calls).toContain('grow');
+    expect(calls).toContain('kick:1');
+    await vi.advanceTimersByTimeAsync(PANEL_SPIN_MS);
+    expect(calls).toContain('settle:9');
+    expect(sent).toEqual([]);
+    finishSettle();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(sent).toEqual([{ type: 'stage-played', rollId: 'r1' }]);
+  });
+
+  it('판이 걷혀 있으면 맡지 않아요', () => {
+    const { controller } = setup();
+    expect(controller.playFromPanel(ROLL)).toBe(false);
+    controller.setState(null);
+    expect(controller.playFromPanel(ROLL)).toBe(false);
+  });
+
+  it('이미 멎는 중이면 맡지 않아요', async () => {
+    const { controller } = setup();
+    controller.setState(READY);
+    controller.press();
+    await vi.advanceTimersByTimeAsync(SETTLE_AFTER_MS);
+    expect(controller.playFromPanel({ ...ROLL, id: 'r2' })).toBe(false);
+  });
+});
+
+describe('방 상태가 바뀔 때', () => {
+  it('보내지 않은 판정이 있으면 그 눈을 보여 주고, 보내고 나면 지워요', () => {
+    const { controller, calls } = setup();
+    controller.setState({ ...READY, can: 'pending', pending: ROLL });
+    expect(calls).toContain('show:9');
+    controller.setState(READY);
+    expect(calls.at(-1)).toBe('clear');
+  });
+
+  it('도는 중에는 상태가 와도 주사위를 건드리지 않아요', () => {
+    const { controller, calls } = setup();
+    controller.setState(READY);
+    controller.press();
+    const before = calls.length;
+    controller.setState({ ...READY, luck: 0 });
+    expect(calls.slice(before)).toEqual(['render']);
+  });
+
+  it('판을 걷으면 돌던 주사위를 내려놓고 눈을 묻지 않아요', async () => {
+    const { controller, calls, sent } = setup();
+    controller.setState(READY);
+    controller.press();
+    controller.setState(null);
+    expect(calls).toContain('hide');
+    expect(calls).toContain('putDown');
+    await vi.advanceTimersByTimeAsync(SETTLE_AFTER_MS * 2);
+    expect(sent).toEqual([]);
+  });
+});

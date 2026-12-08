@@ -12,7 +12,7 @@ const harnessCss = readFileSync('harness/harness.css', 'utf8');
 const ROOM_URL = 'https://zeta-ai.io/ko/rooms/test-room-1';
 
 const outerPage = `<!doctype html><html><head><meta charset="utf-8"><title>가짜 제타</title>
-<style>html,body{margin:0;height:100%;background:#000}iframe{border:0;width:100%;height:100%}</style></head>
+<style>html,body{margin:0;height:100%;background:#000}iframe{border:0;display:block;margin:0 auto;width:min(100%,480px);height:100%}</style></head>
 <body><iframe src="https://frame.pingpong.ai/v1/index.html#run=${Date.now()}&host=zeta-ai.io"></iframe></body></html>`;
 const framePage = `<!doctype html><html lang="ko"><head><meta charset="utf-8"><style>${harnessCss}</style></head>
 <body><script>window.__harnessChrome = { currentRoom: () => '', setRoom() {}, resetStorage() {}, dump: () => ({}) };</script>
@@ -29,7 +29,13 @@ const context = await chromium.launchPersistentContext(userDataDir, {
   channel: 'chromium',
   headless: true,
   viewport: { width: 760, height: 820 },
-  args: [`--disable-extensions-except=${extensionPath}`, `--load-extension=${extensionPath}`],
+  // 입체 주사위 판은 WebGL을 씁니다. 화면 없는 Chromium에서는 소프트웨어 렌더러로 그리게 합니다.
+  args: [
+    '--disable-extensions-except=' + extensionPath,
+    '--load-extension=' + extensionPath,
+    '--use-angle=swiftshader',
+    '--enable-unsafe-swiftshader',
+  ],
 });
 const blocked = [];
 await context.route('**/*', (route) => {
@@ -57,6 +63,7 @@ try {
   const diceButton = frame.locator('zeta-dice-button button');
   await diceButton.waitFor({ timeout: 10000 });
   check(true, '바깥 페이지가 보낸 방 id를 받아 프레임에 주사위 버튼이 생겨요');
+  check((await page.locator('zeta-dice-stage').count()) === 0, '여백이 좁으면 주사위 판을 만들지 않아요');
 
   const textarea = frame.locator('[data-testid="composer-input-box"] textarea');
   await textarea.fill('*넌지시 영화를 보러 가자고 한다.*');
@@ -98,12 +105,92 @@ try {
   await page.waitForTimeout(400);
   check((await frame.locator('zeta-dice-button').count()) === 1, '다시 켜면 버튼이 돌아와요');
   await page.screenshot({ path: 'artifacts/extension.png' });
+  await page.close();
+
+  // ── 넓은 창: 오른쪽 여백에 입체 주사위 판이 뜨고, 판을 눌러 굴립니다 ──
+  const wide = await context.newPage();
+  wide.on('pageerror', (e) => errors.push('넓은 창: ' + e.message));
+  await wide.setViewportSize({ width: 1400, height: 860 });
+  await wide.goto('https://zeta-ai.io/ko/rooms/wide-room');
+  const wideFrame = wide.frameLocator('iframe');
+  const wideText = wideFrame.locator('[data-testid="composer-input-box"] textarea');
+  const stage = wide.locator('zeta-dice-stage');
+  const pad = stage.locator('.pad');
+  const caption = stage.locator('.caption');
+  await wideFrame.locator('zeta-dice-button button').waitFor({ timeout: 10000 });
+  const stageOn = await wide.locator('zeta-dice-stage[data-on="true"]').waitFor({ timeout: 10000 }).then(() => true, () => false);
+  check(stageOn, '넓은 창에서는 오른쪽 여백에 주사위 판이 떠요');
+  check((await stage.locator('canvas').count()) === 1, '판에 입체 주사위가 하나 그려져 있어요');
+  const box = await stage.locator('.slot[data-i="0"]').boundingBox();
+  const chat = await wide.locator('iframe').boundingBox();
+  check(box && chat && box.x >= chat.x + chat.width, '판은 채팅 칸을 가리지 않고 오른쪽 여백 안에 있어요', JSON.stringify(box));
+
+  // 시도를 쓰지 않고 누르면 굴리지 않고, 프레임이 이유를 알려 줍니다.
+  await pad.dispatchEvent('pointerdown', { button: 0 });
+  await wideFrame.locator('zeta-dice-panel .message').waitFor({ timeout: 3000 }).catch(() => {});
+  check(/시도를 먼저/.test((await wideFrame.locator('zeta-dice-panel .message').textContent().catch(() => '')) ?? ''), '시도를 쓰지 않고 판을 누르면 패널이 알려 줘요');
+  check((await stored('wide-room'))?.pending == null, '그때는 눈을 뽑지 않아요');
+
+  // 시도를 쓰고 판을 여러 번 누릅니다. 누르는 동안에는 눈이 정해지지 않고, 멈추면 한 번만 굴립니다.
+  await wideText.fill('*조심스럽게 문고리를 돌려 본다.*');
+  await wide.waitForTimeout(200);
+  for (let i = 0; i < 4; i++) {
+    await pad.dispatchEvent('pointerdown', { button: 0 });
+    await wide.waitForTimeout(150);
+  }
+  check((await stored('wide-room'))?.pending == null, '누르는 동안에는 눈이 정해지지 않아요');
+  const grownBox = await stage.locator('.slot[data-i="0"]').boundingBox();
+  check(grownBox && box && grownBox.width > box.width * 1.5, '굴리는 동안 판이 여백으로 커져요', box?.width + ' → ' + grownBox?.width);
+  await wide.screenshot({ path: 'artifacts/stage-rolling.png' });
+  await wideFrame.locator('zeta-dice-panel .status').filter({ hasNotText: '붙이고 있어요' }).waitFor({ timeout: 8000 });
+  const firstRoll = (await stored('wide-room'))?.pending;
+  check(Boolean(firstRoll), '멈추면 프레임이 눈을 뽑아 저장해요', JSON.stringify(firstRoll));
+  check(/ \[판정: 이 시도는 (성공|실패)한다/.test(await wideText.inputValue()), '판의 연출이 끝나면 지문이 입력창에 붙어요');
+  check((await caption.textContent())?.startsWith(String(firstRoll?.final)), '판에 나온 눈이 저장된 눈과 같아요', await caption.textContent());
+  await wide.screenshot({ path: 'artifacts/stage-result.png' });
+
+  // 이미 굴린 판정이 있으면 판을 눌러도 다시 굴리지 않습니다.
+  await wide.waitForTimeout(600);
+  await pad.dispatchEvent('pointerdown', { button: 0 });
+  await wide.waitForTimeout(700);
+  check((await stored('wide-room'))?.pending?.id === firstRoll?.id, '보내지 않은 판정이 있으면 판을 눌러도 다시 굴리지 않아요');
+
+  // 보낸 뒤 패널의 굴리기 버튼으로 굴려도 판이 그 눈으로 굴러갑니다.
+  await wide.keyboard.press('Escape');
+  await wideFrame.locator('[data-testid="chat-send-button"]').click();
+  await wide.waitForTimeout(600);
+  check((await stage.locator('.journey svg').count()) === 1, '보낸 판정이 여정 줄에 점으로 남아요');
+  await wideText.fill('한 번 더 시도한다');
+  await wideFrame.locator('zeta-dice-button button').click();
+  await wideFrame.locator('zeta-dice-panel [data-action="roll"]').click();
+  await wideFrame.locator('zeta-dice-panel .status').filter({ hasNotText: '붙이고 있어요' }).waitFor({ timeout: 8000 });
+  const secondRoll = (await stored('wide-room'))?.pending;
+  check((await caption.textContent())?.startsWith(String(secondRoll?.final)), '패널에서 굴려도 판이 같은 눈으로 멈춰요', await caption.textContent());
+
+  // 창을 좁히면 판이 사라지고, 예전처럼 패널 안에서 굴립니다.
+  await wide.keyboard.press('Escape');
+  await wideFrame.locator('[data-testid="chat-send-button"]').click();
+  await wide.waitForTimeout(500);
+  await wide.setViewportSize({ width: 760, height: 820 });
+  await wide.waitForTimeout(500);
+  check((await stage.count()) === 0, '창을 좁히면 판을 걷어요');
+  await wideText.fill('좁은 창에서 굴린다');
+  // 창 크기를 바꾼 직후에는 화면 없는 Chromium이 다른 출처 프레임 안의 마우스 클릭을 전하지 못해서,
+  // 여기서는 클릭 이벤트를 직접 보냅니다(판을 걷은 바깥 페이지에는 클릭을 막는 요소가 남아 있지 않습니다).
+  await wideFrame.locator('zeta-dice-button button').dispatchEvent('click');
+  await wideFrame.locator('zeta-dice-panel [data-action="roll"]').dispatchEvent('click');
+  await wideFrame.locator('zeta-dice-panel .status').filter({ hasNotText: '붙이고 있어요' }).waitFor({ timeout: 8000 });
+  check(Boolean((await stored('wide-room'))?.pending), '판이 없어도 패널 안에서 굴릴 수 있어요');
 
   check(errors.length === 0, '페이지 오류가 없어요', errors.join(' | '));
   check(blocked.every((u) => !u.includes('zeta-ai.io') && !u.includes('pingpong.ai')), '실제 제타로 나간 요청이 없어요');
 } catch (error) {
   failures++;
   console.log('실패  확인 중 오류:', error.message);
+  // 어디서 멈췄는지 볼 수 있게 열려 있는 화면을 남깁니다.
+  for (const [i, open] of context.pages().entries()) {
+    await open.screenshot({ path: 'artifacts/failure-' + i + '.png' }).catch(() => {});
+  }
 } finally {
   await context.close();
   rmSync(userDataDir, { recursive: true, force: true });

@@ -19,6 +19,14 @@
       }).catch(() => sendResponse({ roomId: null }));
       return true;
     }
+    if (message.type.startsWith("dice-")) {
+      chrome.tabs.sendMessage(tabId, message, { frameId: 0 }).then(sendResponse, () => sendResponse(void 0));
+      return true;
+    }
+    if (message.type.startsWith("stage-")) {
+      chrome.tabs.sendMessage(tabId, message).then(sendResponse, () => sendResponse(void 0));
+      return true;
+    }
   });
   chrome.tabs.onRemoved.addListener((tabId) => {
     void chrome.storage.session.remove(tabKey(tabId));
