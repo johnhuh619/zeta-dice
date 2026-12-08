@@ -1,4 +1,4 @@
-import { answerById, cryptoRandomUint32, pickFor, rollFace, type RandomUint32 } from '../core/dice';
+import { answerById, cryptoRandomUint32, diceCount, pickFor, rollFace, type RandomUint32 } from '../core/dice';
 import {
   attachMessageKey,
   confirmSent,
@@ -437,13 +437,21 @@ export class DiceApp {
     if (can !== 'ok') return can;
     this.refill();
     const bet = this.bet && this.room.luck > 0;
-    // 운을 걸었거나 액운이 붙었으면 주사위를 둘 굴립니다. 둘이 겹치면 서로 지워져 하나만 굴립니다.
-    const two = pickFor(bet, this.room.curse === true) !== 'one';
+    // 상대와 내가 하나씩 굴립니다. 운을 걸면 내 쪽에, 액운이 붙었으면 상대 쪽에 하나 더 굴립니다.
+    // 둘이 겹치면 서로 지워져 하나씩만 굴립니다. 눈은 상대의 주사위부터 뽑습니다(판의 faces 순서와 같음).
+    const count = diceCount(pickFor(bet, this.room.curse === true));
+    const foe = Array.from({ length: count.foe }, () => rollFace(this.random));
+    const face = rollFace(this.random);
+    const second = count.me === 2 ? rollFace(this.random) : undefined;
+    // 큰 승부인지 기록하려고, 인카운터를 거두기 전에 떠 있었는지 읽어 둡니다.
+    const encounter = this.encounter.current() !== null;
     const outcome = startRoll(this.room, {
       id: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
-      face: rollFace(this.random),
-      ...(two ? { second: rollFace(this.random) } : {}),
+      foe,
+      face,
+      ...(second === undefined ? {} : { second }),
       luckUsed: bet,
+      encounter,
       rolledAt: Date.now(),
       afterIndex: this.currentMaxIndex(),
     });
@@ -492,7 +500,7 @@ export class DiceApp {
       this.panel.mount(dock);
       this.syncButton();
     }
-    this.panel.render({ kind: 'rolling', dice: pending.second === undefined ? 1 : 2 });
+    this.panel.render({ kind: 'rolling' });
   }
 
   /**

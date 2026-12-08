@@ -1,12 +1,14 @@
 /**
- * 주사위 면과 문장, 등급마다 따라오는 규칙을 모아 둔 표입니다.
- * 면 구간, 답 이름, 풀이 문장, 얻는 운, 액운을 바꿀 때는 이 파일만 고치면 됩니다.
+ * 맞굴림의 차이 구간과 문장, 등급마다 따라오는 규칙을 모아 둔 표입니다.
+ * 차이 구간, 답 이름, 풀이 문장, 얻는 운, 액운을 바꿀 때는 이 파일만 고치면 됩니다.
  *
  * verdict는 모델에 보내는 지문입니다. 실제 제타에서 테스트해 고른 문장이므로
  * 글자 하나도 바꾸지 마세요. tests/dice.test.ts가 원문과 같은지 확인합니다.
  */
 
 export const DIE_FACES = 12;
+/** 맞굴림에서 나올 수 있는 가장 큰 차이(12 대 1). 가장 작은 차이는 이 값에 마이너스를 붙인 것입니다. */
+export const MAX_DIFF = DIE_FACES - 1;
 export const MAX_LUCK = 3;
 /** 하루의 첫 굴림 전에 운이 이보다 적으면 이만큼으로 채워 줍니다. 더해 주는 것이 아니라 채워 주는 것이라 쌓이지 않습니다. */
 export const DAILY_LUCK = 1;
@@ -26,7 +28,16 @@ export interface Answer {
   /** 화면에 보이는 답 이름 */
   name: string;
   family: Family;
-  /** 이 답이 나오는 눈의 구간(양 끝 포함) */
+  /**
+   * 맞굴림에서 이 답이 나오는 차이(내 눈 - 상대 눈)의 구간(양 끝 포함).
+   * 구간은 -MAX_DIFF부터 MAX_DIFF까지 빈틈없이 이어집니다.
+   */
+  diffFrom: number;
+  diffTo: number;
+  /**
+   * 예전 규칙(주사위 하나를 혼자 굴림)에서 이 답이 나오던 눈의 구간(양 끝 포함).
+   * 새로 굴릴 때는 쓰지 않고, 상대의 눈이 없는 예전 기록을 읽을 때만 씁니다.
+   */
   from: number;
   to: number;
   /** 모델에 보내는 지문. 세 가지 가운데 하나입니다(아래 설명). */
@@ -39,7 +50,7 @@ export interface Answer {
   note: string;
   /** 이 답이 붙은 메시지를 보내면 얻는 운 */
   luck: number;
-  /** 이 답이 붙은 메시지를 보내면 다음 굴림에 액운이 붙는지. 액운이 붙은 굴림은 주사위 둘 가운데 낮은 눈을 씁니다. */
+  /** 이 답이 붙은 메시지를 보내면 다음 굴림에 액운이 붙는지. 액운이 붙은 굴림은 상대 쪽에 주사위가 하나 더 올라와 높은 눈을 씁니다. */
   curse: boolean;
 }
 
@@ -69,12 +80,17 @@ export const VERDICT_FAIL = `${FAILURE}시도한 일이 이루어지지 않은 �
  */
 export const PLAIN: Record<Family, AnswerId> = { yes: 'yes', no: 'no' };
 
-/** 눈이 작은 것부터 큰 것 순서입니다. 구간은 1부터 12까지 빈틈없이 이어져야 합니다. */
+/**
+ * 나쁜 답부터 좋은 답 순서입니다. 차이 구간은 -11부터 11까지, 예전 눈 구간은 1부터 12까지 빈틈없이 이어져야 합니다.
+ * 동점(차이 0)은 시도한 쪽의 겨우 성공입니다.
+ */
 export const ANSWERS: readonly Answer[] = [
   {
     id: 'no-and',
     name: '대실패',
     family: 'no',
+    diffFrom: -MAX_DIFF,
+    diffTo: -8,
     from: 1,
     to: 1,
     verdict: VERDICT_FAIL,
@@ -90,6 +106,8 @@ export const ANSWERS: readonly Answer[] = [
     id: 'no',
     name: '실패',
     family: 'no',
+    diffFrom: -7,
+    diffTo: -3,
     from: 2,
     to: 3,
     verdict: VERDICT_FAIL,
@@ -105,6 +123,8 @@ export const ANSWERS: readonly Answer[] = [
     id: 'no-but',
     name: '아까운 실패',
     family: 'no',
+    diffFrom: -2,
+    diffTo: -1,
     from: 4,
     to: 5,
     verdict: VERDICT_FAIL,
@@ -120,6 +140,8 @@ export const ANSWERS: readonly Answer[] = [
     id: 'yes-but',
     name: '겨우 성공',
     family: 'yes',
+    diffFrom: 0,
+    diffTo: 2,
     from: 6,
     to: 8,
     verdict: VERDICT_OPEN,
@@ -135,6 +157,8 @@ export const ANSWERS: readonly Answer[] = [
     id: 'yes',
     name: '성공',
     family: 'yes',
+    diffFrom: 3,
+    diffTo: 7,
     from: 9,
     to: 11,
     verdict: VERDICT_CLEAN,
@@ -150,6 +174,8 @@ export const ANSWERS: readonly Answer[] = [
     id: 'yes-and',
     name: '대성공',
     family: 'yes',
+    diffFrom: 8,
+    diffTo: MAX_DIFF,
     from: 12,
     to: 12,
     verdict: VERDICT_CLEAN,

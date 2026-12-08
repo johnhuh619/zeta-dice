@@ -9,7 +9,7 @@ import { OURS } from '../zeta/selectors';
 
 /**
  * 입력창 바로 위에 놓이는 한 줄 띠입니다. 여백의 주사위 판이 굴림을 보여 준 뒤에는
- * 결과 패널을 띄우지 않고 이 띠만 둡니다. 띠에는 눈과 등급, 지문을 붙였다는 안내, 동작 하나가 있습니다.
+ * 결과 패널을 띄우지 않고 이 띠만 둡니다. 띠에는 두 눈(상대 대 나)과 등급, 지문을 붙였다는 안내, 동작 하나가 있습니다.
  * 높이는 36px이고, 메시지를 보내거나 판정을 내려놓을 때까지 남아 있습니다.
  * 띠를 누르면 자세한 결과 패널이 열립니다.
  *
@@ -22,7 +22,10 @@ import { OURS } from '../zeta/selectors';
 export type StripAction = 'details' | 'ask-drop' | 'reinsert';
 
 export interface StripParts {
+  /** 내 쪽에서 쓰인 눈 */
   eyes: string;
+  /** 상대 쪽에서 쓰인 눈. 예전 규칙(혼자 굴림)의 판정이면 null입니다. */
+  foeEyes: string | null;
   name: string;
   tier: AnswerId;
   text: string;
@@ -48,7 +51,8 @@ export function stripParts(pending: PendingRoll, status: ResultStatus): StripPar
       : status === 'missing' || status === 'copied' || status === 'manual'
         ? { id: 'reinsert', label: '다시 붙이기' }
         : null;
-  return { eyes: String(pending.final), name: answer.name, tier: answer.id, text: TEXT[status], action };
+  const foeEyes = pending.foe && pending.foeFinal !== undefined ? String(pending.foeFinal) : null;
+  return { eyes: String(pending.final), foeEyes, name: answer.name, tier: answer.id, text: TEXT[status], action };
 }
 
 const STRIP_CSS = `
@@ -87,9 +91,13 @@ button:focus-visible { outline: 2px solid var(--zd-accent, #5B33F0); outline-off
   position: absolute; inset: 0; display: grid; place-items: center; padding-top: 2px;
   font-size: 11.5px; font-weight: 700; color: #fff; font-variant-numeric: tabular-nums; letter-spacing: -0.03em;
 }
-/* 1은 패널의 결과 화면처럼 어두운 면으로 보입니다. */
-.strip[data-tier="no-and"] .die { color: rgba(255, 255, 255, 0.16); }
-.strip[data-tier="no-and"] .die b { color: rgba(255, 255, 255, 0.85); }
+/* 두 눈을 "상대 대 나"로 붙여 둡니다. 상대의 주사위는 강조색 대신 무채색입니다. */
+.pair { display: inline-flex; align-items: center; gap: 4px; }
+.vs { color: var(--muted); font-size: 12px; }
+.die[data-side="foe"] { color: rgba(255, 255, 255, 0.22); }
+/* 대실패는 패널의 결과 화면처럼 내 주사위가 어두운 면으로 보입니다. */
+.strip[data-tier="no-and"] .die[data-side="me"] { color: rgba(255, 255, 255, 0.16); }
+.strip[data-tier="no-and"] .die[data-side="me"] b { color: rgba(255, 255, 255, 0.85); }
 .name { font-weight: 650; letter-spacing: -0.01em; }
 .text { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--muted); }
 .text::before { content: "·"; margin-right: 8px; color: rgba(255, 255, 255, 0.3); }
@@ -159,10 +167,15 @@ export class ResultStrip {
     if (key === this.last) return;
     this.last = key;
     this.strip.dataset.tier = parts.tier;
+    const die = (side: 'foe' | 'me', eyes: string) => `<span class="die" data-side="${side}">${dieFace()}<b>${eyes}</b></span>`;
+    const dice = parts.foeEyes === null
+      ? die('me', parts.eyes)
+      : `<span class="pair">${die('foe', parts.foeEyes)}<span class="vs">대</span>${die('me', parts.eyes)}</span>`;
+    const said = parts.foeEyes === null ? `주사위 ${parts.eyes}` : `상대 ${parts.foeEyes} 대 나 ${parts.eyes}`;
     this.strip.innerHTML =
       `<button type="button" class="body" data-action="details" title="판정 자세히 보기" ` +
-      `aria-label="주사위 ${parts.eyes}, ${parts.name}. ${parts.text}. 눌러서 자세히 보기">` +
-      `<span class="die">${dieFace()}<b>${parts.eyes}</b></span>` +
+      `aria-label="${said}, ${parts.name}. ${parts.text}. 눌러서 자세히 보기">` +
+      dice +
       `<span class="name">${parts.name}</span><span class="text">${parts.text}</span></button>` +
       (parts.action
         ? `<button type="button" class="act" data-action="${parts.action.id}">${parts.action.label}</button>`

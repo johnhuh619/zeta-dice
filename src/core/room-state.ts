@@ -1,21 +1,33 @@
-import { answerById, answerForFace, finalFace, pickFor } from './dice';
+import { answerById, answerForDiff, diceCount, highestIndex, pickFor } from './dice';
 import { DAILY_LUCK, DAY_STARTS_AT_HOUR, DIE_FACES, MAX_LUCK, type AnswerId } from './dice-table';
 
-/** 굴렸지만 아직 전송하지 않은 판정입니다. 이것이 있으면 새로 굴릴 수 없습니다. */
+/**
+ * 굴렸지만 아직 전송하지 않은 판정입니다. 이것이 있으면 새로 굴릴 수 없습니다.
+ *
+ * 지금 규칙은 맞굴림입니다. 상대(foe)와 내가 함께 굴리고, 내 눈에서 상대 눈을 뺀 차이로 답을 정합니다.
+ * foe가 없는 기록은 예전 규칙(주사위를 혼자 굴림)의 것입니다. 그때는 final 하나로 답을 정했고,
+ * 그 기록은 저장된 answerId와 final을 그대로 읽어 보여 줍니다.
+ */
 export interface PendingRoll {
   id: string;
-  /** 첫 번째 주사위의 눈 */
+  /** 내 첫 번째 주사위의 눈 */
   face: number;
   /**
-   * 함께 굴린 두 번째 주사위의 눈. 운을 걸었거나 액운이 붙었을 때만 있습니다.
-   * 운과 액운이 겹치면 서로 지워져 주사위 하나만 굴리므로 없습니다.
-   * 눈에 1을 더하던 예전 기록은 luckUsed가 참인데 이 값이 없습니다.
+   * 내 두 번째 주사위의 눈. 맞굴림에서는 운을 걸었을 때만 있습니다(운과 액운이 겹치면 없음).
+   * 예전 규칙의 기록에서는 운을 걸었거나 액운이 붙었을 때 있었습니다.
+   * 눈에 1을 더하던 더 예전 기록은 luckUsed가 참인데 이 값이 없습니다.
    */
   second?: number;
+  /** 상대의 눈(굴린 순서대로, 1~2개). 액운이 붙었으면 둘입니다. 예전 규칙의 기록에는 없습니다. */
+  foe?: number[];
+  /** 상대 쪽에서 판정에 쓰인 눈(상대 눈 가운데 높은 쪽). foe가 있을 때만 있습니다. */
+  foeFinal?: number;
   luckUsed: boolean;
-  /** 액운이 붙은 굴림이면 참입니다. 운을 걸지 않았다면 두 눈 가운데 낮은 쪽을 씁니다. */
+  /** 액운이 붙은 굴림이면 참입니다. 운을 걸지 않았다면 상대 쪽 주사위가 둘입니다(예전 규칙에서는 내 두 눈 가운데 낮은 쪽을 썼습니다). */
   cursed?: boolean;
-  /** 판정에 쓰인 눈. 주사위가 둘이면 운을 건 굴림은 높은 쪽, 액운이 붙은 굴림은 낮은 쪽입니다. */
+  /** 굴릴 때 인카운터가 떠 있었으면 참입니다. 큰 승부인지 정할 때 봅니다. */
+  encounter?: boolean;
+  /** 내 쪽에서 판정에 쓰인 눈. 맞굴림에서는 내 눈 가운데 높은 쪽입니다. */
   final: number;
   answerId: AnswerId;
   rolledAt: number;
@@ -28,8 +40,11 @@ export interface RollRecord {
   id: string;
   face: number;
   second?: number;
+  foe?: number[];
+  foeFinal?: number;
   luckUsed: boolean;
   cursed?: boolean;
+  encounter?: boolean;
   final: number;
   answerId: AnswerId;
   rolledAt: number;
@@ -54,45 +69,86 @@ export interface RoomState {
 
 export const HISTORY_LIMIT = 50;
 
+/** 한 굴림의 주사위를 상대 쪽과 내 쪽으로 나눈 것. 화면(판, 패널, 띠, 배지)이 이것을 보고 그립니다. */
+export interface RolledDice {
+  /** 상대의 눈. 예전 규칙(혼자 굴림)의 기록이면 비어 있습니다. */
+  foe: number[];
+  /** 내 눈 */
+  me: number[];
+  /** foe 가운데 판정에 쓰인 눈의 자리. 상대가 없으면 null입니다. */
+  foeChosen: number | null;
+  /** me 가운데 판정에 쓰인 눈의 자리 */
+  meChosen: number;
+}
+
+/**
+ * 굴림의 주사위를 쪽마다 나눕니다. 같은 눈이면 먼저 굴린 주사위가 쓰입니다.
+ * 예전 규칙의 기록은 그때의 규칙대로 읽습니다. 액운이 붙은 굴림(운을 걸지 않음)은 낮은 눈을 썼고,
+ * 눈에 1을 더하던 더 예전 기록은 판정에 쓰인 눈 하나만 보여 줍니다.
+ */
+export function diceOf(roll: Pick<PendingRoll, 'face' | 'second' | 'foe' | 'luckUsed' | 'cursed' | 'final'>): RolledDice {
+  if (roll.foe && roll.foe.length > 0) {
+    const me = roll.second === undefined ? [roll.face] : [roll.face, roll.second];
+    return { foe: roll.foe, me, foeChosen: highestIndex(roll.foe), meChosen: highestIndex(me) };
+  }
+  if (roll.second === undefined) return { foe: [], me: [roll.final], foeChosen: null, meChosen: 0 };
+  const low = roll.cursed === true && !roll.luckUsed;
+  const firstWins = low ? roll.face <= roll.second : roll.face >= roll.second;
+  return { foe: [], me: [roll.face, roll.second], foeChosen: null, meChosen: firstWins ? 0 : 1 };
+}
+
 export function emptyRoom(): RoomState {
   return { luck: 0, pending: null, history: [] };
 }
 
 export interface RollRequest {
   id: string;
+  /** 상대의 눈(굴린 순서대로). 액운이 붙은 굴림(운을 걸지 않음)이면 둘이 있어야 합니다. 더 와도 필요한 만큼만 씁니다. */
+  foe: number[];
+  /** 내 첫 번째 눈 */
   face: number;
-  /** 주사위를 둘 굴릴 때(운을 걸었거나 액운이 붙었을 때) 함께 굴린 두 번째 눈 */
+  /** 운을 건 굴림(액운이 없음)에서 함께 굴린 내 두 번째 눈 */
   second?: number;
   luckUsed: boolean;
+  /** 굴릴 때 인카운터가 떠 있었는지 */
+  encounter?: boolean;
   rolledAt: number;
   afterIndex: number;
 }
 
 export type RollOutcome =
   | { ok: true; state: RoomState; pending: PendingRoll }
-  | { ok: false; reason: 'pending' | 'no-luck' | 'no-second' };
+  | { ok: false; reason: 'pending' | 'no-luck' | 'no-second' | 'no-foe' };
 
 /**
  * 굴림을 시작합니다. 대기 중인 판정이 있으면 거절하고, 건 운은 이 순간 소모됩니다.
  * 액운은 여기서 지우지 않습니다. 메시지를 보내야 사라지므로, 판정을 내려놓아도 액운은 남습니다.
+ * 답은 내 눈(내 쪽의 높은 눈)에서 상대 눈(상대 쪽의 높은 눈)을 뺀 차이로 정합니다.
  */
 export function startRoll(state: RoomState, req: RollRequest): RollOutcome {
   if (state.pending) return { ok: false, reason: 'pending' };
   if (req.luckUsed && state.luck < 1) return { ok: false, reason: 'no-luck' };
   const cursed = state.curse === true;
-  const pick = pickFor(req.luckUsed, cursed);
-  if (pick !== 'one' && req.second === undefined) return { ok: false, reason: 'no-second' };
-  // 주사위를 하나만 굴리는 굴림이면 두 번째 눈이 와도 쓰지 않습니다.
-  const second = pick === 'one' ? undefined : req.second;
-  const final = finalFace(req.face, second, pick);
+  const count = diceCount(pickFor(req.luckUsed, cursed));
+  if (count.me === 2 && req.second === undefined) return { ok: false, reason: 'no-second' };
+  if (req.foe.length < count.foe) return { ok: false, reason: 'no-foe' };
+  // 이번 굴림에 쓰지 않는 주사위의 눈은 와도 남기지 않습니다.
+  const second = count.me === 2 ? req.second : undefined;
+  const foe = req.foe.slice(0, count.foe);
+  const mine = second === undefined ? [req.face] : [req.face, second];
+  const final = mine[highestIndex(mine)] as number;
+  const foeFinal = foe[highestIndex(foe)] as number;
   const pending: PendingRoll = {
     id: req.id,
     face: req.face,
     ...(second === undefined ? {} : { second }),
+    foe,
+    foeFinal,
     luckUsed: req.luckUsed,
     ...(cursed ? { cursed: true } : {}),
+    ...(req.encounter ? { encounter: true } : {}),
     final,
-    answerId: answerForFace(final).id,
+    answerId: answerForDiff(final - foeFinal).id,
     rolledAt: req.rolledAt,
     afterIndex: req.afterIndex,
   };
@@ -194,15 +250,23 @@ function isObject(v: unknown): v is Record<string, unknown> {
   return typeof v === 'object' && v !== null;
 }
 
+function isFace(v: unknown): v is number {
+  return typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= DIE_FACES;
+}
+
 function isRoll(v: unknown): v is Record<string, unknown> {
   return (
     isObject(v) &&
     typeof v.id === 'string' &&
     typeof v.face === 'number' &&
     typeof v.final === 'number' &&
-    (v.second === undefined || (typeof v.second === 'number' && v.second >= 1 && v.second <= DIE_FACES)) &&
+    (v.second === undefined || isFace(v.second)) &&
+    // 상대의 눈은 함께 있어야 합니다. 둘 다 없으면 예전 규칙(혼자 굴림)의 기록입니다.
+    ((v.foe === undefined && v.foeFinal === undefined) ||
+      (Array.isArray(v.foe) && v.foe.length >= 1 && v.foe.length <= 2 && v.foe.every(isFace) && isFace(v.foeFinal))) &&
     typeof v.luckUsed === 'boolean' &&
     (v.cursed === undefined || typeof v.cursed === 'boolean') &&
+    (v.encounter === undefined || typeof v.encounter === 'boolean') &&
     typeof v.answerId === 'string' &&
     typeof v.rolledAt === 'number' &&
     v.final >= 1 &&

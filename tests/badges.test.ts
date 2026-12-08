@@ -62,6 +62,19 @@ describe('말풍선 배지(스냅샷 구조)', () => {
     expect(document.querySelector('zeta-dice-badge')?.getAttribute('data-label')).toBe('대실패|1');
   });
 
+  it('맞굴림 기록이면 배지에 상대 눈과 내 눈을 함께 보여 줘요', () => {
+    const paragraph = userItem().querySelector('p')!;
+    paragraph.textContent = `담장을 넘는다. ${VERDICT_FAIL}`;
+    scanBadges(document, () => ({
+      id: 'r', face: 3, foe: [2, 5], foeFinal: 5, luckUsed: false, cursed: true, final: 3, answerId: 'no-but',
+      rolledAt: 0, outcome: 'sent', endedAt: 0,
+    }));
+    const host = document.querySelector('zeta-dice-badge')!;
+    expect(host.getAttribute('data-label')).toBe('아까운 실패|5 대 3');
+    expect(host.getAttribute('title')).toBe('상대 5 대 나 3 · 아까운 실패');
+    expect(host.shadowRoot!.querySelector('b')!.textContent).toBe('5 대 3');
+  });
+
   it('여러 답이 함께 쓰는 지문은 굴림 기록이 있으면 기록의 답을, 없으면 "실패"를 보여 줘요', () => {
     const paragraph = userItem().querySelector('p')!;
     paragraph.textContent = `담장을 넘는다. ${VERDICT_FAIL}`;

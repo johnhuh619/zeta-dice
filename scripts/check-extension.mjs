@@ -239,7 +239,8 @@ try {
   check((await panelCount()) === 0, '판에서 굴리면 결과 패널이 채팅을 가리지 않아요');
   const stripBox = await strip.boundingBox();
   check(stripBox && stripBox.height <= 40, '결과는 입력창 위의 한 줄 띠로만 보여요', JSON.stringify(stripBox));
-  check((await strip.locator('.die b').textContent()) === String(firstRoll?.final), '띠의 눈이 저장된 눈과 같아요', await strip.textContent());
+  check((await strip.locator('.die[data-side="me"] b').textContent()) === String(firstRoll?.final), '띠의 내 눈이 저장된 눈과 같아요', await strip.textContent());
+  check((await strip.locator('.die[data-side="foe"] b').textContent()) === String(firstRoll?.foeFinal), '띠의 상대 눈이 저장된 눈과 같아요', await strip.textContent());
   check((await caption.locator('b').textContent()) === String(firstRoll?.final), '판 아래에 판정에 쓰인 눈이 크게 보여요');
   check((await worker.evaluate(() => chrome.storage.local.get('stage-rolled')))['stage-rolled'] === true, '한 번 굴리면 "눌러서 굴리기" 안내를 다시 보여 주지 않아요');
   await wide.screenshot({ path: 'artifacts/stage-result.png' });

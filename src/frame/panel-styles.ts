@@ -34,6 +34,9 @@ header { display: flex; align-items: center; justify-content: space-between; mar
 .summary b { font-weight: 700; }
 .summary .fail { color: var(--muted); font-weight: 500; }
 .summary .fail::before { content: "·"; margin-right: 8px; color: rgba(255, 255, 255, 0.3); }
+/* 굴리기 전 화면의 머리 끝: 이 판정이 상대와의 맞굴림이라는 짧은 안내 */
+.summary .how { color: var(--muted); font-size: 12px; font-weight: 500; }
+.summary .how::before { content: "·"; margin-right: 8px; color: rgba(255, 255, 255, 0.3); }
 button { font: inherit; color: inherit; cursor: pointer; }
 button:focus-visible { outline: 2px solid var(--zd-accent, #5B33F0); outline-offset: 2px; }
 button:disabled { cursor: default; opacity: 0.4; }
@@ -55,12 +58,12 @@ button:disabled { cursor: default; opacity: 0.4; }
 .split i[data-tier="no-but"] { background: rgba(255, 255, 255, 0.24); }
 .split i[data-tier="no"] { background: rgba(255, 255, 255, 0.16); }
 .split i[data-tier="no-and"] { background: rgba(255, 255, 255, 0.1); border-right: 0; }
-/* 등급마다 이름, 눈, 확률. 석 줄 두 칸으로 놓아 높이를 줄였습니다. 윗줄이 성공 쪽, 아랫줄이 실패 쪽입니다. */
+/* 등급마다 이름, 차이 구간, 확률. 석 줄 두 칸으로 놓아 높이를 줄였습니다. 윗줄이 성공 쪽, 아랫줄이 실패 쪽입니다. */
 .odds { list-style: none; padding: 0; margin-top: 8px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px 10px; }
 .odds li { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 6px; row-gap: 1px; align-items: baseline; min-width: 0; }
 .odds .name { grid-column: 1 / -1; white-space: nowrap; font-size: 12.5px; }
-.odds .faces, .odds .pct { font-size: 12px; font-variant-numeric: tabular-nums; }
-.odds .faces { color: var(--muted); }
+.odds .range, .odds .pct { font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.odds .range { color: var(--muted); }
 .odds .pct { color: rgba(255, 255, 255, 0.82); }
 .odds li[data-zero] { color: var(--muted); }
 .odds li[data-changed] .pct { font-weight: 700; color: var(--text); }
@@ -96,7 +99,7 @@ button:disabled { cursor: default; opacity: 0.4; }
 .message { font-size: 14px; font-weight: 600; }
 .sub { margin-top: 4px; color: var(--muted); font-size: 12.5px; }
 
-.result { display: flex; align-items: center; gap: 14px; padding: 4px 0 2px; }
+.result { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; padding: 4px 0 2px; }
 .die { position: relative; flex: none; width: 64px; height: 64px; color: var(--zd-accent, #5B33F0); }
 .die svg { position: absolute; inset: 0; width: 100%; height: 100%; }
 .die b {
@@ -119,8 +122,18 @@ button:disabled { cursor: default; opacity: 0.4; }
   45% { transform: translateX(4px) rotate(3deg); }
   70% { transform: translateX(-2px); }
 }
-.result-text { min-width: 0; }
-/* 운을 건 굴림: 주사위 두 개를 나란히, 쓰지 않은 쪽은 작고 흐리게 */
+.result-text { flex: 1 1 140px; min-width: 0; }
+/* 맞굴림: 왼쪽이 상대, 오른쪽이 나. 주사위 아래에 주인을 적습니다. 상대의 주사위는 강조색 대신 무채색입니다. */
+.duel { display: flex; align-items: flex-start; gap: 6px; flex: none; }
+.side { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.side .dice { display: flex; align-items: center; gap: 2px; }
+.duel .die { width: 48px; height: 48px; }
+.duel .die b { font-size: 18px; padding-top: 5px; }
+.side[data-side="foe"] .die { color: rgba(255, 255, 255, 0.3); }
+.side .die[data-dropped] { color: rgba(255, 255, 255, 0.16); }
+.who { color: var(--muted); font-size: 11px; }
+.vs { align-self: center; margin-bottom: 14px; color: var(--muted); font-size: 12px; }
+/* 예전 규칙(혼자 굴림)으로 운을 건 굴림: 주사위 두 개를 나란히, 쓰지 않은 쪽은 작고 흐리게 */
 .dice-pair { display: flex; align-items: center; gap: 4px; flex: none; }
 .dice-pair .die { width: 50px; height: 50px; }
 .dice-pair .die b { font-size: 19px; padding-top: 5px; }

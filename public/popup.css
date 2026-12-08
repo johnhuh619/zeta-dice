@@ -69,12 +69,14 @@ h2 { margin: 16px 0 6px; font-size: 12px; font-weight: 600; color: rgba(255, 255
 
 ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
 li {
-  display: grid; grid-template-columns: 34px 76px 1fr; gap: 8px; align-items: baseline;
+  display: grid; grid-template-columns: 50px 76px 1fr; gap: 8px; align-items: baseline;
   padding: 6px 8px; border-radius: 8px; background: #232325;
 }
 .faces { color: rgba(255, 255, 255, 0.6); font-variant-numeric: tabular-nums; text-align: right; }
 .name { font-weight: 600; white-space: nowrap; }
 .note { color: rgba(255, 255, 255, 0.75); font-size: 12px; }
 .luck { margin: 10px 0 0; color: rgba(255, 255, 255, 0.6); font-size: 12px; }
+/* 규칙 제목 바로 아래의 맞굴림 설명 */
+.rules-how { margin: 0 0 8px; }
 
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
