@@ -129,19 +129,22 @@ function createBadge(doc: Document): HTMLElement {
 }
 
 /**
- * 배지 글자를 맞춥니다. 굴림 기록이 있으면 기록의 답과 눈을 보여 줍니다.
+ * 배지 글자를 맞춥니다. 굴림 기록이 있으면 기록의 답과 눈을 보여 줍니다. 맞굴림이면 "상대 눈 대 내 눈"을 함께 보여 줍니다.
  * 기록이 없으면 글에서 알 수 있는 만큼만(성공, 겨우 성공, 실패) 보여 줍니다.
  */
 function updateBadge(wrap: Element, answerId: AnswerId, record: RollRecord | undefined): void {
   const host = wrap.previousElementSibling;
   if (host?.localName !== OURS.badgeHost) return;
   const name = answerById(record?.answerId ?? answerId).name;
-  const label = record ? `${name}|${record.final}` : name;
+  const foe = record?.foe && record.foeFinal !== undefined ? record.foeFinal : null;
+  const eyes = !record ? '' : foe === null ? String(record.final) : `${foe} 대 ${record.final}`;
+  const label = record ? `${name}|${eyes}` : name;
   if (host.getAttribute('data-label') === label) return;
   host.setAttribute('data-label', label);
-  host.setAttribute('title', record ? `주사위 ${record.final} · ${name}` : `주사위 · ${name}`);
+  const title = !record ? '주사위' : foe === null ? `주사위 ${record.final}` : `상대 ${foe} 대 나 ${record.final}`;
+  host.setAttribute('title', `${title} · ${name}`);
   const badge = host.shadowRoot?.querySelector('.badge');
   if (badge) {
-    badge.innerHTML = diceIcon() + `<span>${name}</span>` + (record ? `<b>${record.final}</b>` : '');
+    badge.innerHTML = diceIcon() + `<span>${name}</span>` + (record ? `<b>${eyes}</b>` : '');
   }
 }

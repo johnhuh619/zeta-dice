@@ -1,3 +1,4 @@
+import { diffRange, successChance } from '../core/dice';
 import { ANSWERS, MAX_LUCK } from '../core/dice-table';
 import { ENCOUNTER_COPY, type EncounterKind, type EncounterLevel } from '../core/encounter';
 
@@ -23,22 +24,29 @@ const encounterKeyRow = document.querySelector<HTMLElement>('#encounter-key-row'
 const encounterLast = document.querySelector<HTMLElement>('#encounter-last');
 const encounterKey = document.querySelector<HTMLInputElement>('#encounter-key');
 const rules = document.querySelector<HTMLOListElement>('#rules');
+const rulesHow = document.querySelector<HTMLElement>('#rules-how');
 const luck = document.querySelector<HTMLElement>('#luck');
+
+/** 확률을 반올림한 퍼센트로 적습니다. */
+const percent = (chance: number) => `${Math.round(chance * 100)}%`;
 
 function renderRules(): void {
   if (!rules) return;
   rules.innerHTML = [...ANSWERS]
     .reverse()
-    .map((a) => {
-      const faces = a.from === a.to ? `${a.from}` : `${a.from}~${a.to}`;
-      return `<li><span class="faces">${faces}</span><span class="name">${a.name}</span><span class="note">${a.note}</span></li>`;
-    })
+    .map((a) => `<li><span class="faces">${diffRange(a)}</span><span class="name">${a.name}</span><span class="note">${a.note}</span></li>`)
     .join('');
+  if (rulesHow) {
+    rulesHow.textContent =
+      `상대(직전 캐릭터)와 내가 주사위를 하나씩 굴려, 내 눈에서 상대 눈을 뺀 차이로 정해요. ` +
+      `같은 눈이면 겨우 성공이고, 성공할 확률은 ${percent(successChance('one'))}예요.`;
+  }
   if (luck) {
     luck.textContent =
       `운은 날마다 하나 채워지고, 아까운 실패나 대성공이 나온 메시지를 보내면 하나 더 얻어요(최대 ${MAX_LUCK}개). ` +
-      `굴리기 전에 운을 걸면 주사위를 하나 더 굴려 높은 눈을 써요. ` +
-      `대실패가 나온 메시지를 보내면 다음 굴림에 액운이 붙어, 주사위 둘 가운데 낮은 눈을 써요. 운을 걸면 액운을 씻을 수 있어요.`;
+      `굴리기 전에 운을 걸면 내 주사위를 하나 더 굴려 높은 눈을 써요(성공 ${percent(successChance('high'))}). ` +
+      `대실패가 나온 메시지를 보내면 다음 굴림에 액운이 붙어, 상대 주사위가 하나 더 올라와요(성공 ${percent(successChance('low'))}). ` +
+      `운을 걸면 액운을 씻을 수 있어요.`;
   }
 }
 
