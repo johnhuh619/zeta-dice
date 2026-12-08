@@ -886,11 +886,14 @@ export function createTableStage(container: HTMLElement, callbacks: TableCallbac
 
   /* ---------- 테마: 판의 재질, 조명, 주사위 숫자색 ---------- */
 
-  /** 마지막으로 고른 테마와 지금 보이는 테마. 그림을 읽는 동안에는 둘이 다릅니다. */
-  let wantedTheme: ThemeId = 'default';
-  let shownTheme: ThemeId = 'default';
-  /** 늦게 읽힌 그림이 그 뒤에 고른 테마를 덮지 않게 셉니다. */
+  /** 마지막으로 고른 테마. 그 테마를 읽지 못했으면 null로 돌려 다음에 다시 고르면 다시 읽습니다. */
+  let wantedTheme: ThemeId | null = 'default';
+  /**
+   * 테마를 고른 순서. 늦게 읽힌 그림이 그 뒤에 고른 테마를 덮지 않게, 지금 보이는 것보다 나중에 고른 테마만 입힙니다.
+   * 뒤에 고른 테마를 읽지 못해도 앞서 고른 테마는 마저 읽혀 입혀집니다.
+   */
   let themeTicket = 0;
+  let shownTicket = 0;
 
   /** 읽어 둔 그림으로 판의 겉모습을 한꺼번에 바꿉니다. 예전 그림과 환경은 풀어 줍니다. */
   function applySkin(next: TraySkin, images: Map<SkinFile, ImageBitmap>): void {
@@ -971,11 +974,11 @@ export function createTableStage(container: HTMLElement, callbacks: TableCallbac
       const ticket = ++themeTicket;
       const files = skinFiles(next);
       const done = (images: Map<SkinFile, ImageBitmap>) => {
-        if (disposed || ticket !== themeTicket) {
+        if (disposed || ticket < shownTicket) {
           images.forEach((image) => image.close());
           return;
         }
-        shownTheme = theme;
+        shownTicket = ticket;
         applySkin(next, images);
       };
       if (files.length === 0) {
@@ -986,7 +989,7 @@ export function createTableStage(container: HTMLElement, callbacks: TableCallbac
       Promise.all(files.map(async (file) => [file, await loadImage(assetUrl(file))] as const))
         .then((entries) => done(new Map(entries)))
         .catch(() => {
-          if (ticket === themeTicket) wantedTheme = shownTheme;
+          if (ticket === themeTicket) wantedTheme = null;
         });
     },
 
