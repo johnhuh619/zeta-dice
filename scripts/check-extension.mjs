@@ -10,6 +10,8 @@ const extensionPath = resolve('dist');
 const fakeZeta = readFileSync('harness/build/fake-zeta.js', 'utf8');
 const harnessCss = readFileSync('harness/harness.css', 'utf8');
 const ROOM_URL = 'https://zeta-ai.io/ko/rooms/test-room-1';
+/** 전체 화면이 스스로 닫히기까지(FULL_HOLD_MS)보다 넉넉한 시간 */
+const FULL_HOLD_CHECK_MS = 2000;
 
 const outerPage = `<!doctype html><html><head><meta charset="utf-8"><title>가짜 제타</title>
 <style>html,body{margin:0;height:100%;background:#000}iframe{border:0;display:block;margin:0 auto;width:min(100%,480px);height:100%}</style></head>
@@ -196,12 +198,29 @@ try {
   const hint = stage.locator('.hint');
   const strip = wideFrame.locator('zeta-dice-strip .strip');
   const panelCount = () => wideFrame.locator('zeta-dice-panel').count();
+  /** 전체 화면이 떠 있는지 */
+  const isFull = async () => (await stage.getAttribute('data-full').catch(() => null)) === 'true';
+  /** 전체 화면이 그 상태가 될 때까지 기다리고, 걸린 시간(ms)을 돌려줍니다. 시간 안에 되지 않으면 -1입니다. */
+  const waitFull = async (want, timeout) => {
+    const started = Date.now();
+    while (Date.now() - started < timeout) {
+      if ((await isFull()) === want) return Date.now() - started;
+      await wide.waitForTimeout(40);
+    }
+    return -1;
+  };
   // 판에서 굴리면 결과 패널 대신 입력창 위의 띠가 뜹니다. 지문을 다 붙일 때까지 기다립니다.
   const stripDone = () => strip.locator('.text').filter({ hasText: '붙였어요' }).waitFor({ timeout: 8000 });
+  /** 판정을 보냅니다. 전체 화면이 채팅을 덮고 있을 수 있어 클릭 이벤트를 직접 보냅니다. */
+  const sendNow = async () => {
+    await wideFrame.locator('[data-testid="chat-send-button"]').dispatchEvent('click');
+    await wide.waitForTimeout(500);
+  };
   await wideFrame.locator('zeta-dice-button button').waitFor({ timeout: 10000 });
   const stageOn = await wide.locator('zeta-dice-stage[data-on="true"]').waitFor({ timeout: 10000 }).then(() => true, () => false);
   check(stageOn, '넓은 창에서는 오른쪽 여백에 주사위 판이 떠요');
   check((await stage.locator('canvas').count()) === 1, '판이 3D로 그려져 있어요');
+  check(!(await isFull()), '쉬는 동안에는 전체 화면이 아니에요');
   const box = await stage.locator('.board').boundingBox();
   const chat = await wide.locator('iframe').boundingBox();
   check(box && chat && box.x >= chat.x + chat.width, '판은 채팅 칸을 가리지 않고 오른쪽 여백 안에 있어요', JSON.stringify(box));
@@ -211,45 +230,64 @@ try {
   await hint.waitFor({ state: 'visible', timeout: 3000 }).catch(() => {});
   check(/시도를 먼저/.test((await hint.textContent().catch(() => '')) ?? ''), '시도를 쓰지 않고 판을 누르면 판 위에서 알려 줘요');
   await wide.waitForTimeout(300);
-  check((await panelCount()) === 0, '그때 채팅 칸에는 패널이 뜨지 않아요');
+  check((await panelCount()) === 0 && !(await isFull()), '그때 채팅 칸에는 패널이 뜨지 않고 전체 화면도 열리지 않아요');
   check((await stored('wide-room'))?.pending == null, '그때는 눈을 뽑지 않아요');
 
-  // 시도를 쓰고 판을 여러 번 누릅니다. 누르는 동안에는 눈이 정해지지 않고, 멈추면 한 번만 굴립니다.
-  await wideText.fill('*조심스럽게 문고리를 돌려 본다.*');
-  await wide.waitForTimeout(200);
+  // ── 전체 화면(와이드, 처음 값): 판을 누르면 창 전체로 굴리고, 결과가 읽히면 스스로 여백으로 돌아갑니다 ──
+  const attempt = '*조심스럽게 문고리를 돌려 본다.*';
+  await wideText.fill(attempt);
+  await wide.waitForTimeout(500);
   check(await stage.locator('.coach').isVisible(), '처음 굴리기 전에는 판 위에 "눌러서 굴리기"가 보여요');
   for (let i = 0; i < 4; i++) {
     await pad.dispatchEvent('pointerdown', { button: 0 });
     await wide.waitForTimeout(150);
   }
   check((await stored('wide-room'))?.pending == null, '누르는 동안에는 눈이 정해지지 않아요');
-  const grownBox = await stage.locator('.board').boundingBox();
-  check(grownBox && box && grownBox.width > box.width * 1.5, '굴리는 동안 판이 여백으로 커져요', box?.width + ' → ' + grownBox?.width);
+  check(await isFull(), '처음 값(와이드)에서는 누르는 순간 전체 화면으로 굴려요');
+  const viewport = wide.viewportSize();
+  const hostBox = await stage.boundingBox();
+  check(hostBox && hostBox.x === 0 && hostBox.width === viewport.width, '전체 화면은 창 전체를 덮어요', JSON.stringify(hostBox));
+  const fullBoard = await stage.locator('.board').boundingBox();
+  const boardMid = fullBoard ? fullBoard.x + fullBoard.width / 2 : 0;
+  check(fullBoard && box && fullBoard.width > box.width * 2 && Math.abs(boardMid - viewport.width / 2) < 4, '판이 창 가운데에 넓게 놓여요', JSON.stringify(fullBoard));
   const padBox = await pad.boundingBox();
-  check(padBox && grownBox && Math.abs(padBox.width - grownBox.width) < 2, '판이 커져 있는 동안에는 커진 판 어디를 눌러도 눌려요', padBox?.width + ' / ' + grownBox?.width);
-  check((await hint.isVisible()) === false, '굴리기 시작하면 안내가 사라져요');
-  await wide.screenshot({ path: 'artifacts/stage-rolling.png' });
+  check(padBox && padBox.width === viewport.width && padBox.height === viewport.height, '전체 화면에서는 어디를 눌러도 눌려요', JSON.stringify(padBox));
+  const meSay = stage.locator('.me-say');
+  check((await meSay.isVisible()) && (await meSay.textContent()) === '조심스럽게 문고리를 돌려 본다.', '내 그림 옆 말풍선에 시도가 별표 없이 보여요', await meSay.textContent());
+  check((await meSay.locator('em').count()) === 1, '별표로 감싼 행동은 기울여 보여요');
+  check(
+    await stage.locator('.me-f img').evaluate((img) => img.complete && img.naturalWidth > 0),
+    '내 자리에 익스텐션 안의 기본 인물 그림이 그려져요',
+  );
+  const foeEmpty = await stage.locator('.foe-f').getAttribute('data-empty');
+  check(foeEmpty === 'false', '상대 그림(가짜 제타의 프로필 그림)이 그려져요', 'data-empty=' + foeEmpty);
+  await wide.screenshot({ path: 'artifacts/stage-full-rolling.png' });
   await stripDone();
   const firstRoll = (await stored('wide-room'))?.pending;
   check(Boolean(firstRoll), '멈추면 프레임이 눈을 뽑아 저장해요', JSON.stringify(firstRoll));
   check(/ \[판정: 이 시도는 (성공|실패)한다/.test(await wideText.inputValue()), '판의 연출이 끝나면 지문이 입력창에 붙어요');
-    // 결과 글자는 주사위가 하나면 "9성공", 둘이면 "3 · 10 → 10성공"처럼 적힙니다. 판정에 쓰인 눈을 읽습니다.
-  const shownFinal = async () => Number(/(\d+)\D*$/.exec((await caption.textContent()) ?? '')?.[1]);
-  check((await shownFinal()) === firstRoll?.final, '판에 나온 눈이 저장된 눈과 같아요', await caption.textContent());
+  check(await isFull(), '결과가 나와도 전체 화면은 잠깐 남아 결과를 보여 줘요');
+  check((await caption.locator('b').textContent()) === String(firstRoll?.final), '내 눈이 내 그림 위에 보여요', await caption.locator('b').textContent());
+  const foeNum = (await stage.locator('.foe-num.f').textContent()) ?? '';
+  check(firstRoll?.foeFinal == null ? foeNum === '' : foeNum === String(firstRoll.foeFinal), '상대의 눈이 상대 그림 아래에 보여요', foeNum + ' / ' + firstRoll?.foeFinal);
+  await wide.screenshot({ path: 'artifacts/stage-full-result.png' });
+  const closedAfter = await waitFull(false, 3000);
+  check(closedAfter > 600 && closedAfter < 2200, '결과를 보여 주고 1.5초쯤 지나면 스스로 여백으로 돌아가요', closedAfter + 'ms');
+  await wide.waitForTimeout(400);
+  const restBox = await stage.locator('.board').boundingBox();
+  check(restBox && box && Math.abs(restBox.width - box.width) < 2, '닫히면 여백의 작은 판으로 바로 돌아가요', JSON.stringify(restBox));
+  check((await caption.locator('b').textContent()) === String(firstRoll?.final), '작은 판 아래에 판정의 눈이 남아요', await caption.textContent());
+  if (firstRoll?.foeFinal != null) check(((await caption.textContent()) ?? '').includes('상대 ' + firstRoll.foeFinal), '작은 판 아래에 상대의 눈도 함께 적혀요', await caption.textContent());
   check((await panelCount()) === 0, '판에서 굴리면 결과 패널이 채팅을 가리지 않아요');
   const stripBox = await strip.boundingBox();
   check(stripBox && stripBox.height <= 40, '결과는 입력창 위의 한 줄 띠로만 보여요', JSON.stringify(stripBox));
-  check((await strip.locator('.die[data-side="me"] b').textContent()) === String(firstRoll?.final), '띠의 내 눈이 저장된 눈과 같아요', await strip.textContent());
-  check((await strip.locator('.die[data-side="foe"] b').textContent()) === String(firstRoll?.foeFinal), '띠의 상대 눈이 저장된 눈과 같아요', await strip.textContent());
-  check((await caption.locator('b').textContent()) === String(firstRoll?.final), '판 아래에 판정에 쓰인 눈이 크게 보여요');
   check((await worker.evaluate(() => chrome.storage.local.get('stage-rolled')))['stage-rolled'] === true, '한 번 굴리면 "눌러서 굴리기" 안내를 다시 보여 주지 않아요');
   await wide.screenshot({ path: 'artifacts/stage-result.png' });
 
   // 이미 굴린 판정이 있으면 판을 눌러도 다시 굴리지 않습니다. 패널을 여는 대신 띠가 한 번 밝아집니다.
-  await wide.waitForTimeout(600);
   await pad.dispatchEvent('pointerdown', { button: 0 });
   await wide.waitForTimeout(700);
-  check((await stored('wide-room'))?.pending?.id === firstRoll?.id, '보내지 않은 판정이 있으면 판을 눌러도 다시 굴리지 않아요');
+  check((await stored('wide-room'))?.pending?.id === firstRoll?.id && !(await isFull()), '보내지 않은 판정이 있으면 판을 눌러도 다시 굴리지 않아요');
   check((await strip.getAttribute('data-flash')) === 'true' && (await panelCount()) === 0, '그때는 패널을 열지 않고 띠가 알려 줘요');
 
   // 띠를 누르면 자세한 결과 패널이 열리고, 닫으면 띠가 돌아옵니다.
@@ -260,7 +298,7 @@ try {
   await wide.waitForTimeout(200);
   check((await panelCount()) === 0 && (await strip.count()) === 1, '패널을 닫으면 띠가 돌아와요');
 
-  // 보낸 뒤 패널의 굴리기 버튼으로 굴려도 판이 그 눈으로 굴러갑니다.
+  // 보낸 뒤 패널의 굴리기 버튼으로 굴려도 판이 그 눈으로 굴러갑니다. 전체 화면으로 띄우고, 결과를 본 뒤 누르면 바로 닫힙니다.
   await wideFrame.locator('[data-testid="chat-send-button"]').click();
   await wide.waitForTimeout(600);
   check((await stage.locator('.journey svg').count()) === 1, '보낸 판정이 여정 줄에 점으로 남아요');
@@ -269,14 +307,100 @@ try {
   await wideFrame.locator('zeta-dice-button button').click();
   await wideFrame.locator('zeta-dice-panel [data-action="roll"]').click();
   await wide.waitForTimeout(300);
-  check((await panelCount()) === 0, '패널에서 굴려도 판이 있으면 패널을 닫고 판에서 굴려요');
+  check((await panelCount()) === 0 && (await isFull()), '패널에서 굴려도 패널을 닫고 전체 화면에서 굴려요');
   await stripDone();
   const secondRoll = (await stored('wide-room'))?.pending;
-  check((await shownFinal()) === secondRoll?.final, '패널에서 굴려도 판이 같은 눈으로 멈춰요', await caption.textContent());
-  check((await panelCount()) === 0, '그 굴림이 끝나도 결과 패널은 뜨지 않아요');
-
-  await wideFrame.locator('[data-testid="chat-send-button"]').click();
+  check((await caption.locator('b').textContent()) === String(secondRoll?.final), '패널에서 굴려도 판이 같은 눈으로 멈춰요', await caption.textContent());
   await wide.waitForTimeout(500);
+  await pad.dispatchEvent('pointerdown', { button: 0 });
+  const pressClosed = await waitFull(false, 1000);
+  check(pressClosed >= 0 && pressClosed < 200, '결과를 본 뒤 누르면 바로 닫혀요', pressClosed + 'ms');
+  check((await stored('wide-room'))?.pending?.id === secondRoll?.id, '닫는 누름은 다시 굴리지 않아요');
+  check((await panelCount()) === 0, '그 굴림이 끝나도 결과 패널은 뜨지 않아요');
+  await sendNow();
+
+  // 키를 눌러도 닫힙니다. 결과가 나오기를 기다렸다가 Escape를 누릅니다.
+  await wideText.fill('*문을 박차고 들어간다*');
+  await wide.waitForTimeout(400);
+  await pad.dispatchEvent('pointerdown', { button: 0 });
+  await stripDone();
+  await wide.waitForTimeout(200);
+  const beforeKey = await isFull();
+  // 시도를 쓴 손이라 키보드 초점은 채팅 칸(프레임)의 입력창에 있습니다. 거기서 누른 키로도 닫혀야 합니다.
+  await wideText.press('Escape');
+  const keyClosed = await waitFull(false, 1000);
+  check(beforeKey && keyClosed >= 0 && keyClosed < 200, '결과를 띄워 둔 전체 화면은 키를 눌러도 바로 닫혀요', keyClosed + 'ms');
+  await sendNow();
+
+  // 연달아 굴려도 깨지지 않습니다. 굴리고, 결과를 닫고, 보내고, 바로 다시 굴리기를 세 번 합니다.
+  const streak = [];
+  for (let i = 0; i < 3; i++) {
+    await wideText.fill('연달아 시도한다 ' + (i + 1));
+    await wide.waitForTimeout(350);
+    await pad.dispatchEvent('pointerdown', { button: 0 });
+    await wide.waitForTimeout(80);
+    await pad.dispatchEvent('pointerdown', { button: 0 });
+    const opened = await isFull();
+    await stripDone();
+    const roll = (await stored('wide-room'))?.pending;
+    const shown = await caption.locator('b').textContent();
+    await wide.waitForTimeout(480);
+    await pad.dispatchEvent('pointerdown', { button: 0 });
+    const closed = await waitFull(false, 1000);
+    await sendNow();
+    streak.push({ opened, ok: shown === String(roll?.final), closed });
+  }
+  check(streak.every((s) => s.opened && s.ok && s.closed >= 0 && s.closed < 200), '연달아 굴려도 매번 전체 화면이 열리고 같은 눈을 보여 주고 바로 닫혀요', JSON.stringify(streak));
+  await wide.waitForTimeout(FULL_HOLD_CHECK_MS);
+  check(!(await isFull()), '연달아 굴린 뒤 남은 타이머가 전체 화면을 다시 열지 않아요');
+
+  // 움직임 줄이기를 켠 사람에게는 와이드여도 전체 화면을 쓰지 않고 여백에서 굴립니다.
+  await wide.emulateMedia({ reducedMotion: 'reduce' });
+  await wideText.fill('조용히 시도한다');
+  await wide.waitForTimeout(350);
+  await pad.dispatchEvent('pointerdown', { button: 0 });
+  await wide.waitForTimeout(150);
+  const reducedFull = await isFull();
+  await stripDone();
+  check(!reducedFull && !(await isFull()), '움직임 줄이기를 켰으면 여백에서 굴려요');
+  await wide.emulateMedia({ reducedMotion: 'no-preference' });
+  await sendNow();
+
+  // ── 우측: 팝업에서 우측을 고르면 전체 화면을 쓰지 않고, 여백에 테마의 배경과 상대 그림이 떠오릅니다 ──
+  await worker.evaluate(() => chrome.storage.local.set({ 'stage-full': 'off', 'theme:wide-room': 'east' }));
+  await wide.waitForTimeout(500);
+  check((await stage.locator('.root').getAttribute('data-theme')) === 'east', '방의 테마(동양)가 판에 전해져요');
+  // 상대 그림을 읽지 못하는 경우: 가짜 제타의 마지막 캐릭터 그림을 읽을 수 없는 주소로 바꿉니다.
+  // 앞에서 보낸 메시지에 가짜 제타가 답할 때까지 기다린 뒤 바꿉니다. 그 뒤에 온 답변이 새 그림을 가져오지 않게 합니다.
+  await wide.waitForTimeout(1500);
+  // 프레임은 말풍선이 새로 그려질 때 그림을 읽으므로, 그림 요소를 새것으로 바꿔 넣습니다.
+  await wideFrame.locator('.row-ai .avatar img').last().evaluate((img) => {
+    const broken = img.cloneNode();
+    broken.src = 'https://zeta-ai.io/missing-portrait.png';
+    img.replaceWith(broken);
+  });
+  await wideText.fill('*칼을 뽑는다*');
+  await wide.waitForTimeout(600);
+  await pad.dispatchEvent('pointerdown', { button: 0 });
+  await wide.waitForTimeout(450);
+  check(!(await isFull()), '우측이면 전체 화면으로 띄우지 않아요');
+  const tall = stage.locator('.backdrop.tall');
+  const tallStyle = await tall.evaluate((el) => ({ image: el.style.backgroundImage, opacity: getComputedStyle(el).opacity }));
+  check(/themes\/bg-east\.webp/.test(tallStyle.image) && Number(tallStyle.opacity) > 0.5, '굴리는 동안 여백에 테마의 세로 배경이 떠올라요', JSON.stringify(tallStyle));
+  const marginBoard = await stage.locator('.board').boundingBox();
+  check(marginBoard && box && marginBoard.width > box.width * 1.5 && marginBoard.x >= chat.x + chat.width, '판이 여백의 폭만큼 커져요', JSON.stringify(marginBoard));
+  check(await stage.locator('.foe-m').isVisible(), '여백 왼쪽 위에 상대 자리가 보여요');
+  const foeCard = { empty: await stage.locator('.foe-m').getAttribute('data-empty'), src: ((await stage.locator('.foe-m img').getAttribute('src')) ?? '').slice(0, 60) };
+  check(foeCard.empty === 'true' && foeCard.src.includes('missing-portrait'), '상대 그림을 읽지 못하면 사람 윤곽으로 둬요', JSON.stringify(foeCard));
+  await stripDone();
+  await wide.waitForTimeout(200);
+  await wide.screenshot({ path: 'artifacts/stage-margin-east.png' });
+  await wide.waitForTimeout(1800);
+  const shrunk = await stage.locator('.board').boundingBox();
+  check(shrunk && box && Math.abs(shrunk.width - box.width) < 2 && Number(await tall.evaluate((el) => getComputedStyle(el).opacity)) < 0.05, '결과를 보여 준 뒤 배경이 걷히고 판이 작아져요');
+  await sendNow();
+  await worker.evaluate(() => chrome.storage.local.remove(['stage-full', 'theme:wide-room']));
+  await wide.waitForTimeout(300);
 
   // ── 인카운터: 켜고 키를 넣으면 도착한 답변 하나를 판단 모델에 묻고, 승부처면 등장 연출과 함께 판에 알립니다 ──
   const encounterOf = async (room) => (await worker.evaluate((key) => chrome.storage.local.get(key), 'enc:' + room))['enc:' + room];
@@ -320,7 +444,10 @@ try {
   await wideText.fill('*급여 명세서를 내민다.*');
   await wide.waitForTimeout(200);
   await pad.dispatchEvent('pointerdown', { button: 0 });
+  await wide.waitForTimeout(150);
+  check(await isFull(), '인카운터가 떠 있을 때 굴려도 전체 화면으로 굴려요');
   await stripDone();
+  await waitFull(false, 3000);
   const afterRoll = await encounterOf('wide-room');
   const shownAfterRoll = {
     chip: await chip.isVisible(),

@@ -1,7 +1,7 @@
 import { answerById } from '../core/dice';
 import { MAX_LUCK } from '../core/dice-table';
 import { ENCOUNTER_COPY } from '../core/encounter';
-import type { CanRoll, DieSide, StageRoll, StageScene, StageState, ThemeId } from '../core/stage-state';
+import type { CanRoll, DieSide, JourneyDot, StageRoll, StageScene, StageState, ThemeId } from '../core/stage-state';
 import { stripVerdicts } from '../core/verdict';
 import { closeIcon, luckPip } from '../frame/icons';
 import { createShadowHost } from '../frame/shadow';
@@ -26,6 +26,8 @@ export interface StageHandlers {
   dismissEncounter(): void;
   /** 전체 화면이 떠 있는 동안 키를 눌렀습니다. 남은 연출을 건너뛰고 닫습니다. */
   dismiss(): void;
+  /** 전체 화면을 띄웠거나 닫았습니다. 채팅 프레임에 알려, 입력창에서 누른 키로도 닫히게 합니다. */
+  fullChanged?(on: boolean): void;
 }
 
 /** 익스텐션 안의 테마 그림 주소를 돌려줍니다. 파일 이름만 받습니다(예: bg-east.webp). */
@@ -277,6 +279,7 @@ export class MarginStageView implements StageView {
     this.table.resize();
     this.listenKeys(full);
     this.syncCoach();
+    this.handlers.fullChanged?.(full);
     if (!full) {
       void this.root.offsetWidth;
       const win = this.doc.defaultView;
@@ -375,14 +378,13 @@ export class MarginStageView implements StageView {
       : '액운이 붙었어요. 상대가 주사위를 하나 더 굴려 높은 눈을 써요. 이 굴림의 메시지를 보내면 사라져요.';
     this.curse.setAttribute('aria-label', this.curse.title);
 
+    // 점의 설명은 숫자와 등급 이름뿐이라 HTML로 넣어도 됩니다. 맞굴림이면 "상대 5 : 나 9 성공"처럼 두 눈을 적습니다.
     this.journey.innerHTML = state.journey
-      .map((dot) => '<span title="' + dot.final + ' ' + answerById(dot.answerId).name + '">' + journeyDot(dot.answerId) + '</span>')
+      .map((dot) => '<span title="' + dotText(dot) + '">' + journeyDot(dot.answerId) + '</span>')
       .join('');
     this.journey.setAttribute(
       'aria-label',
-      state.journey.length
-        ? '이 방의 지난 판정: ' + state.journey.map((dot) => dot.final + ' ' + answerById(dot.answerId).name).join(', ')
-        : '이 방에서 아직 굴리지 않았어요',
+      state.journey.length ? '이 방의 지난 판정: ' + state.journey.map(dotText).join(', ') : '이 방에서 아직 굴리지 않았어요',
     );
   }
 
@@ -609,9 +611,10 @@ export function fillSay(el: HTMLElement, text: string): boolean {
   return (el.textContent ?? '').trim() !== '';
 }
 
-/** 상대 그림의 주소는 http와 https만 받습니다. 그 밖의 것은 그림이 없는 것으로 봅니다. */
+/** 상대 그림의 주소는 http, https, 그림 data 주소만 받습니다(프레임이 읽는 규칙과 같음). 그 밖의 것은 그림이 없는 것으로 봅니다. */
 export function safePortrait(url: string | null | undefined): string | null {
   if (!url) return null;
+  if (/^data:image\//i.test(url)) return url;
   try {
     const parsed = new URL(url);
     return parsed.protocol === 'https:' || parsed.protocol === 'http:' ? parsed.href : null;
@@ -644,6 +647,12 @@ function setPortrait(figure: HTMLElement, src: string | null): void {
 
 function cssUrl(url: string): string {
   return 'url("' + url.replace(/["\\\n]/g, '') + '")';
+}
+
+/** 여정 점 하나의 설명 */
+function dotText(dot: JourneyDot): string {
+  const name = answerById(dot.answerId).name;
+  return typeof dot.foeFinal === 'number' ? '상대 ' + dot.foeFinal + ' : 나 ' + dot.final + ' ' + name : dot.final + ' ' + name;
 }
 
 function luckTip(state: StageState): string {

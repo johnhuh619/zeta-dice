@@ -35,6 +35,10 @@ export type ExtMessage =
   | { type: 'stage-dismiss' }
   /** 프레임 → 바깥 페이지: 유저가 채팅 칸을 누르거나 쓰기 시작했어요. 지나가던 등장 연출을 바로 끝내 주세요. */
   | { type: 'dice-fx-skip' }
+  /** 판 → 프레임: 굴림을 창 전체로 띄웠어요(on이 참) 또는 닫았어요. 떠 있는 동안 채팅 칸에서 누른 키를 알려 주세요. */
+  | { type: 'stage-full'; on: boolean }
+  /** 프레임 → 판: 전체 화면이 떠 있는 동안 채팅 칸에서 키를 눌렀어요. 남은 연출을 건너뛰고 닫아 주세요. */
+  | { type: 'dice-full-key' }
   /** 채팅 프레임 → 백그라운드: 이 답변이 승부처인지 판단 모델에 물어봐 주세요. 답은 JudgeReply입니다. */
   | { type: 'encounter-judge'; text: string };
 

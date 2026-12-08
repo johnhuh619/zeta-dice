@@ -108,6 +108,8 @@ export class DiceApp {
     }, true);
     doc.addEventListener('keydown', (event) => {
       this.skipFx();
+      // 판이 굴림을 창 전체로 띄워 둔 동안에는 키를 누르면 닫히게 판에 알립니다.
+      this.stage.fullKey?.(event);
       if (event.key === 'Escape' && this.mode !== 'closed') this.close(true);
     }, true);
     doc.addEventListener('input', () => {

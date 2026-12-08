@@ -117,6 +117,7 @@ export function startStage(doc: Document = document): StageHandle {
         },
         dismissEncounter: () => void send({ type: 'stage-dismiss' }),
         dismiss: () => controller?.dismiss(),
+        fullChanged: (on) => void send({ type: 'stage-full', on }),
       }, themeUrl);
     } catch {
       failed = true;
@@ -158,6 +159,8 @@ export function startStage(doc: Document = document): StageHandle {
         sendResponse({ accepted: controller?.playFromPanel(message.roll) ?? false } satisfies PlayReply);
       } else if (message?.type === 'dice-fx-skip') {
         fx.stop();
+      } else if (message?.type === 'dice-full-key') {
+        controller?.dismiss();
       }
     });
     void chrome.storage.local
