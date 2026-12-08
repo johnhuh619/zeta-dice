@@ -17,6 +17,8 @@ export interface StageHandlers {
   press(): void;
   toggleBet(): void;
   toggleSound(): void;
+  /** 판에서 굴림이 한 번 끝났습니다. 처음 보는 사람에게 보여 주던 안내를 걷을 때 씁니다. */
+  rolled(): void;
 }
 
 /** 판에 마우스를 올리면 보이는 설명 */
@@ -46,6 +48,7 @@ export class MarginStageView implements StageView {
   private readonly flash: HTMLElement;
   private readonly caption: HTMLElement;
   private readonly hintLine: HTMLElement;
+  private readonly coachLine: HTMLElement;
   private readonly pad: HTMLButtonElement;
   private readonly luck: HTMLButtonElement;
   private readonly curse: HTMLElement;
@@ -64,9 +67,13 @@ export class MarginStageView implements StageView {
   private state: StageState | null = null;
   private mark: TableMark = 'none';
   private hintTimer: ReturnType<typeof setTimeout> | undefined;
+  /** 이 브라우저에서 아직 판으로 굴려 본 적이 없으면 "눌러서 굴리기"를 보여 줍니다. */
+  private coach = false;
+  private readonly handlers: StageHandlers;
 
   constructor(doc: Document, lib: StageLib, layout: StageLayout, handlers: StageHandlers) {
     this.layout = layout;
+    this.handlers = handlers;
     this.sound = lib.createDiceSound();
     this.host = createShadowHost(doc, STAGE_HOST, STAGE_CSS);
     this.host.dataset.on = 'false';
@@ -77,6 +84,7 @@ export class MarginStageView implements StageView {
       '<div class="flash" aria-hidden="true"></div>' +
       '<p class="caption" hidden><b></b><span></span></p>' +
       '<p class="hint" hidden></p>' +
+      '<p class="coach" hidden>눌러서 굴리기</p>' +
       '<div class="board"><div class="stage"></div></div>' +
       '<button type="button" class="pad" aria-label="주사위 굴리기. 누를 때마다 다시 돌고, 멈추면 눈이 나와요"></button>' +
       '<div class="hud"><div class="row">' +
@@ -91,6 +99,7 @@ export class MarginStageView implements StageView {
     this.flash = find('.flash');
     this.caption = find('.caption');
     this.hintLine = find('.hint');
+    this.coachLine = find('.coach');
     this.pad = find<HTMLButtonElement>('.pad');
     this.luck = find<HTMLButtonElement>('.luck');
     this.curse = find('.curse');
@@ -152,6 +161,12 @@ export class MarginStageView implements StageView {
     this.soundButton.setAttribute('aria-label', this.soundButton.title);
   }
 
+  /** 처음 굴리기 전까지 "눌러서 굴리기"를 보여 줄지 */
+  setCoach(on: boolean): void {
+    this.coach = on;
+    this.syncCoach();
+  }
+
   /* ---------- StageController가 부르는 것 ---------- */
 
   setDice(count: 1 | 2): void {
@@ -162,6 +177,7 @@ export class MarginStageView implements StageView {
     if (grown === this.grown) return;
     this.grown = grown;
     this.applySize();
+    this.syncCoach();
   }
 
   kick(combo: number): void {
@@ -172,10 +188,13 @@ export class MarginStageView implements StageView {
 
   async settle(roll: StageRoll): Promise<void> {
     this.settling = roll;
-    await this.table.settle({ faces: roll.faces, chosen: roll.chosen });
+    // 성공 쪽이면 테두리 선이, 실패 쪽이면 천이 짧게 반응합니다. 1과 12는 따로 큰 연출이 있습니다.
+    const tone = roll.answerId.startsWith('yes') ? 'good' : 'bad';
+    await this.table.settle({ faces: roll.faces, chosen: roll.chosen, tone });
     // 굴림을 건너뛰었거나 움직임 줄이기 설정이어도 결과는 반드시 띄웁니다.
     this.showResult(roll, true);
     this.settling = null;
+    this.handlers.rolled();
   }
 
   skip(): void {
@@ -212,6 +231,11 @@ export class MarginStageView implements StageView {
     retrigger(this.hintLine, 'fresh', 'true');
     this.live.textContent = HINTS[reason];
     this.hintTimer = setTimeout(() => this.clearHint(), HINT_MS);
+    this.syncCoach();
+  }
+
+  beckon(): void {
+    this.table.beckon();
   }
 
   render(state: StageState | null): void {
@@ -223,6 +247,7 @@ export class MarginStageView implements StageView {
     // 굴릴 수 있게 됐으면 안내를 바로 걷습니다.
     if (state.can === 'ok' || state.can === 'pending') this.clearHint();
     this.applyMark();
+    this.syncCoach();
 
     const key = JSON.stringify([state.luck, state.bet, state.cursed, state.pending !== null, state.journey]);
     if (key === this.hud) return;
@@ -254,6 +279,12 @@ export class MarginStageView implements StageView {
   private clearHint(): void {
     clearTimeout(this.hintTimer);
     this.hintLine.hidden = true;
+    this.syncCoach();
+  }
+
+  /** "눌러서 굴리기"는 굴릴 수 있고, 판이 평소 크기이고, 다른 안내가 없을 때만 보입니다. */
+  private syncCoach(): void {
+    this.coachLine.hidden = !(this.coach && this.state?.can === 'ok' && !this.grown && this.hintLine.hidden);
   }
 
   /**
@@ -291,10 +322,11 @@ export class MarginStageView implements StageView {
     this.clearHint();
     this.applyMark();
     const answer = answerById(roll.answerId);
-    // 주사위가 둘이면 두 눈을 함께 적고, 쓰인 눈과 등급을 보여 줍니다. 예: "3 · 10 → 10 성공"
-    const eyes = roll.faces.length > 1 ? roll.faces.join(' · ') + ' → ' + roll.final : String(roll.final);
-    (this.caption.querySelector('b') as HTMLElement).textContent = eyes;
+    // 판정에 쓰인 눈을 크게, 등급 이름을 그 아래에 적습니다. 주사위가 둘이면 두 눈은 설명(title)과 낭독에 남깁니다.
+    const pair = roll.faces.length > 1 ? '주사위 둘: ' + roll.faces.join(', ') + ' 가운데 ' + roll.final : '';
+    (this.caption.querySelector('b') as HTMLElement).textContent = String(roll.final);
     (this.caption.querySelector('span') as HTMLElement).textContent = answer.name;
+    this.caption.title = pair;
     this.caption.dataset.tier = roll.answerId;
     this.caption.hidden = false;
     if (!fresh) {
@@ -302,7 +334,7 @@ export class MarginStageView implements StageView {
       return;
     }
     retrigger(this.caption, 'fresh', 'true');
-    this.live.textContent = '주사위 ' + roll.final + ', ' + answer.name;
+    this.live.textContent = '주사위 ' + roll.final + ', ' + answer.name + (pair ? ' (' + pair + ')' : '');
     this.sound.settle(roll.final);
     // 12는 금빛이 한 번 번지고, 1은 번지는 대신 판이 짧게 흔들립니다.
     if (roll.final === 12) retrigger(this.flash, 'kind', 'crit');

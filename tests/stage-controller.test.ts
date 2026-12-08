@@ -3,6 +3,7 @@ import type { StageRoll, StageState } from '../src/core/stage-state';
 import type { ExtMessage, RollReply } from '../src/messages';
 import {
   AFTER_RESULT_QUIET_MS,
+  BECKON_QUIET_MS,
   PANEL_SPIN_MS,
   SETTLE_AFTER_MS,
   SHRINK_AFTER_MS,
@@ -33,6 +34,7 @@ function fakeView() {
     putDown: () => void calls.push('putDown'),
     nudge: () => void calls.push('nudge'),
     hint: (reason) => void calls.push('hint:' + reason),
+    beckon: () => void calls.push('beckon'),
     render: (state) => void calls.push(state ? 'render' : 'hide'),
   };
   return { view, calls, finishSettle: () => finishSettle() };
@@ -216,6 +218,39 @@ describe('방 상태가 바뀔 때', () => {
     const before = calls.length;
     controller.setState({ ...READY, luck: 0 });
     expect(calls.slice(before)).toEqual(['render']);
+  });
+
+  it('시도를 쓰기 시작해 굴릴 수 있게 되면 주사위가 한 번 뛰어요', () => {
+    const { controller, calls } = setup();
+    controller.setState({ ...READY, can: 'blank' });
+    expect(calls).not.toContain('beckon');
+    controller.setState(READY);
+    expect(calls.filter((c) => c === 'beckon')).toHaveLength(1);
+    // 글을 더 써서 상태가 다시 와도 또 뛰지 않습니다.
+    controller.setState({ ...READY, luck: 2 });
+    expect(calls.filter((c) => c === 'beckon')).toHaveLength(1);
+  });
+
+  it('글을 지웠다 바로 다시 써도 연달아 뛰지 않아요', () => {
+    const { controller, calls, tick } = setup();
+    controller.setState({ ...READY, can: 'blank' });
+    controller.setState(READY);
+    tick(BECKON_QUIET_MS - 1);
+    controller.setState({ ...READY, can: 'blank' });
+    controller.setState(READY);
+    expect(calls.filter((c) => c === 'beckon')).toHaveLength(1);
+    tick(BECKON_QUIET_MS);
+    controller.setState({ ...READY, can: 'blank' });
+    controller.setState(READY);
+    expect(calls.filter((c) => c === 'beckon')).toHaveLength(2);
+  });
+
+  it('판이 처음 뜰 때와 판정을 보낸 뒤에는 뛰지 않아요', () => {
+    const { controller, calls } = setup();
+    controller.setState(READY);
+    controller.setState({ ...READY, can: 'pending', pending: ROLL });
+    controller.setState(READY);
+    expect(calls).not.toContain('beckon');
   });
 
   it('판을 걷으면 돌던 주사위를 내려놓고 눈을 묻지 않아요', async () => {

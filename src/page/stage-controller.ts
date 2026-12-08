@@ -31,6 +31,8 @@ export interface StageView {
   nudge(): void;
   /** 굴릴 수 없는 이유를 판 위에 한 줄로 잠깐 보여 줍니다. */
   hint(reason: Exclude<CanRoll, 'ok' | 'pending'>): void;
+  /** 놓여 있는 주사위가 한 번 뜁니다. 이제 굴릴 수 있다는 신호입니다. */
+  beckon(): void;
   /** 운, 액운, 여정 줄을 그립니다. null이면 판을 숨깁니다. */
   render(state: StageState | null): void;
 }
@@ -45,6 +47,8 @@ export const AFTER_RESULT_QUIET_MS = 450;
 export const SHRINK_AFTER_MS = 1400;
 /** 패널에서 굴렸을 때 판이 먼저 도는 시간 */
 export const PANEL_SPIN_MS = 460;
+/** 주사위가 한 번 뛴 뒤 이만큼은 다시 뛰지 않습니다. 글을 지웠다 다시 써도 연달아 뛰지 않습니다. */
+export const BECKON_QUIET_MS = 1200;
 
 /** idle: 놓여 있음 · spinning: 떠서 도는 중 · asking: 프레임에 눈을 묻는 중 · settling: 눈이 정해져 멎는 중 */
 type Phase = 'idle' | 'spinning' | 'asking' | 'settling';
@@ -54,6 +58,7 @@ export class StageController {
   private phase: Phase = 'idle';
   private presses = 0;
   private resultAt = Number.NEGATIVE_INFINITY;
+  private beckonedAt = Number.NEGATIVE_INFINITY;
   private settleTimer: ReturnType<typeof setTimeout> | undefined;
   private shrinkTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -65,13 +70,21 @@ export class StageController {
 
   /** 프레임이 방의 상태를 알려 왔습니다. null이면 판을 걷습니다. */
   setState(state: StageState | null): void {
+    const was = this.state;
     this.state = state;
     this.view.render(state);
     if (!state) {
       this.reset();
       return;
     }
-    if (this.phase === 'idle') this.showRest(state);
+    if (this.phase !== 'idle') return;
+    this.showRest(state);
+    // 시도를 쓰기 시작해 굴릴 수 있게 된 순간, 주사위가 한 번 뛰어 알려 줍니다.
+    const opened = was !== null && (was.can === 'blank' || was.can === 'blocked') && state.can === 'ok';
+    if (opened && this.now() - this.beckonedAt >= BECKON_QUIET_MS) {
+      this.beckonedAt = this.now();
+      this.view.beckon();
+    }
   }
 
   /** 유저가 판을 눌렀습니다. */

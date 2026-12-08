@@ -22,6 +22,7 @@
   var AFTER_RESULT_QUIET_MS = 450;
   var SHRINK_AFTER_MS = 1400;
   var PANEL_SPIN_MS = 460;
+  var BECKON_QUIET_MS = 1200;
   var StageController = class {
     constructor(view, send, now = () => performance.now()) {
       this.view = view;
@@ -35,17 +36,25 @@
     phase = "idle";
     presses = 0;
     resultAt = Number.NEGATIVE_INFINITY;
+    beckonedAt = Number.NEGATIVE_INFINITY;
     settleTimer;
     shrinkTimer;
     /** 프레임이 방의 상태를 알려 왔습니다. null이면 판을 걷습니다. */
     setState(state) {
+      const was = this.state;
       this.state = state;
       this.view.render(state);
       if (!state) {
         this.reset();
         return;
       }
-      if (this.phase === "idle") this.showRest(state);
+      if (this.phase !== "idle") return;
+      this.showRest(state);
+      const opened = was !== null && (was.can === "blank" || was.can === "blocked") && state.can === "ok";
+      if (opened && this.now() - this.beckonedAt >= BECKON_QUIET_MS) {
+        this.beckonedAt = this.now();
+        this.view.beckon();
+      }
     }
     /** 유저가 판을 눌렀습니다. */
     press() {
@@ -391,32 +400,35 @@ button:focus-visible { outline: 2px solid var(--violet); outline-offset: 2px; }
   transform-origin: 0 0; transform: scale(var(--k)); transition: transform 260ms var(--ease);
 }
 
-/* 결과 글자: 판 바로 위, 왼쪽에 맞춰 둡니다. 주사위가 어디에 멈추든 가리지 않습니다. */
+/*
+ * 결과: 판 아래, 평소 판의 오른쪽 끝에 맞춰 둡니다. 눈을 크게, 등급 이름을 그 아래에 적습니다.
+ * 판이 커지거나 줄어도 이 자리는 움직이지 않고, 주사위가 어디에 멈추든 가리지 않습니다.
+ */
 .caption {
-  position: absolute; left: ${PAD + 6}px; bottom: calc(${HUD_HEIGHT}px + var(--h) + 6px); margin: 0;
-  height: ${CAPTION_ROOM - 10}px; display: flex; align-items: baseline; gap: 0.4em; white-space: nowrap;
-  font-size: 15px; font-weight: 650; letter-spacing: -0.01em;
-  transition: bottom 260ms var(--ease), font-size 260ms var(--ease);
+  position: absolute; right: calc(100% - ${PAD - 4}px - var(--pad-w)); bottom: 18px; margin: 0;
+  height: ${HUD_HEIGHT - 30}px; display: flex; flex-direction: column; align-items: flex-end; justify-content: center; gap: 4px;
+  white-space: nowrap; line-height: 1; font-size: 12.5px; font-weight: 650; letter-spacing: -0.01em;
 }
-.root[data-grown="true"] .caption { font-size: 19px; }
 .caption[hidden] { display: none; }
 .caption[data-fresh="true"] { animation: caption-in 180ms var(--ease); }
 @keyframes caption-in { from { opacity: 0; transform: translateY(4px); } }
-.caption b { font-variant-numeric: tabular-nums; font-weight: 750; }
+.caption b { font-size: 36px; font-weight: 750; font-variant-numeric: tabular-nums; letter-spacing: -0.03em; }
+/* 금빛은 12와 운에만 씁니다. */
 .caption[data-tier="yes-and"] { color: var(--gold); }
 .caption[data-tier="yes"] b { color: #c8b8ff; }
-.caption[data-tier="yes-but"] b { color: var(--amber); }
 .caption[data-tier="no-but"], .caption[data-tier="no"] { color: rgba(255, 255, 255, 0.78); }
 .caption[data-tier="no-and"] { color: #ff8295; }
 
-/* 굴릴 수 없을 때 판을 누르면 결과 글자 자리에 잠깐 보이는 안내. 누른 자리에서 이유를 알려 줍니다. */
-.hint {
+/* 굴릴 수 없을 때 판을 누르면 판 바로 위에 잠깐 보이는 안내. 누른 자리에서 이유를 알려 줍니다. */
+.hint, .coach {
   position: absolute; left: ${PAD + 6}px; bottom: calc(${HUD_HEIGHT}px + var(--h) + 6px); margin: 0;
   height: ${CAPTION_ROOM - 10}px; display: flex; align-items: center; white-space: nowrap;
   font-size: 13px; font-weight: 600; letter-spacing: -0.01em; color: rgba(255, 255, 255, 0.88);
 }
-.hint[hidden] { display: none; }
+.hint[hidden], .coach[hidden] { display: none; }
 .hint[data-fresh="true"] { animation: caption-in 180ms var(--ease); }
+/* 이 브라우저에서 처음 굴리기 전까지만 보이는 한 줄. 판을 누를 수 있다는 것을 알려 줍니다. */
+.coach { font-size: 12.5px; font-weight: 500; color: rgba(255, 255, 255, 0.6); }
 
 /* 누르는 자리. 평소에는 판의 크기만큼이고, 판이 커져 있는 동안에는 커진 판 전체입니다. 떠 있는 주사위를 바로 눌러도 눌립니다. */
 .pad {
@@ -482,6 +494,7 @@ button:focus-visible { outline: 2px solid var(--violet); outline-offset: 2px; }
     flash;
     caption;
     hintLine;
+    coachLine;
     pad;
     luck;
     curse;
@@ -500,21 +513,26 @@ button:focus-visible { outline: 2px solid var(--violet); outline-offset: 2px; }
     state = null;
     mark = "none";
     hintTimer;
+    /** 이 브라우저에서 아직 판으로 굴려 본 적이 없으면 "눌러서 굴리기"를 보여 줍니다. */
+    coach = false;
+    handlers;
     constructor(doc, lib, layout, handlers) {
       this.layout = layout;
+      this.handlers = handlers;
       this.sound = lib.createDiceSound();
       this.host = createShadowHost(doc, STAGE_HOST, STAGE_CSS);
       this.host.dataset.on = "false";
       const shadow = this.host.shadowRoot;
       this.root = doc.createElement("div");
       this.root.className = "root";
-      this.root.innerHTML = '<div class="flash" aria-hidden="true"></div><p class="caption" hidden><b></b><span></span></p><p class="hint" hidden></p><div class="board"><div class="stage"></div></div><button type="button" class="pad" aria-label="주사위 굴리기. 누를 때마다 다시 돌고, 멈추면 눈이 나와요"></button><div class="hud"><div class="row"><button type="button" class="luck" aria-pressed="false"></button><span class="curse" role="img" hidden>' + curseIcon() + '</span><button type="button" class="sound" aria-pressed="true"></button></div><div class="journey" role="img"></div></div><div class="sr" role="status" aria-live="polite"></div>';
+      this.root.innerHTML = '<div class="flash" aria-hidden="true"></div><p class="caption" hidden><b></b><span></span></p><p class="hint" hidden></p><p class="coach" hidden>눌러서 굴리기</p><div class="board"><div class="stage"></div></div><button type="button" class="pad" aria-label="주사위 굴리기. 누를 때마다 다시 돌고, 멈추면 눈이 나와요"></button><div class="hud"><div class="row"><button type="button" class="luck" aria-pressed="false"></button><span class="curse" role="img" hidden>' + curseIcon() + '</span><button type="button" class="sound" aria-pressed="true"></button></div><div class="journey" role="img"></div></div><div class="sr" role="status" aria-live="polite"></div>';
       shadow.append(this.root);
       const find = (selector) => this.root.querySelector(selector);
       this.board = find(".board");
       this.flash = find(".flash");
       this.caption = find(".caption");
       this.hintLine = find(".hint");
+      this.coachLine = find(".coach");
       this.pad = find(".pad");
       this.luck = find(".luck");
       this.curse = find(".curse");
@@ -568,6 +586,11 @@ button:focus-visible { outline: 2px solid var(--violet); outline-offset: 2px; }
       this.soundButton.title = on ? "주사위 소리 끄기" : "주사위 소리 켜기";
       this.soundButton.setAttribute("aria-label", this.soundButton.title);
     }
+    /** 처음 굴리기 전까지 "눌러서 굴리기"를 보여 줄지 */
+    setCoach(on) {
+      this.coach = on;
+      this.syncCoach();
+    }
     /* ---------- StageController가 부르는 것 ---------- */
     setDice(count) {
       this.table.setDice(count);
@@ -576,6 +599,7 @@ button:focus-visible { outline: 2px solid var(--violet); outline-offset: 2px; }
       if (grown === this.grown) return;
       this.grown = grown;
       this.applySize();
+      this.syncCoach();
     }
     kick(combo) {
       this.clearHint();
@@ -584,9 +608,11 @@ button:focus-visible { outline: 2px solid var(--violet); outline-offset: 2px; }
     }
     async settle(roll) {
       this.settling = roll;
-      await this.table.settle({ faces: roll.faces, chosen: roll.chosen });
+      const tone = roll.answerId.startsWith("yes") ? "good" : "bad";
+      await this.table.settle({ faces: roll.faces, chosen: roll.chosen, tone });
       this.showResult(roll, true);
       this.settling = null;
+      this.handlers.rolled();
     }
     skip() {
       this.table.skip();
@@ -617,6 +643,10 @@ button:focus-visible { outline: 2px solid var(--violet); outline-offset: 2px; }
       retrigger(this.hintLine, "fresh", "true");
       this.live.textContent = HINTS[reason];
       this.hintTimer = setTimeout(() => this.clearHint(), HINT_MS);
+      this.syncCoach();
+    }
+    beckon() {
+      this.table.beckon();
     }
     render(state) {
       this.host.dataset.on = String(state !== null);
@@ -626,6 +656,7 @@ button:focus-visible { outline: 2px solid var(--violet); outline-offset: 2px; }
       this.pad.title = PAD_TIPS[state.can];
       if (state.can === "ok" || state.can === "pending") this.clearHint();
       this.applyMark();
+      this.syncCoach();
       const key = JSON.stringify([state.luck, state.bet, state.cursed, state.pending !== null, state.journey]);
       if (key === this.hud) return;
       this.hud = key;
@@ -647,6 +678,11 @@ button:focus-visible { outline: 2px solid var(--violet); outline-offset: 2px; }
     clearHint() {
       clearTimeout(this.hintTimer);
       this.hintLine.hidden = true;
+      this.syncCoach();
+    }
+    /** "눌러서 굴리기"는 굴릴 수 있고, 판이 평소 크기이고, 다른 안내가 없을 때만 보입니다. */
+    syncCoach() {
+      this.coachLine.hidden = !(this.coach && this.state?.can === "ok" && !this.grown && this.hintLine.hidden);
     }
     /**
      * 판 테두리 선의 색을 정합니다.
@@ -681,9 +717,10 @@ button:focus-visible { outline: 2px solid var(--violet); outline-offset: 2px; }
       this.clearHint();
       this.applyMark();
       const answer = answerById(roll.answerId);
-      const eyes = roll.faces.length > 1 ? roll.faces.join(" · ") + " → " + roll.final : String(roll.final);
-      this.caption.querySelector("b").textContent = eyes;
+      const pair = roll.faces.length > 1 ? "주사위 둘: " + roll.faces.join(", ") + " 가운데 " + roll.final : "";
+      this.caption.querySelector("b").textContent = String(roll.final);
       this.caption.querySelector("span").textContent = answer.name;
+      this.caption.title = pair;
       this.caption.dataset.tier = roll.answerId;
       this.caption.hidden = false;
       if (!fresh) {
@@ -691,7 +728,7 @@ button:focus-visible { outline: 2px solid var(--violet); outline-offset: 2px; }
         return;
       }
       retrigger(this.caption, "fresh", "true");
-      this.live.textContent = "주사위 " + roll.final + ", " + answer.name;
+      this.live.textContent = "주사위 " + roll.final + ", " + answer.name + (pair ? " (" + pair + ")" : "");
       this.sound.settle(roll.final);
       if (roll.final === 12) retrigger(this.flash, "kind", "crit");
       if (roll.final === 1) {
@@ -714,6 +751,7 @@ button:focus-visible { outline: 2px solid var(--violet); outline-offset: 2px; }
 
   // src/page/stage-main.ts
   var SOUND_KEY = "stage-sound";
+  var ROLLED_KEY = "stage-rolled";
   var CHAT_FRAME = 'iframe[src*="frame.pingpong.ai"]';
   function startStage(doc = document) {
     const win = doc.defaultView;
@@ -722,6 +760,7 @@ button:focus-visible { outline: 2px solid var(--violet); outline-offset: 2px; }
     let controller = null;
     let placed = "";
     let soundOn = true;
+    let coachOn = false;
     let failed = false;
     let building = false;
     const send = (message) => {
@@ -763,6 +802,13 @@ button:focus-visible { outline: 2px solid var(--violet); outline-offset: 2px; }
             view?.setSound(soundOn);
             void chrome.storage.local.set({ [SOUND_KEY]: soundOn }).catch(() => {
             });
+          },
+          rolled: () => {
+            if (!coachOn) return;
+            coachOn = false;
+            view?.setCoach(false);
+            void chrome.storage.local.set({ [ROLLED_KEY]: true }).catch(() => {
+            });
           }
         });
       } catch {
@@ -770,6 +816,7 @@ button:focus-visible { outline: 2px solid var(--violet); outline-offset: 2px; }
         return;
       }
       view.setSound(soundOn);
+      view.setCoach(coachOn);
       placed = JSON.stringify(now);
       controller = new StageController(view, send);
       controller.setState(state);
@@ -800,9 +847,11 @@ button:focus-visible { outline: 2px solid var(--violet); outline-offset: 2px; }
           sendResponse({ accepted: controller?.playFromPanel(message.roll) ?? false });
         }
       });
-      void chrome.storage.local.get(SOUND_KEY).then((items) => {
+      void chrome.storage.local.get([SOUND_KEY, ROLLED_KEY]).then((items) => {
         soundOn = items[SOUND_KEY] !== false;
+        coachOn = items[ROLLED_KEY] !== true;
         view?.setSound(soundOn);
+        view?.setCoach(coachOn);
       }).catch(() => {
       });
     } catch {

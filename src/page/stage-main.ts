@@ -14,6 +14,8 @@ import { MarginStageView } from './stage-view';
  */
 
 const SOUND_KEY = 'stage-sound';
+/** 판으로 한 번이라도 굴렸는지. 굴리기 전까지 "눌러서 굴리기"를 보여 줍니다. */
+const ROLLED_KEY = 'stage-rolled';
 /** 제타의 채팅 칸은 이 주소의 iframe입니다. 그 오른쪽이 우리가 쓰는 여백입니다. */
 const CHAT_FRAME = 'iframe[src*="frame.pingpong.ai"]';
 
@@ -31,6 +33,7 @@ export function startStage(doc: Document = document): StageHandle {
   let controller: StageController | null = null;
   let placed = '';
   let soundOn = true;
+  let coachOn = false;
   /** 한 번 실패하면(WebGL 없음 등) 이 페이지에서는 다시 시도하지 않습니다. */
   let failed = false;
   let building = false;
@@ -79,12 +82,19 @@ export function startStage(doc: Document = document): StageHandle {
           view?.setSound(soundOn);
           void chrome.storage.local.set({ [SOUND_KEY]: soundOn }).catch(() => {});
         },
+        rolled: () => {
+          if (!coachOn) return;
+          coachOn = false;
+          view?.setCoach(false);
+          void chrome.storage.local.set({ [ROLLED_KEY]: true }).catch(() => {});
+        },
       });
     } catch {
       failed = true;
       return;
     }
     view.setSound(soundOn);
+    view.setCoach(coachOn);
     placed = JSON.stringify(now);
     controller = new StageController(view, send);
     controller.setState(state);
@@ -119,10 +129,12 @@ export function startStage(doc: Document = document): StageHandle {
       }
     });
     void chrome.storage.local
-      .get(SOUND_KEY)
+      .get([SOUND_KEY, ROLLED_KEY])
       .then((items) => {
         soundOn = items[SOUND_KEY] !== false;
+        coachOn = items[ROLLED_KEY] !== true;
         view?.setSound(soundOn);
+        view?.setCoach(coachOn);
       })
       .catch(() => {});
   } catch {

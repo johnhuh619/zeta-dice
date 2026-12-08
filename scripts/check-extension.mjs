@@ -141,6 +141,7 @@ try {
   // 시도를 쓰고 판을 여러 번 누릅니다. 누르는 동안에는 눈이 정해지지 않고, 멈추면 한 번만 굴립니다.
   await wideText.fill('*조심스럽게 문고리를 돌려 본다.*');
   await wide.waitForTimeout(200);
+  check(await stage.locator('.coach').isVisible(), '처음 굴리기 전에는 판 위에 "눌러서 굴리기"가 보여요');
   for (let i = 0; i < 4; i++) {
     await pad.dispatchEvent('pointerdown', { button: 0 });
     await wide.waitForTimeout(150);
@@ -163,6 +164,8 @@ try {
   const stripBox = await strip.boundingBox();
   check(stripBox && stripBox.height <= 40, '결과는 입력창 위의 한 줄 띠로만 보여요', JSON.stringify(stripBox));
   check((await strip.locator('.die b').textContent()) === String(firstRoll?.final), '띠의 눈이 저장된 눈과 같아요', await strip.textContent());
+  check((await caption.locator('b').textContent()) === String(firstRoll?.final), '판 아래에 판정에 쓰인 눈이 크게 보여요');
+  check((await worker.evaluate(() => chrome.storage.local.get('stage-rolled')))['stage-rolled'] === true, '한 번 굴리면 "눌러서 굴리기" 안내를 다시 보여 주지 않아요');
   await wide.screenshot({ path: 'artifacts/stage-result.png' });
 
   // 이미 굴린 판정이 있으면 판을 눌러도 다시 굴리지 않습니다. 패널을 여는 대신 띠가 한 번 밝아집니다.

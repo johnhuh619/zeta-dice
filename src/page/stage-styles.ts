@@ -54,32 +54,35 @@ button:focus-visible { outline: 2px solid var(--violet); outline-offset: 2px; }
   transform-origin: 0 0; transform: scale(var(--k)); transition: transform 260ms var(--ease);
 }
 
-/* 결과 글자: 판 바로 위, 왼쪽에 맞춰 둡니다. 주사위가 어디에 멈추든 가리지 않습니다. */
+/*
+ * 결과: 판 아래, 평소 판의 오른쪽 끝에 맞춰 둡니다. 눈을 크게, 등급 이름을 그 아래에 적습니다.
+ * 판이 커지거나 줄어도 이 자리는 움직이지 않고, 주사위가 어디에 멈추든 가리지 않습니다.
+ */
 .caption {
-  position: absolute; left: ${PAD + 6}px; bottom: calc(${HUD_HEIGHT}px + var(--h) + 6px); margin: 0;
-  height: ${CAPTION_ROOM - 10}px; display: flex; align-items: baseline; gap: 0.4em; white-space: nowrap;
-  font-size: 15px; font-weight: 650; letter-spacing: -0.01em;
-  transition: bottom 260ms var(--ease), font-size 260ms var(--ease);
+  position: absolute; right: calc(100% - ${PAD - 4}px - var(--pad-w)); bottom: 18px; margin: 0;
+  height: ${HUD_HEIGHT - 30}px; display: flex; flex-direction: column; align-items: flex-end; justify-content: center; gap: 4px;
+  white-space: nowrap; line-height: 1; font-size: 12.5px; font-weight: 650; letter-spacing: -0.01em;
 }
-.root[data-grown="true"] .caption { font-size: 19px; }
 .caption[hidden] { display: none; }
 .caption[data-fresh="true"] { animation: caption-in 180ms var(--ease); }
 @keyframes caption-in { from { opacity: 0; transform: translateY(4px); } }
-.caption b { font-variant-numeric: tabular-nums; font-weight: 750; }
+.caption b { font-size: 36px; font-weight: 750; font-variant-numeric: tabular-nums; letter-spacing: -0.03em; }
+/* 금빛은 12와 운에만 씁니다. */
 .caption[data-tier="yes-and"] { color: var(--gold); }
 .caption[data-tier="yes"] b { color: #c8b8ff; }
-.caption[data-tier="yes-but"] b { color: var(--amber); }
 .caption[data-tier="no-but"], .caption[data-tier="no"] { color: rgba(255, 255, 255, 0.78); }
 .caption[data-tier="no-and"] { color: #ff8295; }
 
-/* 굴릴 수 없을 때 판을 누르면 결과 글자 자리에 잠깐 보이는 안내. 누른 자리에서 이유를 알려 줍니다. */
-.hint {
+/* 굴릴 수 없을 때 판을 누르면 판 바로 위에 잠깐 보이는 안내. 누른 자리에서 이유를 알려 줍니다. */
+.hint, .coach {
   position: absolute; left: ${PAD + 6}px; bottom: calc(${HUD_HEIGHT}px + var(--h) + 6px); margin: 0;
   height: ${CAPTION_ROOM - 10}px; display: flex; align-items: center; white-space: nowrap;
   font-size: 13px; font-weight: 600; letter-spacing: -0.01em; color: rgba(255, 255, 255, 0.88);
 }
-.hint[hidden] { display: none; }
+.hint[hidden], .coach[hidden] { display: none; }
 .hint[data-fresh="true"] { animation: caption-in 180ms var(--ease); }
+/* 이 브라우저에서 처음 굴리기 전까지만 보이는 한 줄. 판을 누를 수 있다는 것을 알려 줍니다. */
+.coach { font-size: 12.5px; font-weight: 500; color: rgba(255, 255, 255, 0.6); }
 
 /* 누르는 자리. 평소에는 판의 크기만큼이고, 판이 커져 있는 동안에는 커진 판 전체입니다. 떠 있는 주사위를 바로 눌러도 눌립니다. */
 .pad {
