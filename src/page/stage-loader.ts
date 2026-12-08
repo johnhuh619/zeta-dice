@@ -1,4 +1,4 @@
-import type { DiceSound, DiceStage, StageCallbacks } from '../stage3d/main';
+import type { DiceSound, TableCallbacks, TableStage } from '../stage3d/main';
 
 /**
  * 입체 주사위 묶음(dist/stage.js)을 필요할 때 불러옵니다.
@@ -6,10 +6,7 @@ import type { DiceSound, DiceStage, StageCallbacks } from '../stage3d/main';
  * 익스텐션 안의 파일이라 네트워크로 나가지 않습니다(manifest.json의 web_accessible_resources).
  */
 export interface StageLib {
-  createDiceStage(
-    container: HTMLElement,
-    options?: { theme?: 'obsidian' | 'velvet' | 'aether'; callbacks?: StageCallbacks },
-  ): DiceStage;
+  createTableStage(container: HTMLElement, callbacks?: TableCallbacks): TableStage;
   createDiceSound(): DiceSound;
 }
 

@@ -72,10 +72,24 @@ try {
   await page.waitForTimeout(800);
   await shot('7-cursed-rest');
   await press(3);
+  for (let i = 0; i < 10; i++) { await page.waitForTimeout(110); await shot('roll-' + i); }
   await page.frameLocator('iframe').locator('zeta-dice-panel .status').filter({ hasNotText: '붙이고 있어요' }).waitFor({ timeout: 8000 });
   await page.waitForTimeout(300);
   await shot('8-cursed-result');
   await page.screenshot({ path: 'artifacts/stage/9-full.png' });
+  // 한눈에 보려고 낱장을 한 장으로 모읍니다.
+  const sheetOf = async (name, files, columns) => {
+    const cells = files
+      .map((file) => '<img src="data:image/png;base64,' + readFileSync('artifacts/stage/' + file + '.png').toString('base64') + '">')
+      .join('');
+    const sheet = await context.newPage();
+    await sheet.setViewportSize({ width: 300 * columns, height: 100 });
+    await sheet.setContent('<style>body{margin:0;background:#000;display:grid;grid-template-columns:repeat(' + columns + ',300px)}img{width:300px;height:290px;object-fit:cover;object-position:100% 100%}</style>' + cells);
+    await sheet.screenshot({ path: 'artifacts/stage/' + name + '.png', fullPage: true });
+    await sheet.close();
+  };
+  await sheetOf('sheet-states', ['2-rest-ready', '3-bet-two-dice', '4-bet-spinning', '5-bet-result-grown', '6-bet-result-rest'], 5);
+  await sheetOf('sheet-roll', Array.from({ length: 10 }, (_, i) => 'roll-' + i), 5);
   console.log('찍었어요: artifacts/stage/');
 } finally {
   await context.close();

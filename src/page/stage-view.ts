@@ -3,10 +3,10 @@ import { MAX_LUCK } from '../core/dice-table';
 import type { CanRoll, StageRoll, StageState } from '../core/stage-state';
 import { luckPip } from '../frame/icons';
 import { createShadowHost } from '../frame/shadow';
-import type { DiceSound, DiceStage } from '../stage3d/main';
+import type { DiceSound, TableStage } from '../stage3d/main';
 import type { StageView } from './stage-controller';
 import { curseIcon, journeyDot, soundIcon } from './stage-icons';
-import { GAP, PAD, HUD_HEIGHT, type StageLayout } from './stage-layout';
+import type { StageLayout } from './stage-layout';
 import type { StageLib } from './stage-loader';
 import { STAGE_CSS } from './stage-styles';
 
@@ -19,14 +19,7 @@ export interface StageHandlers {
   toggleSound(): void;
 }
 
-interface Die {
-  slot: HTMLElement;
-  stage: DiceStage;
-  /** 지금 보이는 눈 */
-  face: number;
-}
-
-/** 판을 누를 수 없을 때 마우스를 올리면 보이는 설명 */
+/** 판에 마우스를 올리면 보이는 설명 */
 const PAD_TIPS: Record<CanRoll, string> = {
   ok: '눌러서 굴려요. 여러 번 눌러도 돼요.',
   blank: '입력창에 시도를 먼저 써 주세요.',
@@ -36,7 +29,8 @@ const PAD_TIPS: Record<CanRoll, string> = {
 
 /**
  * 오른쪽 여백의 주사위 판을 그립니다. 무엇을 언제 할지는 StageController가 정하고,
- * 이 파일은 3D 주사위, 크기 바꾸기, 운과 여정 줄, 결과 글자를 맡습니다.
+ * 이 파일은 판의 자리와 크기, 운과 여정 줄, 결과 글자, 소리를 맡습니다.
+ * 판 위의 주사위와 굴림은 3D 묶음(src/stage3d/table-stage.ts)이 그립니다.
  */
 export class MarginStageView implements StageView {
   readonly host: HTMLElement;
@@ -51,24 +45,16 @@ export class MarginStageView implements StageView {
   private readonly journey: HTMLElement;
   private readonly live: HTMLElement;
   private readonly sound: DiceSound;
-  private readonly dice: Die[] = [];
+  private readonly table: TableStage;
   private layout: StageLayout;
-  private count: 1 | 2 = 1;
   private grown = false;
   /** 멎는 중인 굴림. 눈이 읽히는 순간에 결과를 띄우려고 기억합니다. */
   private settling: StageRoll | null = null;
   /** 지금 결과를 보여 주고 있는 굴림의 id */
   private shownId: string | null = null;
   private hud = '';
-  /** 판정에 쓰인 주사위가 몇 번째 판인지. 결과 글자를 그 아래에 둡니다. */
-  private chosenIndex = 0;
 
-  constructor(
-    private readonly doc: Document,
-    private readonly lib: StageLib,
-    layout: StageLayout,
-    handlers: StageHandlers,
-  ) {
+  constructor(doc: Document, lib: StageLib, layout: StageLayout, handlers: StageHandlers) {
     this.layout = layout;
     this.sound = lib.createDiceSound();
     this.host = createShadowHost(doc, STAGE_HOST, STAGE_CSS);
@@ -78,9 +64,8 @@ export class MarginStageView implements StageView {
     this.root.className = 'root';
     this.root.innerHTML =
       '<div class="flash" aria-hidden="true"></div>' +
-      '<div class="board"><div class="slot" data-i="0"><div class="stage"></div></div>' +
-      '<div class="slot" data-i="1"><div class="stage"></div></div>' +
-      '<p class="caption" hidden><b></b><span></span></p></div>' +
+      '<p class="caption" hidden><b></b><span></span></p>' +
+      '<div class="board"><div class="stage"></div></div>' +
       '<button type="button" class="pad" aria-label="주사위 굴리기. 누를 때마다 다시 돌고, 멈추면 눈이 나와요"></button>' +
       '<div class="hud"><div class="row">' +
       '<button type="button" class="luck" aria-pressed="false"></button>' +
@@ -115,26 +100,33 @@ export class MarginStageView implements StageView {
     this.luck.addEventListener('click', () => handlers.toggleBet());
     this.soundButton.addEventListener('click', () => handlers.toggleSound());
 
-    // 판을 페이지에 붙인 뒤에 3D 주사위를 만듭니다. 붙기 전에는 크기를 잴 수 없습니다.
+    // 판을 페이지에 붙이고 크기를 정한 뒤에 3D 판을 만듭니다. 그래야 그릴 크기를 잴 수 있습니다.
     doc.documentElement.append(this.host);
-    this.place(layout);
-    this.addDie();
+    this.applySize();
+    try {
+      this.table = lib.createTableStage(find('.stage'), {
+        onBounce: (strength) => this.sound.hit(strength),
+        // 판정에 쓰이는 주사위의 눈이 읽히기 시작하는 순간에 결과를 띄웁니다.
+        onSettle: () => this.settling && this.showResult(this.settling, true),
+      });
+    } catch (error) {
+      // WebGL을 쓸 수 없습니다. 판 없이 패널 안에서 굴립니다(stage-main.ts).
+      this.host.remove();
+      throw error;
+    }
     this.setSound(true);
   }
 
   /** 창 크기가 바뀌었습니다. 여백에 맞춰 자리와 크기를 다시 잡습니다. */
   place(layout: StageLayout): void {
-    const resized = layout.side !== this.layout.side;
+    const resized = layout.grown !== this.layout.grown;
     this.layout = layout;
-    this.host.style.setProperty('--left', layout.left + 'px');
-    this.root.style.setProperty('--side', layout.side + 'px');
     this.applySize();
-    if (resized) for (const die of this.dice) die.stage.resize();
+    if (resized) this.table.resize();
   }
 
   remove(): void {
-    for (const die of this.dice) die.stage.dispose();
-    this.dice.length = 0;
+    this.table.dispose();
     this.host.remove();
   }
 
@@ -149,11 +141,7 @@ export class MarginStageView implements StageView {
   /* ---------- StageController가 부르는 것 ---------- */
 
   setDice(count: 1 | 2): void {
-    // 두 번째 주사위는 처음 필요할 때 만듭니다. 만들지 못하면 하나로 보여 줍니다.
-    if (count === 2 && this.dice.length < 2 && !this.addDie()) count = 1;
-    if (count === this.count) return;
-    this.count = count;
-    this.applySize();
+    this.table.setDice(count);
   }
 
   setGrown(grown: boolean): void {
@@ -163,38 +151,25 @@ export class MarginStageView implements StageView {
   }
 
   kick(combo: number): void {
-    for (const die of this.active()) die.stage.kick();
+    this.table.kick();
     this.sound.chatter(combo);
   }
 
   async settle(roll: StageRoll): Promise<void> {
     this.settling = roll;
-    const dice = this.active();
-    await Promise.all(
-      dice.map((die, i) => {
-        const { face, chosen } = this.faceFor(roll, i, dice.length);
-        die.face = face;
-        const special = chosen && (face === 1 || face === 12);
-        return die.stage.settle(face, { duration: special ? 950 : 850, tossHeight: 0.6, tossScale: 0.16, plain: !chosen });
-      }),
-    );
-    // 움직임 줄이기 설정이면 눈이 읽히는 순간의 알림이 오지 않으므로 여기서 결과를 띄웁니다.
+    await this.table.settle({ faces: roll.faces, chosen: roll.chosen });
+    // 굴림을 건너뛰었거나 움직임 줄이기 설정이어도 결과는 반드시 띄웁니다.
     this.showResult(roll, true);
     this.settling = null;
   }
 
   skip(): void {
-    for (const die of this.active()) die.stage.skipToResult();
+    this.table.skip();
   }
 
   show(roll: StageRoll): void {
     if (this.shownId === roll.id) return;
-    const dice = this.active();
-    dice.forEach((die, i) => {
-      const { face, chosen } = this.faceFor(roll, i, dice.length);
-      die.face = face;
-      void die.stage.roll(face, { instant: true, plain: !chosen });
-    });
+    this.table.show({ faces: roll.faces, chosen: roll.chosen });
     this.showResult(roll, false);
   }
 
@@ -202,12 +177,12 @@ export class MarginStageView implements StageView {
     if (this.shownId === null) return;
     this.shownId = null;
     this.caption.hidden = true;
-    for (const die of this.dice) delete die.slot.dataset.dropped;
+    this.table.clear();
   }
 
   putDown(): void {
     this.settling = null;
-    for (const die of this.active()) void die.stage.settle(die.face, { duration: 600, tossHeight: 0.12, plain: true });
+    this.table.putDown();
   }
 
   nudge(): void {
@@ -218,16 +193,16 @@ export class MarginStageView implements StageView {
     this.host.dataset.on = String(state !== null);
     if (!state) return;
     this.root.dataset.can = state.can;
-    // 운과 액운이 겹치면 서로 지워지므로 아무 표시도 하지 않습니다.
-    this.root.dataset.mark = state.bet === state.cursed ? '' : state.bet ? 'bet' : 'curse';
     this.pad.title = PAD_TIPS[state.can];
 
     const key = JSON.stringify([state.luck, state.bet, state.cursed, state.pending !== null, state.journey]);
     if (key === this.hud) return;
     this.hud = key;
 
-    const pips = Array.from({ length: MAX_LUCK }, (_, i) => luckPip(i < state.luck)).join('');
-    this.luck.innerHTML = pips;
+    // 운을 걸면 판 테두리가 금빛, 액운이 붙으면 붉은빛입니다. 둘이 겹치면 서로 지워지므로 평소 색입니다.
+    this.table.setMark(state.bet === state.cursed ? 'none' : state.bet ? 'bet' : 'curse');
+
+    this.luck.innerHTML = Array.from({ length: MAX_LUCK }, (_, i) => luckPip(i < state.luck)).join('');
     this.luck.disabled = state.luck < 1 || state.pending !== null;
     this.luck.setAttribute('aria-pressed', String(state.bet));
     this.luck.title = luckTip(state);
@@ -250,81 +225,25 @@ export class MarginStageView implements StageView {
 
   /* ---------- 안에서 쓰는 것 ---------- */
 
-  private active(): Die[] {
-    return this.dice.slice(0, this.count);
-  }
-
-  /** i번째 주사위가 보여 줄 눈. 주사위를 둘 굴렸는데 판이 하나뿐이면 판정에 쓰인 눈을 보여 줍니다. */
-  private faceFor(roll: StageRoll, i: number, shown: number): { face: number; chosen: boolean } {
-    if (shown < roll.faces.length) return { face: roll.final, chosen: true };
-    return { face: roll.faces[i] ?? roll.final, chosen: i === roll.chosen };
-  }
-
-  private addDie(): boolean {
-    const i = this.dice.length;
-    const slot = this.root.querySelector<HTMLElement>('.slot[data-i="' + i + '"]');
-    const stageEl = slot?.querySelector<HTMLElement>('.stage');
-    if (!slot || !stageEl) return false;
-    try {
-      const stage = this.lib.createDiceStage(stageEl, {
-        theme: 'obsidian',
-        callbacks: {
-          // 판에 닿을 때마다 딱. 뒤로 갈수록 작게.
-          onBounce: (index) => this.sound.hit(([1, 0.5, 0.22][index] ?? 0.2) * (i === 0 ? 1 : 0.6)),
-          // 눈이 읽히기 시작하는 순간에 결과를 띄웁니다.
-          onSettle: () => {
-            const roll = this.settling;
-            if (roll && this.faceFor(roll, i, this.count).chosen) this.showResult(roll, true);
-          },
-        },
-      });
-      const die: Die = { slot, stage, face: 12 };
-      void stage.roll(die.face, { instant: true, plain: true });
-      this.dice.push(die);
-      return true;
-    } catch {
-      // WebGL을 쓸 수 없습니다. 첫 주사위에서 실패하면 판 전체를 쓰지 않습니다(stage-main.ts).
-      if (i === 0) throw new Error('WebGL을 쓸 수 없어요');
-      return false;
-    }
-  }
-
   private applySize(): void {
     const { layout } = this;
-    const n = this.count;
-    const size = (this.grown ? layout.grown : layout.rest)[n - 1];
-    const rest = layout.rest[n - 1];
+    const width = this.grown ? layout.grown : layout.rest;
+    this.host.style.setProperty('--left', layout.left + 'px');
     const style = this.root.style;
-    style.setProperty('--n', String(n));
-    style.setProperty('--s', size + 'px');
-    style.setProperty('--k', String(size / layout.side));
-    style.setProperty('--pad-w', rest * n + GAP * (n - 1) + 'px');
-    style.setProperty('--pad-h', rest + 'px');
-    this.root.dataset.dice = String(n);
+    style.setProperty('--full', layout.grown + 'px');
+    style.setProperty('--w', width + 'px');
+    style.setProperty('--k', String(width / layout.grown));
+    style.setProperty('--pad-w', layout.rest + 'px');
     this.root.dataset.grown = String(this.grown);
-    this.placeCaption(size);
-  }
-
-  /** 결과 글자와 번지는 빛을 판정에 쓰인 주사위 아래에 둡니다. */
-  private placeCaption(size: number): void {
-    const center = this.chosenIndex * (size + GAP) + size / 2;
-    this.root.style.setProperty('--cx', center + 'px');
-    this.root.style.setProperty('--fx', PAD + center + 'px');
-    this.root.style.setProperty('--fy', 'calc(100% - ' + (HUD_HEIGHT + size / 2) + 'px)');
   }
 
   private showResult(roll: StageRoll, fresh: boolean): void {
     if (this.shownId === roll.id) return;
     this.shownId = roll.id;
     const answer = answerById(roll.answerId);
-    const dice = this.active();
-    this.chosenIndex = dice.length < roll.faces.length ? 0 : roll.chosen;
-    dice.forEach((die, i) => {
-      if (i === this.chosenIndex) delete die.slot.dataset.dropped;
-      else die.slot.dataset.dropped = 'true';
-    });
-    this.applySize();
-    (this.caption.querySelector('b') as HTMLElement).textContent = String(roll.final);
+    // 주사위가 둘이면 두 눈을 함께 적고, 쓰인 눈과 등급을 보여 줍니다. 예: "3 · 10 → 10 성공"
+    const eyes = roll.faces.length > 1 ? roll.faces.join(' · ') + ' → ' + roll.final : String(roll.final);
+    (this.caption.querySelector('b') as HTMLElement).textContent = eyes;
     (this.caption.querySelector('span') as HTMLElement).textContent = answer.name;
     this.caption.dataset.tier = roll.answerId;
     this.caption.hidden = false;

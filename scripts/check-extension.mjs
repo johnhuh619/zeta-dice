@@ -120,8 +120,8 @@ try {
   await wideFrame.locator('zeta-dice-button button').waitFor({ timeout: 10000 });
   const stageOn = await wide.locator('zeta-dice-stage[data-on="true"]').waitFor({ timeout: 10000 }).then(() => true, () => false);
   check(stageOn, '넓은 창에서는 오른쪽 여백에 주사위 판이 떠요');
-  check((await stage.locator('canvas').count()) === 1, '판에 입체 주사위가 하나 그려져 있어요');
-  const box = await stage.locator('.slot[data-i="0"]').boundingBox();
+  check((await stage.locator('canvas').count()) === 1, '판이 3D로 그려져 있어요');
+  const box = await stage.locator('.board').boundingBox();
   const chat = await wide.locator('iframe').boundingBox();
   check(box && chat && box.x >= chat.x + chat.width, '판은 채팅 칸을 가리지 않고 오른쪽 여백 안에 있어요', JSON.stringify(box));
 
@@ -139,14 +139,16 @@ try {
     await wide.waitForTimeout(150);
   }
   check((await stored('wide-room'))?.pending == null, '누르는 동안에는 눈이 정해지지 않아요');
-  const grownBox = await stage.locator('.slot[data-i="0"]').boundingBox();
+  const grownBox = await stage.locator('.board').boundingBox();
   check(grownBox && box && grownBox.width > box.width * 1.5, '굴리는 동안 판이 여백으로 커져요', box?.width + ' → ' + grownBox?.width);
   await wide.screenshot({ path: 'artifacts/stage-rolling.png' });
   await wideFrame.locator('zeta-dice-panel .status').filter({ hasNotText: '붙이고 있어요' }).waitFor({ timeout: 8000 });
   const firstRoll = (await stored('wide-room'))?.pending;
   check(Boolean(firstRoll), '멈추면 프레임이 눈을 뽑아 저장해요', JSON.stringify(firstRoll));
   check(/ \[판정: 이 시도는 (성공|실패)한다/.test(await wideText.inputValue()), '판의 연출이 끝나면 지문이 입력창에 붙어요');
-  check((await caption.textContent())?.startsWith(String(firstRoll?.final)), '판에 나온 눈이 저장된 눈과 같아요', await caption.textContent());
+    // 결과 글자는 주사위가 하나면 "9성공", 둘이면 "3 · 10 → 10성공"처럼 적힙니다. 판정에 쓰인 눈을 읽습니다.
+  const shownFinal = async () => Number(/(\d+)\D*$/.exec((await caption.textContent()) ?? '')?.[1]);
+  check((await shownFinal()) === firstRoll?.final, '판에 나온 눈이 저장된 눈과 같아요', await caption.textContent());
   await wide.screenshot({ path: 'artifacts/stage-result.png' });
 
   // 이미 굴린 판정이 있으면 판을 눌러도 다시 굴리지 않습니다.
@@ -165,7 +167,7 @@ try {
   await wideFrame.locator('zeta-dice-panel [data-action="roll"]').click();
   await wideFrame.locator('zeta-dice-panel .status').filter({ hasNotText: '붙이고 있어요' }).waitFor({ timeout: 8000 });
   const secondRoll = (await stored('wide-room'))?.pending;
-  check((await caption.textContent())?.startsWith(String(secondRoll?.final)), '패널에서 굴려도 판이 같은 눈으로 멈춰요', await caption.textContent());
+  check((await shownFinal()) === secondRoll?.final, '패널에서 굴려도 판이 같은 눈으로 멈춰요', await caption.textContent());
 
   // 창을 좁히면 판이 사라지고, 예전처럼 패널 안에서 굴립니다.
   await wide.keyboard.press('Escape');

@@ -140,28 +140,21 @@
   };
 
   // src/page/stage-layout.ts
+  var TABLE_ASPECT = 1.6;
   var MIN_MARGIN = 280;
   var MIN_HEIGHT = 480;
   var PAD = 20;
-  var GAP = 12;
   var HUD_HEIGHT = 84;
-  var MAX_SIDE = 420;
-  var REST_ONE = 168;
-  var REST_TWO = 132;
+  var CAPTION_ROOM = 34;
+  var MAX_GROWN = 560;
+  var REST = 264;
   function layoutFor(viewport, chatRight) {
     if (chatRight === null) return null;
     const width = viewport.width - chatRight;
     if (width < MIN_MARGIN || viewport.height < MIN_HEIGHT) return null;
-    const room = width - PAD * 2;
-    const side = Math.floor(Math.min(room, viewport.height - HUD_HEIGHT - PAD * 2, MAX_SIDE));
-    const two = Math.floor(Math.min(side, (room - GAP) / 2));
-    return {
-      left: Math.round(chatRight),
-      width: Math.round(width),
-      side,
-      rest: [Math.min(REST_ONE, side), Math.min(REST_TWO, two)],
-      grown: [side, two]
-    };
+    const tallest = (viewport.height - HUD_HEIGHT - CAPTION_ROOM - PAD) * TABLE_ASPECT;
+    const grown = Math.floor(Math.min(width - PAD * 2, tallest, MAX_GROWN));
+    return { left: Math.round(chatRight), width: Math.round(width), rest: Math.min(REST, grown), grown };
   }
 
   // src/page/stage-loader.ts
@@ -362,26 +355,26 @@
 button { font: inherit; color: inherit; cursor: pointer; border: 0; background: transparent; padding: 0; }
 button:focus-visible { outline: 2px solid var(--violet); outline-offset: 2px; }
 
-.root { position: absolute; inset: 0; overflow: hidden; color: #fff; }
+.root { position: absolute; inset: 0; overflow: hidden; color: #fff; --h: calc(var(--w) / ${TABLE_ASPECT}); }
 
 /* 12와 1이 나왔을 때 판 둘레에 한 번 번지는 빛 */
-.flash { position: absolute; inset: 0; opacity: 0; }
+.flash { position: absolute; inset: 0; opacity: 0; --fx: calc(${PAD}px + var(--w) / 2); --fy: calc(100% - ${HUD_HEIGHT}px - var(--h) / 2); }
 .flash[data-kind="crit"] {
-  background: radial-gradient(circle at var(--fx) var(--fy), rgba(244, 210, 122, 0.4), rgba(244, 210, 122, 0) 46%);
+  background: radial-gradient(circle at var(--fx) var(--fy), rgba(244, 210, 122, 0.36), rgba(244, 210, 122, 0) 52%);
   animation: flash 800ms ease-out;
 }
 .flash[data-kind="fumble"] {
-  background: radial-gradient(circle at var(--fx) var(--fy), rgba(217, 43, 72, 0.36), rgba(217, 43, 72, 0) 36%);
+  background: radial-gradient(circle at var(--fx) var(--fy), rgba(217, 43, 72, 0.34), rgba(217, 43, 72, 0) 42%);
   animation: flash 520ms ease-out;
 }
 @keyframes flash { 0% { opacity: 0; } 18% { opacity: 1; } 100% { opacity: 0; } }
 
 /* 판: 왼쪽 아래(채팅 칸 옆)에 놓이고, 굴리는 동안 오른쪽 위로 커집니다. */
 .board {
-  position: absolute; left: ${PAD}px; bottom: ${HUD_HEIGHT}px;
-  width: calc(var(--s) * var(--n) + ${GAP}px * (var(--n) - 1)); height: var(--s);
-  transition: width 260ms var(--ease), height 260ms var(--ease);
+  position: absolute; left: ${PAD}px; bottom: ${HUD_HEIGHT}px; width: var(--w); height: var(--h);
+  transition: width 260ms var(--ease), height 260ms var(--ease), opacity 200ms ease-out;
 }
+.root[data-can="blank"] .board, .root[data-can="blocked"] .board { opacity: 0.6; }
 .board[data-nudge="true"] { animation: nudge 260ms cubic-bezier(0.3, 0.1, 0.3, 1); }
 @keyframes nudge {
   0%, 100% { transform: translateX(0); }
@@ -389,37 +382,24 @@ button:focus-visible { outline: 2px solid var(--violet); outline-offset: 2px; }
   45% { transform: translateX(5px); }
   70% { transform: translateX(-3px); }
 }
-.slot {
-  position: absolute; left: 0; bottom: 0; width: var(--s); height: var(--s);
-  border-radius: 22px; overflow: hidden; background: #131316;
-  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.07), 0 12px 32px rgba(0, 0, 0, 0.5);
-  transition: width 260ms var(--ease), height 260ms var(--ease), left 260ms var(--ease),
-    opacity 200ms ease-out, box-shadow 200ms ease-out;
-}
-.slot[data-i="1"] { left: calc(var(--s) + ${GAP}px); }
-.slot[data-dropped="true"] { opacity: 0.38; }
-.root[data-can="blank"] .slot, .root[data-can="blocked"] .slot { opacity: 0.62; }
-.root[data-dice="1"] .slot[data-i="1"] { left: 0; opacity: 0; }
-/* 운을 걸면 금빛, 액운이 붙으면 붉은 테두리. 둘이 겹치면 서로 지워져 평소 모습입니다. */
-.root[data-mark="bet"] .slot { box-shadow: 0 0 0 1px rgba(240, 201, 117, 0.7), 0 0 24px rgba(240, 201, 117, 0.22), 0 12px 32px rgba(0, 0, 0, 0.5); }
-.root[data-mark="curse"] .slot { box-shadow: 0 0 0 1px rgba(224, 82, 104, 0.75), 0 0 24px rgba(224, 82, 104, 0.25), 0 12px 32px rgba(0, 0, 0, 0.5); }
 
-/* 3D 그림은 늘 같은 크기(--side)로 그리고, 판의 크기에 맞춰 줄여 보여 줍니다. 판이 커질 때 다시 그리지 않아도 됩니다. */
+/* 3D 그림은 늘 가장 큰 크기(--full)로 그려 두고, 판의 크기에 맞춰 줄여 보여 줍니다. 판이 커질 때 다시 그리지 않아도 됩니다. */
 .stage {
-  position: absolute; left: 0; top: 0; width: var(--side); height: var(--side);
+  position: absolute; left: 0; top: 0; width: var(--full); height: calc(var(--full) / ${TABLE_ASPECT});
   transform-origin: 0 0; transform: scale(var(--k)); transition: transform 260ms var(--ease);
 }
 
+/* 결과 글자: 판 바로 위, 왼쪽에 맞춰 둡니다. 주사위가 어디에 멈추든 가리지 않습니다. */
 .caption {
-  position: absolute; left: var(--cx); bottom: 7%; margin: 0; transform: translateX(-50%);
-  display: flex; align-items: baseline; gap: 0.4em; white-space: nowrap;
-  font-size: clamp(12px, calc(var(--s) * 0.062), 19px); font-weight: 650; letter-spacing: -0.01em;
-  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.9);
-  transition: left 260ms var(--ease), font-size 260ms var(--ease);
+  position: absolute; left: ${PAD + 6}px; bottom: calc(${HUD_HEIGHT}px + var(--h) + 6px); margin: 0;
+  height: ${CAPTION_ROOM - 10}px; display: flex; align-items: baseline; gap: 0.4em; white-space: nowrap;
+  font-size: 15px; font-weight: 650; letter-spacing: -0.01em;
+  transition: bottom 260ms var(--ease), font-size 260ms var(--ease);
 }
+.root[data-grown="true"] .caption { font-size: 19px; }
 .caption[hidden] { display: none; }
 .caption[data-fresh="true"] { animation: caption-in 180ms var(--ease); }
-@keyframes caption-in { from { opacity: 0; transform: translateX(-50%) translateY(4px); } }
+@keyframes caption-in { from { opacity: 0; transform: translateY(4px); } }
 .caption b { font-variant-numeric: tabular-nums; font-weight: 750; }
 .caption[data-tier="yes-and"] { color: var(--gold); }
 .caption[data-tier="yes"] b { color: #c8b8ff; }
@@ -429,13 +409,14 @@ button:focus-visible { outline: 2px solid var(--violet); outline-offset: 2px; }
 
 /* 누르는 자리. 평소 판의 크기만큼이고, 판이 커져도 그 자리에 있어 손을 옮기지 않고 계속 누를 수 있습니다. */
 .pad {
-  position: absolute; left: ${PAD}px; bottom: ${HUD_HEIGHT}px; width: var(--pad-w); height: var(--pad-h);
-  pointer-events: auto; border-radius: 22px; -webkit-tap-highlight-color: transparent;
+  position: absolute; left: ${PAD}px; bottom: ${HUD_HEIGHT}px;
+  width: var(--pad-w); height: calc(var(--pad-w) / ${TABLE_ASPECT});
+  pointer-events: auto; border-radius: 18px; -webkit-tap-highlight-color: transparent;
   user-select: none; -webkit-user-select: none;
 }
 
 .hud {
-  position: absolute; left: ${PAD}px; bottom: 18px; height: ${HUD_HEIGHT - 30}px; width: var(--pad-w); min-width: 150px;
+  position: absolute; left: ${PAD + 4}px; bottom: 18px; height: ${HUD_HEIGHT - 30}px;
   display: flex; flex-direction: column; justify-content: space-between;
 }
 .row { display: flex; align-items: center; gap: 8px; }
@@ -464,7 +445,7 @@ button:focus-visible { outline: 2px solid var(--violet); outline-offset: 2px; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 
 @media (prefers-reduced-motion: reduce) {
-  .board, .slot, .stage, .caption { transition: none; }
+  .board, .stage, .caption { transition: none; }
   .flash[data-kind], .board[data-nudge], .caption[data-fresh] { animation: none; }
 }
 `;
@@ -478,9 +459,27 @@ button:focus-visible { outline: 2px solid var(--violet); outline-offset: 2px; }
     pending: "이 판정의 메시지를 보내면 다시 굴릴 수 있어요."
   };
   var MarginStageView = class {
+    host;
+    root;
+    board;
+    flash;
+    caption;
+    pad;
+    luck;
+    curse;
+    soundButton;
+    journey;
+    live;
+    sound;
+    table;
+    layout;
+    grown = false;
+    /** 멎는 중인 굴림. 눈이 읽히는 순간에 결과를 띄우려고 기억합니다. */
+    settling = null;
+    /** 지금 결과를 보여 주고 있는 굴림의 id */
+    shownId = null;
+    hud = "";
     constructor(doc, lib, layout, handlers) {
-      this.doc = doc;
-      this.lib = lib;
       this.layout = layout;
       this.sound = lib.createDiceSound();
       this.host = createShadowHost(doc, STAGE_HOST, STAGE_CSS);
@@ -488,7 +487,7 @@ button:focus-visible { outline: 2px solid var(--violet); outline-offset: 2px; }
       const shadow = this.host.shadowRoot;
       this.root = doc.createElement("div");
       this.root.className = "root";
-      this.root.innerHTML = '<div class="flash" aria-hidden="true"></div><div class="board"><div class="slot" data-i="0"><div class="stage"></div></div><div class="slot" data-i="1"><div class="stage"></div></div><p class="caption" hidden><b></b><span></span></p></div><button type="button" class="pad" aria-label="주사위 굴리기. 누를 때마다 다시 돌고, 멈추면 눈이 나와요"></button><div class="hud"><div class="row"><button type="button" class="luck" aria-pressed="false"></button><span class="curse" role="img" hidden>' + curseIcon() + '</span><button type="button" class="sound" aria-pressed="true"></button></div><div class="journey" role="img"></div></div><div class="sr" role="status" aria-live="polite"></div>';
+      this.root.innerHTML = '<div class="flash" aria-hidden="true"></div><p class="caption" hidden><b></b><span></span></p><div class="board"><div class="stage"></div></div><button type="button" class="pad" aria-label="주사위 굴리기. 누를 때마다 다시 돌고, 멈추면 눈이 나와요"></button><div class="hud"><div class="row"><button type="button" class="luck" aria-pressed="false"></button><span class="curse" role="img" hidden>' + curseIcon() + '</span><button type="button" class="sound" aria-pressed="true"></button></div><div class="journey" role="img"></div></div><div class="sr" role="status" aria-live="polite"></div>';
       shadow.append(this.root);
       const find = (selector) => this.root.querySelector(selector);
       this.board = find(".board");
@@ -515,47 +514,28 @@ button:focus-visible { outline: 2px solid var(--violet); outline-offset: 2px; }
       this.luck.addEventListener("click", () => handlers.toggleBet());
       this.soundButton.addEventListener("click", () => handlers.toggleSound());
       doc.documentElement.append(this.host);
-      this.place(layout);
-      this.addDie();
+      this.applySize();
+      try {
+        this.table = lib.createTableStage(find(".stage"), {
+          onBounce: (strength) => this.sound.hit(strength),
+          // 판정에 쓰이는 주사위의 눈이 읽히기 시작하는 순간에 결과를 띄웁니다.
+          onSettle: () => this.settling && this.showResult(this.settling, true)
+        });
+      } catch (error) {
+        this.host.remove();
+        throw error;
+      }
       this.setSound(true);
     }
-    doc;
-    lib;
-    host;
-    root;
-    board;
-    flash;
-    caption;
-    pad;
-    luck;
-    curse;
-    soundButton;
-    journey;
-    live;
-    sound;
-    dice = [];
-    layout;
-    count = 1;
-    grown = false;
-    /** 멎는 중인 굴림. 눈이 읽히는 순간에 결과를 띄우려고 기억합니다. */
-    settling = null;
-    /** 지금 결과를 보여 주고 있는 굴림의 id */
-    shownId = null;
-    hud = "";
-    /** 판정에 쓰인 주사위가 몇 번째 판인지. 결과 글자를 그 아래에 둡니다. */
-    chosenIndex = 0;
     /** 창 크기가 바뀌었습니다. 여백에 맞춰 자리와 크기를 다시 잡습니다. */
     place(layout) {
-      const resized = layout.side !== this.layout.side;
+      const resized = layout.grown !== this.layout.grown;
       this.layout = layout;
-      this.host.style.setProperty("--left", layout.left + "px");
-      this.root.style.setProperty("--side", layout.side + "px");
       this.applySize();
-      if (resized) for (const die of this.dice) die.stage.resize();
+      if (resized) this.table.resize();
     }
     remove() {
-      for (const die of this.dice) die.stage.dispose();
-      this.dice.length = 0;
+      this.table.dispose();
       this.host.remove();
     }
     setSound(on) {
@@ -567,10 +547,7 @@ button:focus-visible { outline: 2px solid var(--violet); outline-offset: 2px; }
     }
     /* ---------- StageController가 부르는 것 ---------- */
     setDice(count) {
-      if (count === 2 && this.dice.length < 2 && !this.addDie()) count = 1;
-      if (count === this.count) return;
-      this.count = count;
-      this.applySize();
+      this.table.setDice(count);
     }
     setGrown(grown) {
       if (grown === this.grown) return;
@@ -578,45 +555,32 @@ button:focus-visible { outline: 2px solid var(--violet); outline-offset: 2px; }
       this.applySize();
     }
     kick(combo) {
-      for (const die of this.active()) die.stage.kick();
+      this.table.kick();
       this.sound.chatter(combo);
     }
     async settle(roll) {
       this.settling = roll;
-      const dice = this.active();
-      await Promise.all(
-        dice.map((die, i) => {
-          const { face, chosen } = this.faceFor(roll, i, dice.length);
-          die.face = face;
-          const special = chosen && (face === 1 || face === 12);
-          return die.stage.settle(face, { duration: special ? 950 : 850, tossHeight: 0.6, tossScale: 0.16, plain: !chosen });
-        })
-      );
+      await this.table.settle({ faces: roll.faces, chosen: roll.chosen });
       this.showResult(roll, true);
       this.settling = null;
     }
     skip() {
-      for (const die of this.active()) die.stage.skipToResult();
+      this.table.skip();
     }
     show(roll) {
       if (this.shownId === roll.id) return;
-      const dice = this.active();
-      dice.forEach((die, i) => {
-        const { face, chosen } = this.faceFor(roll, i, dice.length);
-        die.face = face;
-        void die.stage.roll(face, { instant: true, plain: !chosen });
-      });
+      this.table.show({ faces: roll.faces, chosen: roll.chosen });
       this.showResult(roll, false);
     }
     clearResult() {
       if (this.shownId === null) return;
       this.shownId = null;
       this.caption.hidden = true;
-      for (const die of this.dice) delete die.slot.dataset.dropped;
+      this.table.clear();
     }
     putDown() {
       this.settling = null;
-      for (const die of this.active()) void die.stage.settle(die.face, { duration: 600, tossHeight: 0.12, plain: true });
+      this.table.putDown();
     }
     nudge() {
       retrigger(this.board, "nudge", "true");
@@ -625,13 +589,12 @@ button:focus-visible { outline: 2px solid var(--violet); outline-offset: 2px; }
       this.host.dataset.on = String(state !== null);
       if (!state) return;
       this.root.dataset.can = state.can;
-      this.root.dataset.mark = state.bet === state.cursed ? "" : state.bet ? "bet" : "curse";
       this.pad.title = PAD_TIPS[state.can];
       const key = JSON.stringify([state.luck, state.bet, state.cursed, state.pending !== null, state.journey]);
       if (key === this.hud) return;
       this.hud = key;
-      const pips = Array.from({ length: MAX_LUCK }, (_, i) => luckPip(i < state.luck)).join("");
-      this.luck.innerHTML = pips;
+      this.table.setMark(state.bet === state.cursed ? "none" : state.bet ? "bet" : "curse");
+      this.luck.innerHTML = Array.from({ length: MAX_LUCK }, (_, i) => luckPip(i < state.luck)).join("");
       this.luck.disabled = state.luck < 1 || state.pending !== null;
       this.luck.setAttribute("aria-pressed", String(state.bet));
       this.luck.title = luckTip(state);
@@ -646,75 +609,23 @@ button:focus-visible { outline: 2px solid var(--violet); outline-offset: 2px; }
       );
     }
     /* ---------- 안에서 쓰는 것 ---------- */
-    active() {
-      return this.dice.slice(0, this.count);
-    }
-    /** i번째 주사위가 보여 줄 눈. 주사위를 둘 굴렸는데 판이 하나뿐이면 판정에 쓰인 눈을 보여 줍니다. */
-    faceFor(roll, i, shown) {
-      if (shown < roll.faces.length) return { face: roll.final, chosen: true };
-      return { face: roll.faces[i] ?? roll.final, chosen: i === roll.chosen };
-    }
-    addDie() {
-      const i = this.dice.length;
-      const slot = this.root.querySelector('.slot[data-i="' + i + '"]');
-      const stageEl = slot?.querySelector(".stage");
-      if (!slot || !stageEl) return false;
-      try {
-        const stage2 = this.lib.createDiceStage(stageEl, {
-          theme: "obsidian",
-          callbacks: {
-            // 판에 닿을 때마다 딱. 뒤로 갈수록 작게.
-            onBounce: (index) => this.sound.hit(([1, 0.5, 0.22][index] ?? 0.2) * (i === 0 ? 1 : 0.6)),
-            // 눈이 읽히기 시작하는 순간에 결과를 띄웁니다.
-            onSettle: () => {
-              const roll = this.settling;
-              if (roll && this.faceFor(roll, i, this.count).chosen) this.showResult(roll, true);
-            }
-          }
-        });
-        const die = { slot, stage: stage2, face: 12 };
-        void stage2.roll(die.face, { instant: true, plain: true });
-        this.dice.push(die);
-        return true;
-      } catch {
-        if (i === 0) throw new Error("WebGL을 쓸 수 없어요");
-        return false;
-      }
-    }
     applySize() {
       const { layout } = this;
-      const n = this.count;
-      const size = (this.grown ? layout.grown : layout.rest)[n - 1];
-      const rest = layout.rest[n - 1];
+      const width = this.grown ? layout.grown : layout.rest;
+      this.host.style.setProperty("--left", layout.left + "px");
       const style = this.root.style;
-      style.setProperty("--n", String(n));
-      style.setProperty("--s", size + "px");
-      style.setProperty("--k", String(size / layout.side));
-      style.setProperty("--pad-w", rest * n + GAP * (n - 1) + "px");
-      style.setProperty("--pad-h", rest + "px");
-      this.root.dataset.dice = String(n);
+      style.setProperty("--full", layout.grown + "px");
+      style.setProperty("--w", width + "px");
+      style.setProperty("--k", String(width / layout.grown));
+      style.setProperty("--pad-w", layout.rest + "px");
       this.root.dataset.grown = String(this.grown);
-      this.placeCaption(size);
-    }
-    /** 결과 글자와 번지는 빛을 판정에 쓰인 주사위 아래에 둡니다. */
-    placeCaption(size) {
-      const center = this.chosenIndex * (size + GAP) + size / 2;
-      this.root.style.setProperty("--cx", center + "px");
-      this.root.style.setProperty("--fx", PAD + center + "px");
-      this.root.style.setProperty("--fy", "calc(100% - " + (HUD_HEIGHT + size / 2) + "px)");
     }
     showResult(roll, fresh) {
       if (this.shownId === roll.id) return;
       this.shownId = roll.id;
       const answer = answerById(roll.answerId);
-      const dice = this.active();
-      this.chosenIndex = dice.length < roll.faces.length ? 0 : roll.chosen;
-      dice.forEach((die, i) => {
-        if (i === this.chosenIndex) delete die.slot.dataset.dropped;
-        else die.slot.dataset.dropped = "true";
-      });
-      this.applySize();
-      this.caption.querySelector("b").textContent = String(roll.final);
+      const eyes = roll.faces.length > 1 ? roll.faces.join(" · ") + " → " + roll.final : String(roll.final);
+      this.caption.querySelector("b").textContent = eyes;
       this.caption.querySelector("span").textContent = answer.name;
       this.caption.dataset.tier = roll.answerId;
       this.caption.hidden = false;
