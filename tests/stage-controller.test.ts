@@ -238,7 +238,7 @@ describe('방 상태가 바뀔 때', () => {
     controller.setState({ ...READY, can: 'pending', pending: ROLL });
     expect(calls).toContain('show:9');
     controller.setState(READY);
-    expect(calls.at(-1)).toBe('clear');
+    expect(calls.slice(-2)).toEqual(['clear', 'dice:1']);
   });
 
   it('도는 중에는 상태가 와도 주사위를 건드리지 않아요', () => {

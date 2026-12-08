@@ -282,8 +282,9 @@ export class StageController {
       this.view.setLineup(state.pending.sides);
       this.view.show(state.pending);
     } else {
-      this.view.setLineup(state.lineup);
+      // 결과를 먼저 거두고 다음 굴림의 주사위를 놓습니다. 결과를 보여 주는 동안 주사위를 바꾸면 결과 자세가 풀립니다.
       this.view.clearResult();
+      this.view.setLineup(state.lineup);
     }
   }
 

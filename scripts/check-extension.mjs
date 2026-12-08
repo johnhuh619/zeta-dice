@@ -211,6 +211,24 @@ try {
   };
   // 판에서 굴리면 결과 패널 대신 입력창 위의 띠가 뜹니다. 지문을 다 붙일 때까지 기다립니다.
   const stripDone = () => strip.locator('.text').filter({ hasText: '붙였어요' }).waitFor({ timeout: 8000 });
+  /** 쉬고 있는 판을 찍어 평균 색을 잽니다. 테마의 재질 그림이 입혀졌는지 볼 때 씁니다(동양은 누런 돗자리, 기본은 남보라 천). */
+  const boardTone = async () => {
+    const shot = await stage.locator('.board').screenshot();
+    return wide.evaluate(async (data) => {
+      const image = new Image();
+      image.src = 'data:image/png;base64,' + data;
+      await image.decode();
+      const canvas = document.createElement('canvas');
+      canvas.width = image.width;
+      canvas.height = image.height;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(image, 0, 0);
+      const { data: px } = ctx.getImageData(0, 0, canvas.width, canvas.height);
+      const sum = [0, 0, 0];
+      for (let i = 0; i < px.length; i += 4) for (let k = 0; k < 3; k++) sum[k] += px[i + k];
+      return sum.map((v) => Math.round(v / (px.length / 4)));
+    }, shot.toString('base64'));
+  };
   /** 판정을 보냅니다. 전체 화면이 채팅을 덮고 있을 수 있어 클릭 이벤트를 직접 보냅니다. */
   const sendNow = async () => {
     await wideFrame.locator('[data-testid="chat-send-button"]').dispatchEvent('click');
@@ -223,6 +241,7 @@ try {
   check(!(await isFull()), '쉬는 동안에는 전체 화면이 아니에요');
   const box = await stage.locator('.board').boundingBox();
   const chat = await wide.locator('iframe').boundingBox();
+  const defaultTone = await boardTone();
   check(box && chat && box.x >= chat.x + chat.width, '판은 채팅 칸을 가리지 않고 오른쪽 여백 안에 있어요', JSON.stringify(box));
 
   // 시도를 쓰지 않고 누르면 굴리지 않고, 판이 누른 자리에서 이유를 알려 줍니다. 채팅 칸에는 아무것도 뜨지 않습니다.
@@ -370,6 +389,9 @@ try {
   await worker.evaluate(() => chrome.storage.local.set({ 'stage-full': 'off', 'theme:wide-room': 'east' }));
   await wide.waitForTimeout(500);
   check((await stage.locator('.root').getAttribute('data-theme')) === 'east', '방의 테마(동양)가 판에 전해져요');
+  await wide.waitForTimeout(1200);
+  const eastTone = await boardTone();
+  check(eastTone[0] > eastTone[2] + 20 && defaultTone[2] >= defaultTone[0], '판의 재질 그림(돗자리)을 익스텐션 안에서 읽어 입혀요', 'east ' + eastTone + ' / default ' + defaultTone);
   // 상대 그림을 읽지 못하는 경우: 가짜 제타의 마지막 캐릭터 그림을 읽을 수 없는 주소로 바꿉니다.
   // 앞에서 보낸 메시지에 가짜 제타가 답할 때까지 기다린 뒤 바꿉니다. 그 뒤에 온 답변이 새 그림을 가져오지 않게 합니다.
   await wide.waitForTimeout(1500);
