@@ -198,6 +198,13 @@ export class EncounterWatch {
     this.finish(findVerdicts(text).length > 0 ? 'rolled' : 'ignored');
   }
 
+  /** 유저가 주사위를 굴렸습니다. 떠 있던 인카운터를 바로 거두고 연출 제한을 처음으로 돌립니다. */
+  rolled(): void {
+    if (!this.enabled || !this.roomId || !this.loaded) return;
+    if (endEncounter(this.state, 'rolled') === this.state) return;
+    this.finish('rolled');
+  }
+
   /** 넘기기를 눌렀습니다. 굴리지 않고 보낸 것과 같이 셉니다. */
   dismiss(): void {
     if (this.state.active) this.finish('ignored');

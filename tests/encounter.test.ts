@@ -56,8 +56,11 @@ function play(state: EncounterState, n: number, level: EncounterLevel | null) {
   if (!begun.ask || !level) return { state: begun.state, asked: begun.ask };
   return { state: raiseEncounter(begun.state, { id: 'e' + n, kind: 'clash', level, raisedAt: n }), asked: true };
 }
-/** 강한 턴을 차례로 돌리고, 연출을 썼는지 모읍니다. how로 매번 어떻게 끝냈는지 정합니다. */
-function run(levels: (EncounterLevel | null)[], how: 'rolled' | 'ignored' = 'rolled') {
+/**
+ * 강한 턴을 차례로 돌리고, 연출을 썼는지 모읍니다. how로 매번 어떻게 끝냈는지 정합니다.
+ * 기본(gone)은 굴리지도 넘기지도 않은 끝이라 연출 제한에 아무것도 더하거나 빼지 않습니다.
+ */
+function run(levels: (EncounterLevel | null)[], how: 'rolled' | 'ignored' | 'gone' = 'gone') {
   let state = emptyEncounter();
   const fx: string[] = [];
   levels.forEach((level, i) => {
@@ -86,7 +89,7 @@ describe('얼마나 자주 연출할지', () => {
     expect(run(['weak', 'weak']).fx).toEqual(['약', '약']);
   });
 
-  it('연출한 인카운터를 두 번 연달아 넘기면, 굴려서 보낼 때까지 연출하지 않아요', () => {
+  it('연출한 인카운터를 두 번 연달아 넘기면, 굴릴 때까지 연출하지 않아요', () => {
     const ignored = run(['strong', null, 'strong', null, null, null, 'strong'], 'ignored');
     expect(ignored.fx).toEqual(['연출', '-', '연출', '-', '-', '-', '강']);
     expect(ignored.state.ignoredFx).toBe(IGNORED_FX_LIMIT);
@@ -103,6 +106,31 @@ describe('얼마나 자주 연출할지', () => {
   it('답변이 화면에서 사라져 거둔 인카운터는 넘긴 것으로 세지 않아요', () => {
     const s = play(emptyEncounter(), 1, 'strong').state;
     expect(endEncounter(s, 'gone')).toMatchObject({ active: null, ignoredFx: 0 });
+  });
+});
+
+describe('주사위를 굴리면', () => {
+  it('떠 있던 인카운터를 거두고, 직전 턴의 연출 기록도 지워 다음 승부처를 다시 연출해요', () => {
+    const s = play(emptyEncounter(), 1, 'strong').state;
+    expect(s.active?.fx).toBe(true);
+    const rolled = endEncounter(s, 'rolled');
+    expect(rolled).toMatchObject({ active: null, ignoredFx: 0, recentFx: [false] });
+    expect(play(rolled, 2, 'strong').state.active?.fx).toBe(true);
+  });
+
+  it('굴려서 응하면 연달아 오는 승부처마다 연출해요', () => {
+    expect(run(['strong', 'strong', 'strong'], 'rolled').fx).toEqual(['연출', '연출', '연출']);
+  });
+
+  it('떠 있는 인카운터가 없을 때 굴려도 넘긴 횟수와 연출 기록을 지워요', () => {
+    const ignored = run(['strong', null, 'strong'], 'ignored').state;
+    expect(ignored).toMatchObject({ active: null, ignoredFx: 2, recentFx: [true, false, true] });
+    expect(endEncounter(ignored, 'rolled')).toMatchObject({ active: null, ignoredFx: 0, recentFx: [false, false, false] });
+  });
+
+  it('지울 것이 없으면 같은 상태를 그대로 돌려줘요', () => {
+    const s = run(['weak', null], 'ignored').state;
+    expect(endEncounter(s, 'rolled')).toBe(s);
   });
 });
 

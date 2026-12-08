@@ -650,9 +650,12 @@ b { font-weight: 600; font-variant-numeric: tabular-nums; color: rgba(255, 255, 
     return { ...state, recentFx, active: { ...raised, fx, turnId: turn.id, tailKey: turn.tailKey } };
   }
   function endEncounter(state, how) {
+    if (how === "rolled") {
+      const fresh = !state.active && state.ignoredFx === 0 && !state.recentFx.includes(true);
+      return fresh ? state : { ...state, active: null, ignoredFx: 0, recentFx: state.recentFx.map(() => false) };
+    }
     const active = state.active;
     if (!active) return state;
-    if (how === "rolled") return { ...state, active: null, ignoredFx: 0 };
     if (how === "ignored" && active.fx) return { ...state, active: null, ignoredFx: state.ignoredFx + 1 };
     return { ...state, active: null };
   }
@@ -894,6 +897,12 @@ button[data-level="weak"]::after { background: #1c1c1e; box-shadow: 0 0 0 2px #1
     userSent(text) {
       if (!this.state.active) return;
       this.finish(findVerdicts(text).length > 0 ? "rolled" : "ignored");
+    }
+    /** 유저가 주사위를 굴렸습니다. 떠 있던 인카운터를 바로 거두고 연출 제한을 처음으로 돌립니다. */
+    rolled() {
+      if (!this.enabled || !this.roomId || !this.loaded) return;
+      if (endEncounter(this.state, "rolled") === this.state) return;
+      this.finish("rolled");
     }
     /** 넘기기를 눌렀습니다. 굴리지 않고 보낸 것과 같이 셉니다. */
     dismiss() {
@@ -2149,6 +2158,7 @@ button:disabled { cursor: default; opacity: 0.4; }
       this.rolling = true;
       this.status = "inserting";
       this.confirmDrop = false;
+      this.encounter.rolled();
       return outcome.pending;
     }
     /** 패널의 굴리기 버튼 */

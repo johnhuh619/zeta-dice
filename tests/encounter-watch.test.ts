@@ -297,6 +297,35 @@ describe('인카운터가 떠 있을 때', () => {
     expect(saved()).toMatchObject({ active: null, ignoredFx: 0 });
   });
 
+  it('주사위를 굴리면 보내기 전에 바로 거두고, 연출 기록을 지워요', async () => {
+    const { watch, saved, changed } = await raised();
+    changed.mockClear();
+    watch.rolled();
+    expect(watch.current()).toBeNull();
+    expect(changed).toHaveBeenCalled();
+    expect(saved()).toMatchObject({ active: null, ignoredFx: 0, recentFx: [false] });
+    // 굴린 판정을 담아 보내도 이미 끝났으므로 아무것도 바뀌지 않아요.
+    watch.userSent('급여 명세서를 내민다 ' + VERDICT_FAIL);
+    expect(saved()).toMatchObject({ active: null, ignoredFx: 0, recentFx: [false] });
+  });
+
+  it('굴렸으면 바로 다음 답변이 승부처일 때 다시 연출해요', async () => {
+    const { watch } = await raised();
+    watch.rolled();
+    watch.userSent('급여 명세서를 내민다 ' + VERDICT_FAIL);
+    add(userItem(14, '급여 명세서를 내민다 ' + VERDICT_FAIL));
+    await replyArrives(watch, 15, '다은이 웃음기를 지운다.', '웃지 말고 대답해. 지금.');
+    expect(watch.current()).toMatchObject({ kind: 'clash', level: 'strong', fx: true });
+  });
+
+  it('꺼져 있으면 굴려도 저장된 상태를 건드리지 않아요', async () => {
+    const { watch, saved } = await raised();
+    watch.setEnabled(false);
+    const before = saved();
+    watch.rolled();
+    expect(saved()).toEqual(before);
+  });
+
   it('굴리지 않고 그냥 보내면 닫히고, 연출한 인카운터를 넘긴 것으로 세요', async () => {
     const { watch, saved } = await raised();
     watch.userSent('그냥 웃어넘긴다');

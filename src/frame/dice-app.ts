@@ -430,6 +430,8 @@ export class DiceApp {
     this.rolling = true;
     this.status = 'inserting';
     this.confirmDrop = false;
+    // 굴렸으면 인카운터에 응한 것입니다. 판의 낱말과 빛, 버튼의 점을 거두고 연출 제한을 처음으로 돌립니다.
+    this.encounter.rolled();
     return outcome.pending;
   }
 

@@ -111,7 +111,8 @@ export interface EncounterState {
  * 연출 제한. 판단은 매 턴 하고 낱말은 조건이 맞을 때마다 띄우지만, 화면을 지나가는 연출은 아껴 씁니다.
  *   - 직전 턴에 연출을 썼으면 쓰지 않습니다. 연달아 지나가면 대화가 끊깁니다.
  *   - 최근 여섯 턴에 두 번 썼으면 쓰지 않습니다.
- *   - 연출한 인카운터를 굴리지 않고 두 번 연달아 넘겼으면, 다음에 굴려서 보낼 때까지 쓰지 않습니다.
+ *   - 연출한 인카운터를 굴리지 않고 두 번 연달아 넘겼으면, 다음에 굴릴 때까지 쓰지 않습니다.
+ * 주사위를 굴리면 세 제한을 모두 처음으로 돌립니다. 굴렸다는 것은 인카운터에 응했다는 뜻이므로, 다음 승부처는 다시 연출로 알립니다.
  * 처음 규칙은 넘긴 뒤 세 턴에서 다섯 턴을 아예 묻지 않았습니다. 그 사이에 캐릭터가 같은 요구를 더 세게 되풀이하면
  * 그때가 응답 의무가 가장 큰 자리인데(Pomerantz의 응답 추구) 놓쳤습니다. 그래서 묻기는 멈추지 않고 표시만 줄입니다.
  */
@@ -206,13 +207,17 @@ export function raiseEncounter(
 
 /**
  * 떠 있던 인카운터가 끝났습니다.
- * rolled: 굴린 판정을 담아 보냄 · ignored: 굴리지 않고 그냥 보냈거나 넘기기를 누름 · gone: 그 답변이 화면에서 사라짐
+ * rolled: 주사위를 굴림 · ignored: 굴리지 않고 그냥 보냈거나 넘기기를 누름 · gone: 그 답변이 화면에서 사라짐
+ * 굴리면 떠 있던 인카운터를 거두고 연출 제한을 처음으로 돌립니다. 떠 있는 인카운터가 없을 때 굴려도 제한은 풀립니다.
  * 연출을 쓴 인카운터를 넘긴 것만 셉니다. 약한 표시는 지나쳐도 아무것도 줄이지 않습니다.
  */
 export function endEncounter(state: EncounterState, how: 'rolled' | 'ignored' | 'gone'): EncounterState {
+  if (how === 'rolled') {
+    const fresh = !state.active && state.ignoredFx === 0 && !state.recentFx.includes(true);
+    return fresh ? state : { ...state, active: null, ignoredFx: 0, recentFx: state.recentFx.map(() => false) };
+  }
   const active = state.active;
   if (!active) return state;
-  if (how === 'rolled') return { ...state, active: null, ignoredFx: 0 };
   if (how === 'ignored' && active.fx) return { ...state, active: null, ignoredFx: state.ignoredFx + 1 };
   return { ...state, active: null };
 }

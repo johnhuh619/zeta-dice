@@ -278,6 +278,25 @@ try {
   await wide.waitForTimeout(400);
   const dismissed = await encounterOf('wide-room');
   check((await chip.isHidden()) && dismissed?.active === null && dismissed?.ignoredFx === 1, '넘기기를 누르면 닫히고 넘긴 것으로 세요', JSON.stringify(dismissed));
+  // 다음 답변도 승부처면 다시 뜹니다. 그때 판에서 굴리면 보내기 전에 바로 거두고, 연출 제한을 처음으로 돌립니다.
+  await wideText.fill('그냥 웃어넘긴다');
+  await wideFrame.locator('[data-testid="chat-send-button"]').click();
+  await chip.waitFor({ state: 'visible', timeout: 6000 }).catch(() => {});
+  check(await chip.isVisible(), '넘긴 다음 답변도 승부처면 다시 떠요');
+  await wideText.fill('*급여 명세서를 내민다.*');
+  await wide.waitForTimeout(200);
+  await pad.dispatchEvent('pointerdown', { button: 0 });
+  await stripDone();
+  const afterRoll = await encounterOf('wide-room');
+  const shownAfterRoll = {
+    chip: await chip.isVisible(),
+    enc: await stage.locator('.root').getAttribute('data-enc'),
+    button: await wideFrame.locator('zeta-dice-button button').getAttribute('data-encounter'),
+  };
+  check(!shownAfterRoll.chip && shownAfterRoll.enc === null && shownAfterRoll.button === null, '판에서 굴리면 낱말과 빛, 버튼의 점을 바로 거둬요', JSON.stringify(shownAfterRoll));
+  check(afterRoll?.active === null && afterRoll?.ignoredFx === 0 && !afterRoll?.recentFx?.includes(true), '굴리면 넘긴 횟수와 연출 기록을 지워요', JSON.stringify(afterRoll));
+  await wideFrame.locator('[data-testid="chat-send-button"]').click();
+  await wide.waitForTimeout(500);
   await worker.evaluate(() => chrome.storage.local.set({ 'encounter-enabled': false }));
 
   // 팝업의 "여백의 주사위 판" 스위치를 끄면 판만 걷히고, 다시 켜면 돌아옵니다.

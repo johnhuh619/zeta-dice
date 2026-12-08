@@ -483,11 +483,13 @@ check((await buttonEncounter()) === 'clash:strong' && encounter.active?.fx === f
 await textarea.fill('*급여 명세서를 내민다.*');
 await rollWith(9);
 await page.keyboard.press('Escape');
-check((await buttonEncounter()) === 'clash:strong', '굴린 뒤에도 보낼 때까지 남아 있어요');
+encounter = await encounterStored();
+check((await buttonEncounter()) === null, '굴리면 보내기 전에 바로 거둬요', await buttonEncounter());
+check(encounter.active === null && encounter.ignoredFx === 0 && !encounter.recentFx.includes(true), '굴리면 넘긴 횟수와 연출 기록을 지워요', JSON.stringify(encounter));
 await setJudge(SCORES.chance);
 await send();
 encounter = await encounterStored();
-check(encounter.active === null && encounter.ignoredFx === 0, '굴려서 보내면 끝나고, 넘긴 횟수를 지워요', JSON.stringify(encounter));
+check(encounter.active === null && encounter.ignoredFx === 0, '굴린 판정을 보내도 끝난 상태 그대로예요', JSON.stringify(encounter));
 await replySettles();
 check((await buttonEncounter()) === 'chance:weak', '속마음만 묻는 답변이면 속이 빈 기회의 점이 켜져요', await buttonEncounter());
 check((await encounterStored()).active?.fx === false, '약한 인카운터는 연출하지 않아요');
