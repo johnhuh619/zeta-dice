@@ -149,7 +149,20 @@
     void chrome.storage.local.set({ [ENCOUNTER_STATUS_KEY]: { at: Date.now(), ...status } });
     return reply;
   }
+  async function roomOfTab(tabId) {
+    const items = await chrome.storage.session.get(tabKey(tabId));
+    const roomId = items[tabKey(tabId)];
+    return typeof roomId === "string" && roomId !== "" ? roomId : null;
+  }
   chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+    if (message.type === "get-tab-room") {
+      if (sender.id !== chrome.runtime.id) return;
+      roomOfTab(message.tabId).then(
+        (roomId) => sendResponse({ roomId }),
+        () => sendResponse({ roomId: null })
+      );
+      return true;
+    }
     const tabId = sender.tab?.id;
     if (tabId === void 0) return;
     if (message.type === "encounter-judge") {

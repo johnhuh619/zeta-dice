@@ -2,6 +2,7 @@
 (() => {
   // src/core/dice-table.ts
   var DIE_FACES = 12;
+  var MAX_DIFF = DIE_FACES - 1;
   var MAX_LUCK = 3;
   var DAILY_LUCK = 1;
   var DAY_STARTS_AT_HOUR = 9;
@@ -16,6 +17,8 @@
       id: "no-and",
       name: "대실패",
       family: "no",
+      diffFrom: -MAX_DIFF,
+      diffTo: -8,
       from: 1,
       to: 1,
       verdict: VERDICT_FAIL,
@@ -31,6 +34,8 @@
       id: "no",
       name: "실패",
       family: "no",
+      diffFrom: -7,
+      diffTo: -3,
       from: 2,
       to: 3,
       verdict: VERDICT_FAIL,
@@ -46,6 +51,8 @@
       id: "no-but",
       name: "아까운 실패",
       family: "no",
+      diffFrom: -2,
+      diffTo: -1,
       from: 4,
       to: 5,
       verdict: VERDICT_FAIL,
@@ -61,6 +68,8 @@
       id: "yes-but",
       name: "겨우 성공",
       family: "yes",
+      diffFrom: 0,
+      diffTo: 2,
       from: 6,
       to: 8,
       verdict: VERDICT_OPEN,
@@ -76,6 +85,8 @@
       id: "yes",
       name: "성공",
       family: "yes",
+      diffFrom: 3,
+      diffTo: 7,
       from: 9,
       to: 11,
       verdict: VERDICT_CLEAN,
@@ -91,6 +102,8 @@
       id: "yes-and",
       name: "대성공",
       family: "yes",
+      diffFrom: 8,
+      diffTo: MAX_DIFF,
       from: 12,
       to: 12,
       verdict: VERDICT_CLEAN,
@@ -117,13 +130,17 @@
     if (luckUsed === cursed) return "one";
     return luckUsed ? "high" : "low";
   }
-  function finalFace(face, second, pick = "high") {
-    if (second === void 0 || pick === "one") return face;
-    return pick === "low" ? Math.min(face, second) : Math.max(face, second);
+  function diceCount(pick) {
+    return { foe: pick === "low" ? 2 : 1, me: pick === "high" ? 2 : 1 };
   }
-  function answerForFace(face) {
-    const answer = ANSWERS.find((a) => face >= a.from && face <= a.to);
-    if (!answer) throw new RangeError(`눈은 1부터 ${DIE_FACES} 사이여야 해요: ${face}`);
+  function highestIndex(faces) {
+    let best = 0;
+    for (let i = 1; i < faces.length; i++) if ((faces[i] ?? 0) > (faces[best] ?? 0)) best = i;
+    return best;
+  }
+  function answerForDiff(diff) {
+    const answer = ANSWERS.find((a) => diff >= a.diffFrom && diff <= a.diffTo);
+    if (!answer || !Number.isInteger(diff)) throw new RangeError(`차이는 -${MAX_DIFF}부터 ${MAX_DIFF} 사이여야 해요: ${diff}`);
     return answer;
   }
   function answerById(id) {
@@ -131,26 +148,45 @@
     if (!answer) throw new RangeError(`없는 답이에요: ${id}`);
     return answer;
   }
+  function signedDiff(diff) {
+    return diff > 0 ? `+${diff}` : String(diff);
+  }
+  function diffRange(answer) {
+    if (answer.diffTo >= MAX_DIFF) return `${signedDiff(answer.diffFrom)} 이상`;
+    if (answer.diffFrom <= -MAX_DIFF) return `${signedDiff(answer.diffTo)} 이하`;
+    return answer.diffFrom >= 0 ? `${signedDiff(answer.diffFrom)}~${signedDiff(answer.diffTo)}` : `${signedDiff(answer.diffTo)}~${signedDiff(answer.diffFrom)}`;
+  }
   function oddsFor(pick) {
-    const counts = /* @__PURE__ */ new Map();
-    let total = 0;
-    const count = (final) => {
-      const id = answerForFace(final).id;
-      counts.set(id, (counts.get(id) ?? 0) + 1);
-      total += 1;
-    };
-    for (let face = 1; face <= DIE_FACES; face++) {
-      if (pick === "one") count(face);
-      else for (let second = 1; second <= DIE_FACES; second++) count(finalFace(face, second, pick));
+    const count = diceCount(pick);
+    const top = (n, v) => (v ** n - (v - 1) ** n) / DIE_FACES ** n;
+    const chances = /* @__PURE__ */ new Map();
+    for (let me = 1; me <= DIE_FACES; me++) {
+      for (let foe = 1; foe <= DIE_FACES; foe++) {
+        const id = answerForDiff(me - foe).id;
+        chances.set(id, (chances.get(id) ?? 0) + top(count.me, me) * top(count.foe, foe));
+      }
     }
-    return ANSWERS.map((answer) => ({
-      answer,
-      percent: Math.round((counts.get(answer.id) ?? 0) / total * 100)
-    }));
+    return ANSWERS.map((answer) => {
+      const chance = chances.get(answer.id) ?? 0;
+      return { answer, chance, percent: Math.round(chance * 100) };
+    });
+  }
+  function successChance(pick) {
+    return oddsFor(pick).filter(({ answer }) => answer.family === "yes").reduce((sum, { chance }) => sum + chance, 0);
   }
 
   // src/core/room-state.ts
   var HISTORY_LIMIT = 50;
+  function diceOf(roll) {
+    if (roll.foe && roll.foe.length > 0) {
+      const me = roll.second === void 0 ? [roll.face] : [roll.face, roll.second];
+      return { foe: roll.foe, me, foeChosen: highestIndex(roll.foe), meChosen: highestIndex(me) };
+    }
+    if (roll.second === void 0) return { foe: [], me: [roll.final], foeChosen: null, meChosen: 0 };
+    const low = roll.cursed === true && !roll.luckUsed;
+    const firstWins = low ? roll.face <= roll.second : roll.face >= roll.second;
+    return { foe: [], me: [roll.face, roll.second], foeChosen: null, meChosen: firstWins ? 0 : 1 };
+  }
   function emptyRoom() {
     return { luck: 0, pending: null, history: [] };
   }
@@ -158,18 +194,25 @@
     if (state.pending) return { ok: false, reason: "pending" };
     if (req.luckUsed && state.luck < 1) return { ok: false, reason: "no-luck" };
     const cursed = state.curse === true;
-    const pick = pickFor(req.luckUsed, cursed);
-    if (pick !== "one" && req.second === void 0) return { ok: false, reason: "no-second" };
-    const second = pick === "one" ? void 0 : req.second;
-    const final = finalFace(req.face, second, pick);
+    const count = diceCount(pickFor(req.luckUsed, cursed));
+    if (count.me === 2 && req.second === void 0) return { ok: false, reason: "no-second" };
+    if (req.foe.length < count.foe) return { ok: false, reason: "no-foe" };
+    const second = count.me === 2 ? req.second : void 0;
+    const foe = req.foe.slice(0, count.foe);
+    const mine = second === void 0 ? [req.face] : [req.face, second];
+    const final = mine[highestIndex(mine)];
+    const foeFinal = foe[highestIndex(foe)];
     const pending = {
       id: req.id,
       face: req.face,
       ...second === void 0 ? {} : { second },
+      foe,
+      foeFinal,
       luckUsed: req.luckUsed,
       ...cursed ? { cursed: true } : {},
+      ...req.encounter ? { encounter: true } : {},
       final,
-      answerId: answerForFace(final).id,
+      answerId: answerForDiff(final - foeFinal).id,
       rolledAt: req.rolledAt,
       afterIndex: req.afterIndex
     };
@@ -242,8 +285,12 @@
   function isObject(v) {
     return typeof v === "object" && v !== null;
   }
+  function isFace(v) {
+    return typeof v === "number" && Number.isInteger(v) && v >= 1 && v <= DIE_FACES;
+  }
   function isRoll(v) {
-    return isObject(v) && typeof v.id === "string" && typeof v.face === "number" && typeof v.final === "number" && (v.second === void 0 || typeof v.second === "number" && v.second >= 1 && v.second <= DIE_FACES) && typeof v.luckUsed === "boolean" && (v.cursed === void 0 || typeof v.cursed === "boolean") && typeof v.answerId === "string" && typeof v.rolledAt === "number" && v.final >= 1 && v.final <= DIE_FACES;
+    return isObject(v) && typeof v.id === "string" && typeof v.face === "number" && typeof v.final === "number" && (v.second === void 0 || isFace(v.second)) && // 상대의 눈은 함께 있어야 합니다. 둘 다 없으면 예전 규칙(혼자 굴림)의 기록입니다.
+    (v.foe === void 0 && v.foeFinal === void 0 || Array.isArray(v.foe) && v.foe.length >= 1 && v.foe.length <= 2 && v.foe.every(isFace) && isFace(v.foeFinal)) && typeof v.luckUsed === "boolean" && (v.cursed === void 0 || typeof v.cursed === "boolean") && (v.encounter === void 0 || typeof v.encounter === "boolean") && typeof v.answerId === "string" && typeof v.rolledAt === "number" && v.final >= 1 && v.final <= DIE_FACES;
   }
   function isPending(v) {
     return isRoll(v) && typeof v.afterIndex === "number";
@@ -253,47 +300,51 @@
   }
 
   // src/core/stage-state.ts
+  var THEME_IDS = ["default", "romance", "academy", "fantasy", "battle", "noir", "east"];
   var DEFAULT_SCENE = {
     theme: "default",
-    full: "big",
+    full: "always",
     foe: { portrait: null, line: null },
     me: { portrait: "f", attempt: null }
   };
   var JOURNEY_DOTS = 8;
   function toStageRoll(pending) {
-    const base = {
-      id: pending.id,
-      final: pending.final,
-      answerId: pending.answerId,
-      foeChosen: null,
-      foeFinal: null,
-      big: pending.luckUsed || pending.cursed === true
-    };
-    if (pending.second === void 0) return { ...base, faces: [pending.final], sides: ["me"], chosen: 0, mark: "none" };
-    const low = pending.cursed === true && !pending.luckUsed;
-    const firstWins = low ? pending.face <= pending.second : pending.face >= pending.second;
+    const dice = diceOf(pending);
+    const foeCount = dice.foe.length;
+    const pick = pickFor(pending.luckUsed, pending.cursed === true);
+    const extra = dice.me.length + foeCount > (foeCount > 0 ? 2 : 1);
     return {
-      ...base,
-      faces: [pending.face, pending.second],
-      sides: ["me", "me"],
-      chosen: firstWins ? 0 : 1,
-      mark: pending.luckUsed ? "bet" : low ? "curse" : "none"
+      id: pending.id,
+      faces: [...dice.foe, ...dice.me],
+      sides: [...dice.foe.map(() => "foe"), ...dice.me.map(() => "me")],
+      chosen: foeCount + dice.meChosen,
+      foeChosen: dice.foeChosen,
+      final: pending.final,
+      foeFinal: pending.foe ? pending.foeFinal ?? null : null,
+      answerId: pending.answerId,
+      mark: !extra ? "none" : pick === "high" ? "bet" : pick === "low" ? "curse" : "none",
+      big: pending.luckUsed || pending.cursed === true || pending.encounter === true
     };
+  }
+  function lineupFor(bet, cursed) {
+    const count = diceCount(pickFor(bet, cursed));
+    return [...Array(count.foe).fill("foe"), ...Array(count.me).fill("me")];
   }
   function toStageState(room, view) {
     const bet = view.bet && room.luck > 0;
     const cursed = room.curse === true;
     const encounter = view.encounter ?? null;
-    const dice = pickFor(bet, cursed) === "one" ? 1 : 2;
+    const lineup = lineupFor(bet, cursed);
     return {
       luck: room.luck,
       bet,
       cursed,
-      dice,
-      lineup: dice === 1 ? ["me"] : ["me", "me"],
+      // 예전 판이 읽는 값입니다. 맞굴림에서는 늘 둘 이상이라 2입니다. 판은 lineup으로 옮겨 갑니다.
+      dice: lineup.length >= 2 ? 2 : 1,
+      lineup,
       can: room.pending ? "pending" : view.can,
       pending: room.pending ? toStageRoll(room.pending) : null,
-      journey: room.history.filter((record) => record.outcome === "sent").slice(-JOURNEY_DOTS).map((record) => ({ final: record.final, answerId: record.answerId })),
+      journey: room.history.filter((record) => record.outcome === "sent").slice(-JOURNEY_DOTS).map((record) => ({ final: record.final, foeFinal: record.foe ? record.foeFinal ?? null : null, answerId: record.answerId })),
       encounter: encounter ? { id: encounter.id, kind: encounter.kind, level: encounter.level, fx: encounter.fx, raisedAt: encounter.raisedAt } : null,
       scene: view.scene ?? DEFAULT_SCENE
     };
@@ -465,6 +516,15 @@
     if (paragraphs.length > 0) return paragraphs.join("\n");
     return textNodes(item).filter((node) => !node.parentElement?.closest("button")).map((node) => (node.nodeValue ?? "").trim()).join("\n");
   }
+  function lastAvatar(item) {
+    const images = item.querySelectorAll(ZETA.avatarImage);
+    return images[images.length - 1] ?? null;
+  }
+  function avatarUrl(img) {
+    if ((img.getAttribute("src") ?? "").trim() === "" && !img.currentSrc) return null;
+    const url = img.currentSrc || img.src;
+    return /^(https?:|data:image\/)/i.test(url) ? url : null;
+  }
   function textNodes(root) {
     const walker = root.ownerDocument.createTreeWalker(
       root,
@@ -560,13 +620,16 @@ b { font-weight: 600; font-variant-numeric: tabular-nums; color: rgba(255, 255, 
     const host = wrap.previousElementSibling;
     if (host?.localName !== OURS.badgeHost) return;
     const name = answerById(record?.answerId ?? answerId).name;
-    const label = record ? `${name}|${record.final}` : name;
+    const foe = record?.foe && record.foeFinal !== void 0 ? record.foeFinal : null;
+    const eyes = !record ? "" : foe === null ? String(record.final) : `${foe} 대 ${record.final}`;
+    const label = record ? `${name}|${eyes}` : name;
     if (host.getAttribute("data-label") === label) return;
     host.setAttribute("data-label", label);
-    host.setAttribute("title", record ? `주사위 ${record.final} · ${name}` : `주사위 · ${name}`);
+    const title = !record ? "주사위" : foe === null ? `주사위 ${record.final}` : `상대 ${foe} 대 나 ${record.final}`;
+    host.setAttribute("title", `${title} · ${name}`);
     const badge = host.shadowRoot?.querySelector(".badge");
     if (badge) {
-      badge.innerHTML = diceIcon() + `<span>${name}</span>` + (record ? `<b>${record.final}</b>` : "");
+      badge.innerHTML = diceIcon() + `<span>${name}</span>` + (record ? `<b>${eyes}</b>` : "");
     }
   }
 
@@ -1146,8 +1209,9 @@ button[data-level="weak"]::after { background: #1c1c1e; box-shadow: 0 0 0 2px #1
         };
       case "rolling": {
         const die = `<div class="die" data-state="rolling">${dieFace()}<b></b></div>`;
+        const side = (who, label) => `<div class="side" data-side="${who}"><div class="dice">${die}</div><span class="who">${label}</span></div>`;
         return {
-          main: `<div class="result">${view.dice === 2 ? `<div class="dice-pair">${die}${die}</div>` : die}<div class="result-text"><p class="answer waiting">굴리는 중이에요</p></div></div>`,
+          main: `<div class="result"><div class="duel">${side("foe", "상대")}<span class="vs">대</span>${side("me", "나")}</div><div class="result-text"><p class="answer waiting">굴리는 중이에요</p></div></div>`,
           foot: ""
         };
       }
@@ -1156,61 +1220,76 @@ button[data-level="weak"]::after { background: #1c1c1e; box-shadow: 0 0 0 2px #1
     }
   }
   function readyTitle(bet, cursed) {
-    const success = oddsFor(pickFor(bet, cursed)).filter(({ answer }) => answer.id.startsWith("yes")).reduce((sum, { percent }) => sum + percent, 0);
-    return `<span class="summary"><b>성공 ${success}%</b><span class="fail">실패 ${100 - success}%</span></span>`;
+    const success = Math.round(successChance(pickFor(bet, cursed)) * 100);
+    return `<span class="summary"><b>성공 ${success}%</b><span class="fail">실패 ${100 - success}%</span><span class="how">상대와 맞굴림</span></span>`;
   }
   function readyMain(luck, bet, cursed) {
     const base = new Map(oddsFor("one").map((o) => [o.answer.id, o.percent]));
     const odds = oddsFor(pickFor(bet, cursed)).reverse();
     const split = odds.map(({ answer, percent }) => `<i data-tier="${answer.id}" data-width="${percent}"></i>`).join("");
     const rows = odds.map(({ answer, percent }) => {
-      const faces = answer.from === answer.to ? `${answer.from}` : `${answer.from}~${answer.to}`;
       const flags = (percent === 0 ? " data-zero" : "") + (percent !== base.get(answer.id) ? " data-changed" : "");
-      return `<li${flags}><span class="name">${answer.name}</span><span class="faces">${faces}</span><span class="pct">${percent}%</span></li>`;
+      return `<li${flags}><span class="name">${answer.name}</span><span class="range">${diffRange(answer)}</span><span class="pct">${percent}%</span></li>`;
     }).join("");
     const pips = Array.from({ length: MAX_LUCK }, (_, i) => {
       const owned = i < luck;
       const svg = luckPip(owned);
       return bet && i === luck - 1 ? svg.replace('class="pip"', 'class="pip" data-spent') : svg;
     }).join("");
-    const curse = !cursed ? "" : `<p class="curse" data-lifted="${bet}">` + (bet ? "건 운이 액운을 씻어요. 주사위 하나만 굴려요." : "액운이 붙었어요. 주사위 둘 가운데 낮은 눈을 써요.") + `</p>`;
+    const curse = !cursed ? "" : `<p class="curse" data-lifted="${bet}">` + (bet ? "건 운이 액운을 씻어요. 하나씩 굴려요." : "액운이 붙었어요. 상대 주사위가 하나 더 올라와요.") + `</p>`;
     const betLabel = cursed ? bet ? "운으로 액운을 씻어요" : "운 하나로 액운 씻기" : bet ? "운 하나 걸었어요" : "운 하나 걸기";
     const hint = luckHint(luck, bet, cursed);
-    return `<div class="split" aria-hidden="true">${split}</div><ol class="odds" aria-label="결과별 확률">${rows}</ol>${curse}<div class="luck"><div class="luck-count"><span class="label">운</span><span class="pips" role="img" aria-label="운 ${luck}개, 최대 ${MAX_LUCK}개">${pips}</span></div><p class="luck-hint" title="${hint.full}">${hint.short}</p><button type="button" class="bet" data-action="toggle-bet" aria-pressed="${bet}"${luck < 1 ? " disabled" : ""}>${betLabel}</button></div>`;
+    const explain = "내 눈에서 상대 눈을 뺀 차이로 정해요. 같은 눈이면 겨우 성공이에요.";
+    return `<div class="split" aria-hidden="true">${split}</div><ol class="odds" aria-label="내 눈에서 상대 눈을 뺀 차이별 확률" title="${explain}">${rows}</ol>${curse}<div class="luck"><div class="luck-count"><span class="label">운</span><span class="pips" role="img" aria-label="운 ${luck}개, 최대 ${MAX_LUCK}개">${pips}</span></div><p class="luck-hint" title="${hint.full}">${hint.short}</p><button type="button" class="bet" data-action="toggle-bet" aria-pressed="${bet}"${luck < 1 ? " disabled" : ""}>${betLabel}</button></div>`;
   }
   function luckHint(luck, bet, cursed) {
-    return cursed ? bet ? { short: "운과 액운이 서로 지워져요.", full: "운과 액운이 서로 지워져요. 건 운은 굴리는 순간 써요." } : { short: "액운은 보내면 사라져요.", full: "액운은 이 굴림의 메시지를 보내면 사라져요." } : bet ? { short: "하나 더 굴려 높은 눈을 써요.", full: "주사위를 하나 더 굴려 높은 눈을 써요. 건 운은 굴리는 순간 써요." } : luck < 1 ? {
+    return cursed ? bet ? { short: "운과 액운이 서로 지워져요.", full: "운과 액운이 서로 지워져요. 건 운은 굴리는 순간 써요." } : { short: "액운은 보내면 사라져요.", full: "액운은 이 굴림의 메시지를 보내면 사라져요." } : bet ? { short: "내 주사위가 하나 더 올라와요.", full: "내 쪽에 주사위를 하나 더 굴려 높은 눈을 써요. 건 운은 굴리는 순간 써요." } : luck < 1 ? {
       short: "아까운 실패나 대성공을 보내면 얻어요.",
       full: "아까운 실패나 대성공이 나온 메시지를 보내면 운을 하나 얻어요. 날마다 하나는 채워져요."
-    } : { short: "걸면 하나 더 굴려 높은 눈을 써요.", full: "운을 걸면 주사위를 하나 더 굴려 높은 눈을 써요." };
+    } : { short: "걸면 내 주사위가 하나 더 올라와요.", full: "운을 걸면 내 쪽에 주사위를 하나 더 굴려 높은 눈을 써요." };
+  }
+  function critOf(pending) {
+    return pending.answerId === "yes-and" ? "high" : pending.answerId === "no-and" ? "low" : "";
   }
   function resultMain(pending, luck) {
     const answer = answerById(pending.answerId);
-    const crit = pending.final === 12 ? "high" : pending.final === 1 ? "low" : "";
-    const detail = rollDetail(pending);
-    const critLabel = crit === "high" ? " · 가장 좋은 눈" : crit === "low" ? " · 가장 나쁜 눈" : "";
-    const gain = answer.curse ? `<p class="gain">이 메시지를 보내면 다음 굴림에 액운이 붙어요. 주사위 둘 가운데 낮은 눈을 쓰게 돼요.</p>` : answer.luck > 0 ? `<p class="gain">${luck < MAX_LUCK ? "이 메시지를 보내면 운을 하나 얻어요." : "운은 이미 가득 찼어요."}</p>` : "";
-    return `<div class="result">${diceMarkup(pending, crit)}<div class="result-text"><p class="answer">${answer.name}</p><p class="detail">${detail}${critLabel}</p><p class="note">${answer.note}</p>${gain}</div></div>`;
+    const crit = critOf(pending);
+    const dice = diceOf(pending);
+    const gain = answer.curse ? `<p class="gain">이 메시지를 보내면 다음 굴림에 액운이 붙어요. 상대 주사위가 하나 더 올라와요.</p>` : answer.luck > 0 ? `<p class="gain">${luck < MAX_LUCK ? "이 메시지를 보내면 운을 하나 얻어요." : "운은 이미 가득 찼어요."}</p>` : "";
+    const picture = dice.foe.length > 0 ? duelMarkup(dice, crit) : soloMarkup(pending, dice, crit);
+    return `<div class="result">${picture}<div class="result-text"><p class="answer">${answer.name}</p><p class="detail">${rollDetail(pending, dice)}</p><p class="note">${answer.note}</p>${gain}</div></div>`;
   }
-  function rollDetail(pending) {
+  function rollDetail(pending, dice) {
+    if (dice.foe.length > 0) {
+      const foeFinal = dice.foe[dice.foeChosen ?? 0];
+      const line = `${foeFinal} 대 ${pending.final} · 차이 ${signedDiff(pending.final - foeFinal)}`;
+      if (dice.foe.length > 1) return `${line} · 액운으로 상대 주사위가 둘`;
+      if (dice.me.length > 1) return `${line} · 운으로 내 주사위가 둘`;
+      if (pending.cursed && pending.luckUsed) return `${line} · 운으로 액운을 씻었어요`;
+      return line;
+    }
     if (pending.second !== void 0) {
-      const which = pickedLow(pending) ? "낮은" : "높은";
+      const which = pending.cursed === true && !pending.luckUsed ? "낮은" : "높은";
       return pending.face === pending.second ? `눈 ${pending.face} · ${pending.second}` : `눈 ${pending.face} · ${pending.second} 가운데 ${which} ${pending.final}`;
     }
     if (pending.cursed && pending.luckUsed) return `눈 ${pending.final} · 운으로 액운을 씻었어요`;
     if (pending.luckUsed) return `눈 ${pending.face} + 운 1 = ${pending.final}`;
     return `눈 ${pending.final}`;
   }
-  function pickedLow(pending) {
-    return pending.cursed === true && !pending.luckUsed;
+  function dieMarkup(face, attrs) {
+    return `<div class="die"${attrs}>${dieFace()}<b>${face}</b></div>`;
   }
-  function diceMarkup(pending, crit) {
-    if (pending.second === void 0) {
-      return `<div class="die" data-crit="${crit}">${dieFace()}<b>${pending.final}</b></div>`;
-    }
-    const firstWins = pickedLow(pending) ? pending.face <= pending.second : pending.face >= pending.second;
-    const die = (face, chosen) => `<div class="die" ${chosen ? `data-crit="${crit}"` : "data-dropped"}>${dieFace()}<b>${face}</b></div>`;
-    return `<div class="dice-pair">${die(pending.face, firstWins)}${die(pending.second, !firstWins)}</div>`;
+  function duelMarkup(dice, crit) {
+    const side = (who, faces, chosen, label) => {
+      const shown = faces.map((face, i) => dieMarkup(face, i !== chosen ? " data-dropped" : who === "me" && crit ? ` data-crit="${crit}"` : "")).join("");
+      return `<div class="side" data-side="${who}"><div class="dice">${shown}</div><span class="who">${label}</span></div>`;
+    };
+    return `<div class="duel">${side("foe", dice.foe, dice.foeChosen, "상대")}<span class="vs">대</span>${side("me", dice.me, dice.meChosen, "나")}</div>`;
+  }
+  function soloMarkup(pending, dice, crit) {
+    if (dice.me.length === 1) return dieMarkup(pending.final, ` data-crit="${crit}"`);
+    const shown = dice.me.map((face, i) => dieMarkup(face, i === dice.meChosen ? ` data-crit="${crit}"` : " data-dropped"));
+    return `<div class="dice-pair">${shown.join("")}</div>`;
   }
   var STATUS_TEXT = {
     inserting: "입력창에 지문을 붙이고 있어요.",
@@ -1234,6 +1313,12 @@ button[data-level="weak"]::after { background: #1c1c1e; box-shadow: 0 0 0 2px #1
   }
   function announceText(pending) {
     const answer = answerById(pending.answerId);
+    const dice = diceOf(pending);
+    if (dice.foe.length > 0) {
+      const foeFinal = dice.foe[dice.foeChosen ?? 0];
+      const pair2 = dice.foe.length > 1 ? ` (상대 주사위 둘: ${dice.foe.join(", ")})` : dice.me.length > 1 ? ` (내 주사위 둘: ${dice.me.join(", ")})` : "";
+      return `주사위 결과 상대 ${foeFinal} 대 나 ${pending.final}${pair2}, 차이 ${signedDiff(pending.final - foeFinal)}, ${answer.name}. ${answer.note}`;
+    }
     const pair = pending.second === void 0 ? "" : ` (주사위 둘: ${pending.face}, ${pending.second})`;
     return `주사위 결과 ${pending.final}${pair}, ${answer.name}. ${answer.note}`;
   }
@@ -1251,7 +1336,8 @@ button[data-level="weak"]::after { background: #1c1c1e; box-shadow: 0 0 0 2px #1
   function stripParts(pending, status) {
     const answer = answerById(pending.answerId);
     const action = status === "inserted" || status === "present" ? { id: "ask-drop", label: "내려놓기" } : status === "missing" || status === "copied" || status === "manual" ? { id: "reinsert", label: "다시 붙이기" } : null;
-    return { eyes: String(pending.final), name: answer.name, tier: answer.id, text: TEXT[status], action };
+    const foeEyes = pending.foe && pending.foeFinal !== void 0 ? String(pending.foeFinal) : null;
+    return { eyes: String(pending.final), foeEyes, name: answer.name, tier: answer.id, text: TEXT[status], action };
   }
   var STRIP_CSS = `
 :host {
@@ -1289,9 +1375,13 @@ button:focus-visible { outline: 2px solid var(--zd-accent, #5B33F0); outline-off
   position: absolute; inset: 0; display: grid; place-items: center; padding-top: 2px;
   font-size: 11.5px; font-weight: 700; color: #fff; font-variant-numeric: tabular-nums; letter-spacing: -0.03em;
 }
-/* 1은 패널의 결과 화면처럼 어두운 면으로 보입니다. */
-.strip[data-tier="no-and"] .die { color: rgba(255, 255, 255, 0.16); }
-.strip[data-tier="no-and"] .die b { color: rgba(255, 255, 255, 0.85); }
+/* 두 눈을 "상대 대 나"로 붙여 둡니다. 상대의 주사위는 강조색 대신 무채색입니다. */
+.pair { display: inline-flex; align-items: center; gap: 4px; }
+.vs { color: var(--muted); font-size: 12px; }
+.die[data-side="foe"] { color: rgba(255, 255, 255, 0.22); }
+/* 대실패는 패널의 결과 화면처럼 내 주사위가 어두운 면으로 보입니다. */
+.strip[data-tier="no-and"] .die[data-side="me"] { color: rgba(255, 255, 255, 0.16); }
+.strip[data-tier="no-and"] .die[data-side="me"] b { color: rgba(255, 255, 255, 0.85); }
 .name { font-weight: 650; letter-spacing: -0.01em; }
 .text { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--muted); }
 .text::before { content: "·"; margin-right: 8px; color: rgba(255, 255, 255, 0.3); }
@@ -1355,7 +1445,10 @@ button:focus-visible { outline: 2px solid var(--zd-accent, #5B33F0); outline-off
       if (key === this.last) return;
       this.last = key;
       this.strip.dataset.tier = parts.tier;
-      this.strip.innerHTML = `<button type="button" class="body" data-action="details" title="판정 자세히 보기" aria-label="주사위 ${parts.eyes}, ${parts.name}. ${parts.text}. 눌러서 자세히 보기"><span class="die">${dieFace()}<b>${parts.eyes}</b></span><span class="name">${parts.name}</span><span class="text">${parts.text}</span></button>` + (parts.action ? `<button type="button" class="act" data-action="${parts.action.id}">${parts.action.label}</button>` : "");
+      const die = (side, eyes) => `<span class="die" data-side="${side}">${dieFace()}<b>${eyes}</b></span>`;
+      const dice = parts.foeEyes === null ? die("me", parts.eyes) : `<span class="pair">${die("foe", parts.foeEyes)}<span class="vs">대</span>${die("me", parts.eyes)}</span>`;
+      const said = parts.foeEyes === null ? `주사위 ${parts.eyes}` : `상대 ${parts.foeEyes} 대 나 ${parts.eyes}`;
+      this.strip.innerHTML = `<button type="button" class="body" data-action="details" title="판정 자세히 보기" aria-label="${said}, ${parts.name}. ${parts.text}. 눌러서 자세히 보기">` + dice + `<span class="name">${parts.name}</span><span class="text">${parts.text}</span></button>` + (parts.action ? `<button type="button" class="act" data-action="${parts.action.id}">${parts.action.label}</button>` : "");
     }
     /** 한 번 밝아집니다. */
     flash() {
@@ -1400,6 +1493,9 @@ header { display: flex; align-items: center; justify-content: space-between; mar
 .summary b { font-weight: 700; }
 .summary .fail { color: var(--muted); font-weight: 500; }
 .summary .fail::before { content: "·"; margin-right: 8px; color: rgba(255, 255, 255, 0.3); }
+/* 굴리기 전 화면의 머리 끝: 이 판정이 상대와의 맞굴림이라는 짧은 안내 */
+.summary .how { color: var(--muted); font-size: 12px; font-weight: 500; }
+.summary .how::before { content: "·"; margin-right: 8px; color: rgba(255, 255, 255, 0.3); }
 button { font: inherit; color: inherit; cursor: pointer; }
 button:focus-visible { outline: 2px solid var(--zd-accent, #5B33F0); outline-offset: 2px; }
 button:disabled { cursor: default; opacity: 0.4; }
@@ -1421,12 +1517,12 @@ button:disabled { cursor: default; opacity: 0.4; }
 .split i[data-tier="no-but"] { background: rgba(255, 255, 255, 0.24); }
 .split i[data-tier="no"] { background: rgba(255, 255, 255, 0.16); }
 .split i[data-tier="no-and"] { background: rgba(255, 255, 255, 0.1); border-right: 0; }
-/* 등급마다 이름, 눈, 확률. 석 줄 두 칸으로 놓아 높이를 줄였습니다. 윗줄이 성공 쪽, 아랫줄이 실패 쪽입니다. */
+/* 등급마다 이름, 차이 구간, 확률. 석 줄 두 칸으로 놓아 높이를 줄였습니다. 윗줄이 성공 쪽, 아랫줄이 실패 쪽입니다. */
 .odds { list-style: none; padding: 0; margin-top: 8px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px 10px; }
 .odds li { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 6px; row-gap: 1px; align-items: baseline; min-width: 0; }
 .odds .name { grid-column: 1 / -1; white-space: nowrap; font-size: 12.5px; }
-.odds .faces, .odds .pct { font-size: 12px; font-variant-numeric: tabular-nums; }
-.odds .faces { color: var(--muted); }
+.odds .range, .odds .pct { font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.odds .range { color: var(--muted); }
 .odds .pct { color: rgba(255, 255, 255, 0.82); }
 .odds li[data-zero] { color: var(--muted); }
 .odds li[data-changed] .pct { font-weight: 700; color: var(--text); }
@@ -1462,7 +1558,7 @@ button:disabled { cursor: default; opacity: 0.4; }
 .message { font-size: 14px; font-weight: 600; }
 .sub { margin-top: 4px; color: var(--muted); font-size: 12.5px; }
 
-.result { display: flex; align-items: center; gap: 14px; padding: 4px 0 2px; }
+.result { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; padding: 4px 0 2px; }
 .die { position: relative; flex: none; width: 64px; height: 64px; color: var(--zd-accent, #5B33F0); }
 .die svg { position: absolute; inset: 0; width: 100%; height: 100%; }
 .die b {
@@ -1485,8 +1581,18 @@ button:disabled { cursor: default; opacity: 0.4; }
   45% { transform: translateX(4px) rotate(3deg); }
   70% { transform: translateX(-2px); }
 }
-.result-text { min-width: 0; }
-/* 운을 건 굴림: 주사위 두 개를 나란히, 쓰지 않은 쪽은 작고 흐리게 */
+.result-text { flex: 1 1 140px; min-width: 0; }
+/* 맞굴림: 왼쪽이 상대, 오른쪽이 나. 주사위 아래에 주인을 적습니다. 상대의 주사위는 강조색 대신 무채색입니다. */
+.duel { display: flex; align-items: flex-start; gap: 6px; flex: none; }
+.side { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.side .dice { display: flex; align-items: center; gap: 2px; }
+.duel .die { width: 48px; height: 48px; }
+.duel .die b { font-size: 18px; padding-top: 5px; }
+.side[data-side="foe"] .die { color: rgba(255, 255, 255, 0.3); }
+.side .die[data-dropped] { color: rgba(255, 255, 255, 0.16); }
+.who { color: var(--muted); font-size: 11px; }
+.vs { align-self: center; margin-bottom: 14px; color: var(--muted); font-size: 12px; }
+/* 예전 규칙(혼자 굴림)으로 운을 건 굴림: 주사위 두 개를 나란히, 쓰지 않은 쪽은 작고 흐리게 */
 .dice-pair { display: flex; align-items: center; gap: 4px; flex: none; }
 .dice-pair .die { width: 50px; height: 50px; }
 .dice-pair .die b { font-size: 19px; padding-top: 5px; }
@@ -1592,11 +1698,11 @@ button:disabled { cursor: default; opacity: 0.4; }
     }
     /**
      * 주사위를 굴리는 연출입니다. 숫자가 점점 느리게 바뀌다가 멈춥니다. 연출을 줄이는 설정이면 건너뜁니다.
-     * 운을 건 굴림(second가 있음)은 주사위 두 개가 함께 돕니다.
+     * 상대와 내 주사위 하나씩, 숫자 둘이 함께 돕니다. 하나 더 올라간 주사위는 결과 화면에서 보여 줍니다.
      */
     async playRoll(roll, reducedMotion) {
       if (reducedMotion) return;
-      this.render({ kind: "rolling", dice: roll.second === void 0 ? 1 : 2 });
+      this.render({ kind: "rolling" });
       const numbers = [...this.main.querySelectorAll(".die b")];
       let shown = roll.final;
       let due = performance.now();
@@ -1608,6 +1714,196 @@ button:disabled { cursor: default; opacity: 0.4; }
         due += delay;
         await new Promise((resolve) => setTimeout(resolve, Math.max(0, due - performance.now())));
       }
+    }
+  };
+
+  // src/core/scene-prefs.ts
+  var ME_PORTRAIT_KEY = "me-portrait";
+  var STAGE_FULL_KEY = "stage-full";
+  var THEME_KEY_PREFIX = "theme:";
+  var themeKey = (roomId) => THEME_KEY_PREFIX + roomId;
+  var FULL_MODES = ["always", "off"];
+  var DEFAULT_FULL = "always";
+  var ME_PORTRAITS = ["f", "m"];
+  function normalizeTheme(value) {
+    return THEME_IDS.includes(value) ? value : DEFAULT_SCENE.theme;
+  }
+  function normalizeFull(value) {
+    return FULL_MODES.includes(value) ? value : DEFAULT_FULL;
+  }
+  function normalizePortrait(value) {
+    return ME_PORTRAITS.includes(value) ? value : DEFAULT_SCENE.me.portrait;
+  }
+  function scenePrefKeys(roomId) {
+    return roomId ? [ME_PORTRAIT_KEY, STAGE_FULL_KEY, themeKey(roomId)] : [ME_PORTRAIT_KEY, STAGE_FULL_KEY];
+  }
+  function readScenePrefs(items, roomId) {
+    return {
+      theme: roomId ? normalizeTheme(items[themeKey(roomId)]) : DEFAULT_SCENE.theme,
+      full: normalizeFull(items[STAGE_FULL_KEY]),
+      portrait: normalizePortrait(items[ME_PORTRAIT_KEY])
+    };
+  }
+  function isScenePrefKey(key, roomId) {
+    return key === ME_PORTRAIT_KEY || key === STAGE_FULL_KEY || roomId !== null && key === themeKey(roomId);
+  }
+
+  // src/core/scene-text.ts
+  var FOE_LINE_CHARS = 64;
+  var ATTEMPT_CHARS = 120;
+  var ELLIPSIS = "…";
+  var SENTENCE_END = /(?<=[.!?…~。]["'”’」』)\]]*)\s+/u;
+  var chars = (text) => Array.from(text);
+  function splitSentences(text) {
+    return text.split(/\n+/).map((paragraph) => paragraph.replace(/\s+/g, " ").trim()).filter(Boolean).flatMap((paragraph) => paragraph.split(SENTENCE_END)).map((sentence) => sentence.trim()).filter(Boolean);
+  }
+  function withLeadingEllipsis(text) {
+    return /^(…|\.\.)/.test(text) ? text : ELLIPSIS + " " + text;
+  }
+  function foeLine(text, max = FOE_LINE_CHARS) {
+    const sentences = splitSentences(text);
+    if (sentences.length === 0) return null;
+    const kept = [];
+    let length = 0;
+    for (let i = sentences.length - 1; i >= 0; i--) {
+      const sentence = sentences[i];
+      const add = chars(sentence).length + (kept.length > 0 ? 1 : 0);
+      if (length + add > max) break;
+      kept.unshift(sentence);
+      length += add;
+    }
+    if (kept.length === sentences.length) return kept.join(" ");
+    if (kept.length > 0) return withLeadingEllipsis(kept.join(" "));
+    const last = chars(sentences[sentences.length - 1]);
+    let tail = last.slice(last.length - max).join("");
+    const space = tail.indexOf(" ");
+    if (space >= 0 && space < max / 4) tail = tail.slice(space + 1);
+    return ELLIPSIS + tail;
+  }
+  function attemptText(value, max = ATTEMPT_CHARS) {
+    const text = stripVerdicts(value).replace(/\s+/g, " ").trim();
+    if (text === "") return null;
+    const all = chars(text);
+    if (all.length <= max) return text;
+    let head = all.slice(0, max).join("");
+    const space = head.lastIndexOf(" ");
+    if (space > max * 0.75) head = head.slice(0, space);
+    head = head.trimEnd() + ELLIPSIS;
+    const stars = (head.match(/\*/g) ?? []).length;
+    return stars % 2 === 1 ? head + "*" : head;
+  }
+
+  // src/frame/scene-watch.ts
+  var ATTEMPT_DELAY_MS = 300;
+  function readFoe(doc) {
+    const items = listMessageItems(doc).filter((item) => messageIndex(item) >= 0).sort((a, b) => messageIndex(a) - messageIndex(b));
+    let end = items.length - 1;
+    while (end >= 0 && isUserMessage(items[end])) end--;
+    if (end < 0) return null;
+    const group = [];
+    let asked = null;
+    for (let i = end; i >= 0; i--) {
+      const item = items[i];
+      const next = group[0];
+      if (isUserMessage(item)) {
+        asked = item;
+        break;
+      }
+      if (next && messageIndex(next) - messageIndex(item) !== 1) break;
+      group.unshift(item);
+    }
+    let avatar = null;
+    for (let i = group.length - 1; i >= 0 && !avatar; i--) avatar = lastAvatar(group[i]);
+    return {
+      portrait: avatar ? avatarUrl(avatar) : null,
+      line: foeLine(group.map(messageText).filter(Boolean).join("\n")),
+      // 뒤에 내 메시지가 있으면 이 턴은 이미 끝났습니다.
+      generating: end === items.length - 1 && isGenerating(doc, asked)
+    };
+  }
+  var SceneWatch = class {
+    constructor(host) {
+      this.host = host;
+    }
+    host;
+    roomId = null;
+    /** 저장소에서 읽은 설정 값 그대로. 바뀐 키만 덮어쓰고 설정은 그때마다 다시 셈합니다. */
+    stored = {};
+    prefs = readScenePrefs({}, null);
+    foe = { portrait: null, line: null };
+    attempt = null;
+    timer;
+    /** 판에 넘길 장면 */
+    current() {
+      const words = this.prefs.full !== "off";
+      return {
+        theme: this.prefs.theme,
+        full: this.prefs.full,
+        foe: { portrait: this.foe.portrait, line: words ? this.foe.line : null },
+        me: { portrait: this.prefs.portrait, attempt: words ? this.attempt : null }
+      };
+    }
+    /** 방이 바뀌었습니다. 이 방의 테마를 읽고, 앞 방의 글은 버립니다. */
+    async setRoom(roomId) {
+      this.roomId = roomId;
+      this.cancelTyping();
+      this.foe = { portrait: null, line: null };
+      this.prefs = readScenePrefs(this.stored, roomId);
+      let items = {};
+      try {
+        items = await this.host.load(scenePrefKeys(roomId));
+      } catch {
+      }
+      if (this.roomId !== roomId) return;
+      this.stored = { ...this.stored, ...items };
+      this.prefs = readScenePrefs(this.stored, roomId);
+      this.observe();
+    }
+    /** 팝업에서 설정을 바꿨습니다. 이 방의 설정이면 판에 다시 보냅니다. */
+    onStored(key, value) {
+      if (!isScenePrefKey(key, this.roomId)) return;
+      this.stored = { ...this.stored, [key]: value };
+      this.prefs = readScenePrefs(this.stored, this.roomId);
+      this.host.changed();
+    }
+    /**
+     * 화면이 바뀔 때마다 불립니다. 마지막 답변과 입력창을 읽어 둡니다. 판에 보내는 일은 부른 쪽이 합니다.
+     * 답변을 받는 중에는 덜 나온 글이 글자마다 판에 가지 않게 지난 값을 둡니다.
+     * 입력창에 쓰는 중(기다리는 중)이면 입력창은 나중에 읽습니다.
+     */
+    observe() {
+      if (!this.roomId) return;
+      const foe = readFoe(this.host.doc);
+      if (foe === null) this.foe = { portrait: null, line: null };
+      else if (!foe.generating) this.foe = { portrait: foe.portrait, line: foe.line };
+      if (this.timer === void 0) this.attempt = this.readAttempt();
+    }
+    /** 입력창에 글을 쓰고 있습니다. 잠시 멈추면 판에 보냅니다. */
+    typed() {
+      clearTimeout(this.timer);
+      this.timer = setTimeout(() => {
+        this.timer = void 0;
+        this.refreshAttempt();
+      }, ATTEMPT_DELAY_MS);
+    }
+    /** 입력창에서 손을 뗐습니다(판이나 굴리기 버튼을 눌렀습니다). 기다리지 않고 바로 읽습니다. */
+    flush() {
+      if (this.timer === void 0) return;
+      this.cancelTyping();
+      this.refreshAttempt();
+    }
+    refreshAttempt() {
+      const next = this.readAttempt();
+      if (next === this.attempt) return;
+      this.attempt = next;
+      this.host.changed();
+    }
+    readAttempt() {
+      return attemptText(findTextarea(this.host.doc)?.value ?? "");
+    }
+    cancelTyping() {
+      clearTimeout(this.timer);
+      this.timer = void 0;
     }
   };
 
@@ -1699,6 +1995,7 @@ button:disabled { cursor: default; opacity: 0.4; }
   function connectStage(requests, republish, readyChanged = () => {
   }) {
     let ready = false;
+    let fullOpen = false;
     let lastSent;
     const waiting = /* @__PURE__ */ new Map();
     const setReady = (next) => {
@@ -1743,6 +2040,9 @@ button:disabled { cursor: default; opacity: 0.4; }
           case "stage-dismiss":
             requests.dismissEncounter();
             return;
+          case "stage-full":
+            fullOpen = message2.on;
+            return;
           case "stage-played":
             waiting.get(message2.rollId)?.();
             return;
@@ -1775,6 +2075,10 @@ button:disabled { cursor: default; opacity: 0.4; }
       played,
       skipFx() {
         void send({ type: "dice-fx-skip" });
+      },
+      fullKey(event) {
+        if (!fullOpen || event.repeat || ["Shift", "Control", "Alt", "Meta", "CapsLock"].includes(event.key)) return;
+        void send({ type: "dice-full-key" });
       }
     };
   }
@@ -1846,6 +2150,14 @@ button:disabled { cursor: default; opacity: 0.4; }
         load: (roomId) => loadValue(encounterKey(roomId)),
         save: (roomId, state) => saveValue(encounterKey(roomId), state)
       });
+      this.scene = new SceneWatch({
+        doc,
+        load: async (keys) => {
+          const values = await Promise.all(keys.map((key) => loadValue(key)));
+          return Object.fromEntries(keys.map((key, i) => [key, values[i]]));
+        },
+        changed: () => this.publish()
+      });
       watchSends(doc, () => this.pendingVerdict(), (rollId) => void this.markSent(rollId, null));
       watchAnySend(doc, (text) => this.encounter.userSent(text));
       doc.addEventListener("pointerdown", (event) => {
@@ -1854,13 +2166,17 @@ button:disabled { cursor: default; opacity: 0.4; }
       }, true);
       doc.addEventListener("keydown", (event) => {
         this.skipFx();
+        this.stage.fullKey?.(event);
         if (event.key === "Escape" && this.mode !== "closed") this.close(true);
       }, true);
       doc.addEventListener("input", () => {
         this.refreshPanel();
         this.syncStrip();
+        this.scene.typed();
         this.publish();
       }, true);
+      doc.addEventListener("focusout", () => this.scene.flush(), true);
+      doc.defaultView?.addEventListener("blur", () => this.scene.flush());
     }
     doc;
     random;
@@ -1891,6 +2207,8 @@ button:disabled { cursor: default; opacity: 0.4; }
     encounter;
     shownEncounterId = null;
     fxUntil = 0;
+    /** 여백의 장면에 넘길 것(상대의 그림과 말, 내 시도, 테마와 설정) */
+    scene;
     /* ---------- 바깥에서 부르는 것 ---------- */
     useStage(stage) {
       this.stage = stage;
@@ -1916,11 +2234,13 @@ button:disabled { cursor: default; opacity: 0.4; }
       this.maxSeenIndex = -1;
       this.sentAwaitingKey = null;
       await this.encounter.setRoom(roomId);
+      await this.scene.setRoom(roomId);
       this.sync();
     }
     /** 다른 탭이나 팝업에서 저장소가 바뀌었을 때 */
     onStoredRoom(key, value) {
       this.encounter.onStored(key, value);
+      this.scene.onStored(key, value);
       if (!this.roomId || key !== roomKey(this.roomId)) return;
       const json = JSON.stringify(value);
       if (this.ownWrites.delete(json)) return;
@@ -1944,6 +2264,7 @@ button:disabled { cursor: default; opacity: 0.4; }
       const found = scanBadges(this.doc, (key) => recordForMessage(this.room, key));
       this.followMessages(found);
       this.encounter.observe();
+      this.scene.observe();
       this.syncStrip();
       this.publish();
     }
@@ -1952,7 +2273,12 @@ button:disabled { cursor: default; opacity: 0.4; }
     publish() {
       const on = this.enabled && this.roomId !== null;
       this.stage.publish(
-        on ? toStageState(this.room, { bet: this.bet, can: this.canRoll(), encounter: this.encounter.current() }) : null
+        on ? toStageState(this.room, {
+          bet: this.bet,
+          can: this.canRoll(),
+          encounter: this.encounter.current(),
+          scene: this.scene.current()
+        }) : null
       );
     }
     /** 판에서 인카운터의 넘기기를 눌렀습니다. */
@@ -2159,12 +2485,18 @@ button:disabled { cursor: default; opacity: 0.4; }
       if (can !== "ok") return can;
       this.refill();
       const bet = this.bet && this.room.luck > 0;
-      const two = pickFor(bet, this.room.curse === true) !== "one";
+      const count = diceCount(pickFor(bet, this.room.curse === true));
+      const foe = Array.from({ length: count.foe }, () => rollFace(this.random));
+      const face = rollFace(this.random);
+      const second = count.me === 2 ? rollFace(this.random) : void 0;
+      const encounter = this.encounter.current() !== null;
       const outcome = startRoll(this.room, {
         id: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
-        face: rollFace(this.random),
-        ...two ? { second: rollFace(this.random) } : {},
+        foe,
+        face,
+        ...second === void 0 ? {} : { second },
         luckUsed: bet,
+        encounter,
         rolledAt: Date.now(),
         afterIndex: this.currentMaxIndex()
       });
@@ -2205,7 +2537,7 @@ button:disabled { cursor: default; opacity: 0.4; }
         this.panel.mount(dock);
         this.syncButton();
       }
-      this.panel.render({ kind: "rolling", dice: pending.second === void 0 ? 1 : 2 });
+      this.panel.render({ kind: "rolling" });
     }
     /**
      * 연출이 끝났습니다. 결과를 보여 주고 지문을 입력창에 붙입니다.

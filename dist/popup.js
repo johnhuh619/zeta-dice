@@ -1,6 +1,8 @@
 "use strict";
 (() => {
   // src/core/dice-table.ts
+  var DIE_FACES = 12;
+  var MAX_DIFF = DIE_FACES - 1;
   var MAX_LUCK = 3;
   var SUCCESS = "[판정: 이 시도는 성공한다. 성공에 이르는 과정은 네가 사건과 묘사로 만든다. 다만 이 답변이 끝날 때는 ";
   var FAILURE = "[판정: 이 시도는 실패한다. 실패에 이르는 과정은 네가 사건과 묘사로 만든다. 다만 이 답변이 끝날 때는 ";
@@ -12,6 +14,8 @@
       id: "no-and",
       name: "대실패",
       family: "no",
+      diffFrom: -MAX_DIFF,
+      diffTo: -8,
       from: 1,
       to: 1,
       verdict: VERDICT_FAIL,
@@ -27,6 +31,8 @@
       id: "no",
       name: "실패",
       family: "no",
+      diffFrom: -7,
+      diffTo: -3,
       from: 2,
       to: 3,
       verdict: VERDICT_FAIL,
@@ -42,6 +48,8 @@
       id: "no-but",
       name: "아까운 실패",
       family: "no",
+      diffFrom: -2,
+      diffTo: -1,
       from: 4,
       to: 5,
       verdict: VERDICT_FAIL,
@@ -57,6 +65,8 @@
       id: "yes-but",
       name: "겨우 성공",
       family: "yes",
+      diffFrom: 0,
+      diffTo: 2,
       from: 6,
       to: 8,
       verdict: VERDICT_OPEN,
@@ -72,6 +82,8 @@
       id: "yes",
       name: "성공",
       family: "yes",
+      diffFrom: 3,
+      diffTo: 7,
       from: 9,
       to: 11,
       verdict: VERDICT_CLEAN,
@@ -87,6 +99,8 @@
       id: "yes-and",
       name: "대성공",
       family: "yes",
+      diffFrom: 8,
+      diffTo: MAX_DIFF,
       from: 12,
       to: 12,
       verdict: VERDICT_CLEAN,
@@ -99,6 +113,42 @@
       curse: false
     }
   ];
+
+  // src/core/dice.ts
+  function diceCount(pick) {
+    return { foe: pick === "low" ? 2 : 1, me: pick === "high" ? 2 : 1 };
+  }
+  function answerForDiff(diff) {
+    const answer = ANSWERS.find((a) => diff >= a.diffFrom && diff <= a.diffTo);
+    if (!answer || !Number.isInteger(diff)) throw new RangeError(`차이는 -${MAX_DIFF}부터 ${MAX_DIFF} 사이여야 해요: ${diff}`);
+    return answer;
+  }
+  function signedDiff(diff) {
+    return diff > 0 ? `+${diff}` : String(diff);
+  }
+  function diffRange(answer) {
+    if (answer.diffTo >= MAX_DIFF) return `${signedDiff(answer.diffFrom)} 이상`;
+    if (answer.diffFrom <= -MAX_DIFF) return `${signedDiff(answer.diffTo)} 이하`;
+    return answer.diffFrom >= 0 ? `${signedDiff(answer.diffFrom)}~${signedDiff(answer.diffTo)}` : `${signedDiff(answer.diffTo)}~${signedDiff(answer.diffFrom)}`;
+  }
+  function oddsFor(pick) {
+    const count = diceCount(pick);
+    const top = (n, v) => (v ** n - (v - 1) ** n) / DIE_FACES ** n;
+    const chances = /* @__PURE__ */ new Map();
+    for (let me = 1; me <= DIE_FACES; me++) {
+      for (let foe = 1; foe <= DIE_FACES; foe++) {
+        const id = answerForDiff(me - foe).id;
+        chances.set(id, (chances.get(id) ?? 0) + top(count.me, me) * top(count.foe, foe));
+      }
+    }
+    return ANSWERS.map((answer) => {
+      const chance = chances.get(answer.id) ?? 0;
+      return { answer, chance, percent: Math.round(chance * 100) };
+    });
+  }
+  function successChance(pick) {
+    return oddsFor(pick).filter(({ answer }) => answer.family === "yes").reduce((sum, { chance }) => sum + chance, 0);
+  }
 
   // src/core/encounter.ts
   var ENCOUNTER_COPY = {
@@ -122,6 +172,54 @@
     }
   };
 
+  // src/core/stage-state.ts
+  var THEME_IDS = ["default", "romance", "academy", "fantasy", "battle", "noir", "east"];
+  var DEFAULT_SCENE = {
+    theme: "default",
+    full: "always",
+    foe: { portrait: null, line: null },
+    me: { portrait: "f", attempt: null }
+  };
+
+  // src/core/scene-prefs.ts
+  var ME_PORTRAIT_KEY = "me-portrait";
+  var STAGE_FULL_KEY = "stage-full";
+  var THEME_KEY_PREFIX = "theme:";
+  var themeKey = (roomId) => THEME_KEY_PREFIX + roomId;
+  var FULL_MODES = ["always", "off"];
+  var DEFAULT_FULL = "always";
+  var ME_PORTRAITS = ["f", "m"];
+  var THEME_LABELS = {
+    default: "기본",
+    romance: "로맨스",
+    academy: "학원",
+    fantasy: "판타지",
+    battle: "판타지 전투",
+    noir: "느와르",
+    east: "동양"
+  };
+  var FULL_LABELS = { always: "와이드", off: "우측" };
+  var PORTRAIT_LABELS = { f: "기본 여자", m: "기본 남자" };
+  function normalizeTheme(value) {
+    return THEME_IDS.includes(value) ? value : DEFAULT_SCENE.theme;
+  }
+  function normalizeFull(value) {
+    return FULL_MODES.includes(value) ? value : DEFAULT_FULL;
+  }
+  function normalizePortrait(value) {
+    return ME_PORTRAITS.includes(value) ? value : DEFAULT_SCENE.me.portrait;
+  }
+  function scenePrefKeys(roomId) {
+    return roomId ? [ME_PORTRAIT_KEY, STAGE_FULL_KEY, themeKey(roomId)] : [ME_PORTRAIT_KEY, STAGE_FULL_KEY];
+  }
+  function readScenePrefs(items, roomId) {
+    return {
+      theme: roomId ? normalizeTheme(items[themeKey(roomId)]) : DEFAULT_SCENE.theme,
+      full: normalizeFull(items[STAGE_FULL_KEY]),
+      portrait: normalizePortrait(items[ME_PORTRAIT_KEY])
+    };
+  }
+
   // src/popup/popup.ts
   var ENABLED_KEY = "enabled";
   var STAGE_KEY = "stage-enabled";
@@ -139,15 +237,22 @@
   var encounterLast = document.querySelector("#encounter-last");
   var encounterKey = document.querySelector("#encounter-key");
   var rules = document.querySelector("#rules");
+  var rulesHow = document.querySelector("#rules-how");
   var luck = document.querySelector("#luck");
+  var themeSelect = document.querySelector("#theme-select");
+  var themeState = document.querySelector("#theme-state");
+  var portraitPick = document.querySelector("#portrait-pick");
+  var fullPick = document.querySelector("#full-pick");
+  var fullState = document.querySelector("#full-state");
+  var percent = (chance) => `${Math.round(chance * 100)}%`;
   function renderRules() {
     if (!rules) return;
-    rules.innerHTML = [...ANSWERS].reverse().map((a) => {
-      const faces = a.from === a.to ? `${a.from}` : `${a.from}~${a.to}`;
-      return `<li><span class="faces">${faces}</span><span class="name">${a.name}</span><span class="note">${a.note}</span></li>`;
-    }).join("");
+    rules.innerHTML = [...ANSWERS].reverse().map((a) => `<li><span class="faces">${diffRange(a)}</span><span class="name">${a.name}</span><span class="note">${a.note}</span></li>`).join("");
+    if (rulesHow) {
+      rulesHow.textContent = `상대(직전 캐릭터)와 내가 주사위를 하나씩 굴려, 내 눈에서 상대 눈을 뺀 차이로 정해요. 같은 눈이면 겨우 성공이고, 성공할 확률은 ${percent(successChance("one"))}예요.`;
+    }
     if (luck) {
-      luck.textContent = `운은 날마다 하나 채워지고, 아까운 실패나 대성공이 나온 메시지를 보내면 하나 더 얻어요(최대 ${MAX_LUCK}개). 굴리기 전에 운을 걸면 주사위를 하나 더 굴려 높은 눈을 써요. 대실패가 나온 메시지를 보내면 다음 굴림에 액운이 붙어, 주사위 둘 가운데 낮은 눈을 써요. 운을 걸면 액운을 씻을 수 있어요.`;
+      luck.textContent = `운은 날마다 하나 채워지고, 아까운 실패나 대성공이 나온 메시지를 보내면 하나 더 얻어요(최대 ${MAX_LUCK}개). 굴리기 전에 운을 걸면 내 주사위를 하나 더 굴려 높은 눈을 써요(성공 ${percent(successChance("high"))}). 대실패가 나온 메시지를 보내면 다음 굴림에 액운이 붙어, 상대 주사위가 하나 더 올라와요(성공 ${percent(successChance("low"))}). 운을 걸면 액운을 씻을 수 있어요.`;
     }
   }
   function renderToggle(on) {
@@ -192,8 +297,76 @@
       encounterLast.hidden = last === "";
     }
   }
+  var FULL_LINES = {
+    always: "굴릴 때마다 화면 가득 장면을 보여 줘요. 상대의 말과 내 시도가 말풍선으로 붙어요.",
+    off: "오른쪽 여백의 판에서만 굴려요. 상대의 말과 내 시도는 판에 넘기지 않아요."
+  };
+  async function activeRoom() {
+    try {
+      const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+      if (tab?.id === void 0) return null;
+      const ask = { type: "get-tab-room", tabId: tab.id };
+      const reply = await chrome.runtime.sendMessage(ask);
+      return reply?.roomId ?? null;
+    } catch {
+      return null;
+    }
+  }
+  function renderSeg(host, name, values, labels, current, onPick) {
+    if (!host) return;
+    host.replaceChildren(
+      ...values.map((value) => {
+        const label = document.createElement("label");
+        const input = document.createElement("input");
+        input.type = "radio";
+        input.name = name;
+        input.value = value;
+        input.checked = value === current;
+        input.addEventListener("change", () => input.checked && onPick(value));
+        const text = document.createElement("span");
+        text.textContent = labels[value];
+        label.append(input, text);
+        return label;
+      })
+    );
+  }
+  async function setupScene() {
+    const roomId = await activeRoom();
+    const prefs = readScenePrefs(await chrome.storage.local.get(scenePrefKeys(roomId)), roomId);
+    if (themeSelect) {
+      themeSelect.replaceChildren(
+        ...THEME_IDS.map((id) => {
+          const option = document.createElement("option");
+          option.value = id;
+          option.textContent = THEME_LABELS[id];
+          return option;
+        })
+      );
+      themeSelect.value = prefs.theme;
+      themeSelect.disabled = roomId === null;
+      themeSelect.addEventListener("change", () => {
+        if (!roomId) return;
+        void chrome.storage.local.set({ [themeKey(roomId)]: themeSelect.value });
+      });
+    }
+    if (themeState) {
+      themeState.textContent = roomId ? "이 방에서 굴릴 때 배경과 판이 이 테마로 바뀌어요." : "제타 대화방에서 고를 수 있어요.";
+    }
+    renderSeg(portraitPick, "me-portrait", ME_PORTRAITS, PORTRAIT_LABELS, prefs.portrait, (value) => {
+      void chrome.storage.local.set({ [ME_PORTRAIT_KEY]: value });
+    });
+    const paintFull = (mode) => {
+      if (fullState) fullState.textContent = FULL_LINES[mode];
+    };
+    paintFull(prefs.full);
+    renderSeg(fullPick, "stage-full", FULL_MODES, FULL_LABELS, prefs.full, (value) => {
+      paintFull(value);
+      void chrome.storage.local.set({ [STAGE_FULL_KEY]: value });
+    });
+  }
   async function main() {
     renderRules();
+    void setupScene();
     const items = await chrome.storage.local.get([ENABLED_KEY, STAGE_KEY, ENCOUNTER_KEY, ENCOUNTER_KEY_KEY, ENCOUNTER_STATUS_KEY]);
     let on = items[ENABLED_KEY] !== false;
     renderToggle(on);
