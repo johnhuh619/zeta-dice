@@ -1,0 +1,903 @@
+/* ==========================================================================
+   시안 D · 장르별 등장 연출 1~6
+   1. 비주얼 노벨 (vn)            : 1.25s / 가림 0.55s (44%)
+   2. 일상/로맨스 (romance)        : 1.30s / 가림 0.55s (42%)
+   3. 현대 판타지 (modern-fantasy) : 1.15s / 가림 0.53s (46%)
+   4. 로맨스 판타지 (rofan)        : 1.30s / 가림 0.57s (44%)
+   5. 무협/시대극 (wuxia)          : 1.15s / 가림 0.54s (47%)
+   6. 미스테리/RPG (mystery)       : 1.20s / 가림 0.55s (46%)
+   ========================================================================== */
+
+/* ── 1. 비주얼 노벨 (vn) ── */
+.fx-vn-dim {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at 50% 50%, rgba(11, 12, 20, 0.72), rgba(11, 12, 20, 0.32));
+  opacity: 0;
+}
+
+.fx-stage[data-active='true'][data-genre='vn'] .fx-vn-dim {
+  animation: vn-dim 1250ms ease-in-out forwards;
+}
+
+@keyframes vn-dim {
+  0% { opacity: 0; }
+  14% { opacity: 1; }
+  34% { opacity: 0.88; }
+  44% { opacity: 0; }
+  100% { opacity: 0; }
+}
+
+.fx-vn-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 54px;
+  background: #0b0c14;
+  opacity: 0;
+}
+
+.fx-vn-bar-top {
+  top: 0;
+  border-bottom: 1px solid rgba(216, 220, 235, 0.14);
+  transform: translateY(-100%);
+}
+
+.fx-vn-bar-bot {
+  bottom: 0;
+  border-top: 1px solid rgba(216, 220, 235, 0.14);
+  transform: translateY(100%);
+}
+
+.fx-stage[data-active='true'][data-genre='vn'] .fx-vn-bar-top {
+  animation: vn-bar-t 1250ms cubic-bezier(0.22, 0.85, 0.3, 1) forwards;
+}
+
+.fx-stage[data-active='true'][data-genre='vn'] .fx-vn-bar-bot {
+  animation: vn-bar-b 1250ms cubic-bezier(0.22, 0.85, 0.3, 1) forwards;
+}
+
+@keyframes vn-bar-t {
+  0% { opacity: 0; transform: translateY(-100%); }
+  20% { opacity: 0.96; transform: translateY(0); }
+  70% { opacity: 0.96; transform: translateY(0); }
+  100% { opacity: 0; transform: translateY(-100%); }
+}
+
+@keyframes vn-bar-b {
+  0% { opacity: 0; transform: translateY(100%); }
+  20% { opacity: 0.96; transform: translateY(0); }
+  70% { opacity: 0.96; transform: translateY(0); }
+  100% { opacity: 0; transform: translateY(100%); }
+}
+
+.fx-vn-center {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: min(76%, 430px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  opacity: 0;
+}
+
+.fx-stage[data-active='true'][data-genre='vn'] .fx-vn-center {
+  animation: vn-center 1250ms ease-out forwards;
+}
+
+@keyframes vn-center {
+  0% { opacity: 0; transform: translate(-50%, -46%); }
+  15% { opacity: 1; transform: translate(-50%, -50%); }
+  34% { opacity: 1; transform: translate(-50%, -50%); }
+  44% { opacity: 0; transform: translate(-50%, -53%); }
+  100% { opacity: 0; }
+}
+
+.fx-vn-rule {
+  width: 100%;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, #d8dceb 28%, var(--enc-color) 50%, #d8dceb 72%, transparent);
+  transform: scaleX(0.15);
+}
+
+.fx-stage[data-active='true'][data-genre='vn'] .fx-vn-rule {
+  animation: vn-rule 1250ms ease-out forwards;
+}
+
+@keyframes vn-rule {
+  0% { transform: scaleX(0.12); }
+  28% { transform: scaleX(1); }
+  46% { transform: scaleX(1.1); }
+  100% { transform: scaleX(1.1); }
+}
+
+.fx-vn-motif {
+  display: inline-flex;
+  color: var(--enc-color);
+  opacity: 0.92;
+}
+
+.fx-vn-word {
+  font-family: var(--font-serif);
+  font-size: 24px;
+  font-weight: 300;
+  letter-spacing: 0.52em;
+  padding-left: 0.52em;
+  color: #f4f6ff;
+  text-shadow: 0 0 22px var(--enc-glow);
+}
+
+/* ── 2. 일상/로맨스 (romance) : 두근거림 2단 심박 + 빛망울 ── */
+.fx-rom-vignette {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  background: radial-gradient(
+    ellipse at 50% 50%,
+    transparent 44%,
+    rgba(196, 98, 128, 0.24) 76%,
+    rgba(255, 214, 206, 0.32) 100%
+  );
+  box-shadow: inset 0 0 88px rgba(182, 82, 114, 0.42), inset 0 0 30px var(--enc-glow);
+}
+
+.fx-stage[data-active='true'][data-genre='romance'] .fx-rom-vignette {
+  animation: rom-heartbeat 1300ms ease-in-out forwards;
+}
+
+/* 2단 심장 박동(두근-두근) : 중앙은 투명해 채팅을 가리지 않음 */
+@keyframes rom-heartbeat {
+  0% { opacity: 0; transform: scale(1.04); }
+  12% { opacity: 0.92; transform: scale(1); }
+  23% { opacity: 0.36; transform: scale(1.02); }
+  36% { opacity: 1; transform: scale(0.99); }
+  58% { opacity: 0.46; transform: scale(1.01); }
+  100% { opacity: 0; transform: scale(1.04); }
+}
+
+.fx-rom-glow {
+  position: absolute;
+  left: 50%;
+  top: 47%;
+  width: 340px;
+  height: 220px;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  background: radial-gradient(circle, rgba(59, 30, 40, 0.72) 0%, rgba(255, 224, 216, 0.16) 46%, transparent 74%);
+  opacity: 0;
+}
+
+.fx-stage[data-active='true'][data-genre='romance'] .fx-rom-glow {
+  animation: rom-glow 1300ms ease-out forwards;
+}
+
+@keyframes rom-glow {
+  0% { opacity: 0; transform: translate(-50%, -50%) scale(0.76); }
+  14% { opacity: 1; transform: translate(-50%, -50%) scale(1.02); }
+  32% { opacity: 0.95; transform: translate(-50%, -50%) scale(1.06); }
+  42% { opacity: 0; transform: translate(-50%, -50%) scale(1.14); }
+  100% { opacity: 0; }
+}
+
+.fx-rom-ring {
+  position: absolute;
+  left: 50%;
+  top: 47%;
+  width: 140px;
+  height: 140px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(255, 232, 223, 0.65);
+  box-shadow: 0 0 22px var(--enc-glow);
+  transform: translate(-50%, -50%) scale(0.5);
+  opacity: 0;
+}
+
+.fx-stage[data-active='true'][data-genre='romance'] .fx-rom-ring-1 {
+  animation: rom-ring 1150ms cubic-bezier(0.16, 0.85, 0.3, 1) forwards;
+}
+
+.fx-stage[data-active='true'][data-genre='romance'] .fx-rom-ring-2 {
+  border-color: var(--enc-color);
+  animation: rom-ring 1150ms cubic-bezier(0.16, 0.85, 0.3, 1) 180ms forwards;
+}
+
+@keyframes rom-ring {
+  0% { opacity: 0; transform: translate(-50%, -50%) scale(0.55); }
+  20% { opacity: 0.72; }
+  44% { opacity: 0.14; transform: translate(-50%, -50%) scale(2.1); }
+  100% { opacity: 0; transform: translate(-50%, -50%) scale(3.4); }
+}
+
+.fx-rom-center {
+  position: absolute;
+  left: 50%;
+  top: 47%;
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  opacity: 0;
+}
+
+.fx-stage[data-active='true'][data-genre='romance'] .fx-rom-center {
+  animation: rom-center 1300ms ease-out forwards;
+}
+
+@keyframes rom-center {
+  0% { opacity: 0; transform: translate(-50%, -44%) scale(0.94); }
+  14% { opacity: 1; transform: translate(-50%, -50%) scale(1.03); }
+  24% { opacity: 0.92; transform: translate(-50%, -50%) scale(0.99); }
+  34% { opacity: 1; transform: translate(-50%, -50%) scale(1.03); }
+  42% { opacity: 0; transform: translate(-50%, -54%) scale(1.06); }
+  100% { opacity: 0; }
+}
+
+.fx-rom-motif {
+  display: inline-flex;
+  color: #ffe8df;
+  filter: drop-shadow(0 0 10px var(--enc-color));
+}
+
+.fx-rom-word {
+  font-size: 25px;
+  font-weight: 300;
+  letter-spacing: 0.34em;
+  padding-left: 0.34em;
+  color: #fff6f2;
+  text-shadow: 0 0 16px var(--enc-color), 0 2px 12px rgba(59, 30, 40, 0.9);
+}
+
+/* ── 3. 현대 판타지 (modern-fantasy) : 홀로그램 상태창 ── */
+.fx-mf-scrim {
+  position: absolute;
+  inset: 0;
+  background: rgba(6, 14, 24, 0.54);
+  opacity: 0;
+}
+
+.fx-stage[data-active='true'][data-genre='modern-fantasy'] .fx-mf-scrim {
+  animation: mf-scrim 1150ms linear forwards;
+}
+
+@keyframes mf-scrim {
+  0% { opacity: 0; }
+  8% { opacity: 1; }
+  38% { opacity: 0.88; }
+  46% { opacity: 0; }
+  100% { opacity: 0; }
+}
+
+.fx-mf-scan {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, #4cc9f0 22%, var(--enc-color) 50%, #4cc9f0 78%, transparent);
+  box-shadow: 0 0 16px var(--enc-color);
+  opacity: 0;
+}
+
+.fx-stage[data-active='true'][data-genre='modern-fantasy'] .fx-mf-scan {
+  animation: mf-scan 1150ms ease-out forwards;
+}
+
+@keyframes mf-scan {
+  0% { opacity: 0; transform: scaleX(0); }
+  10% { opacity: 1; transform: scaleX(1); }
+  44% { opacity: 0.65; transform: scaleX(1); }
+  52% { opacity: 0; transform: scaleX(1.1); }
+  100% { opacity: 0; }
+}
+
+.fx-mf-window {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: min(84%, 390px);
+  padding: 18px 26px 20px;
+  background: linear-gradient(165deg, rgba(10, 22, 36, 0.93), rgba(14, 29, 48, 0.88));
+  border: 1px solid rgba(76, 201, 240, 0.42);
+  box-shadow: 0 0 34px rgba(76, 201, 240, 0.2), inset 0 0 24px var(--enc-bg);
+  transform: translate(-50%, -50%) scaleY(0.06);
+  opacity: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.fx-stage[data-genre='modern-fantasy'][data-kind='crisis'] .fx-mf-window {
+  border-color: rgba(224, 82, 104, 0.62);
+  box-shadow: 0 0 38px rgba(224, 82, 104, 0.28), inset 0 0 28px rgba(224, 82, 104, 0.16);
+}
+
+.fx-stage[data-active='true'][data-genre='modern-fantasy'] .fx-mf-window {
+  animation: mf-window 1150ms cubic-bezier(0.18, 0.92, 0.26, 1) forwards;
+}
+
+@keyframes mf-window {
+  0% { opacity: 0; transform: translate(-50%, -50%) scaleX(0.65) scaleY(0.04); }
+  11% { opacity: 1; transform: translate(-50%, -50%) scaleX(1) scaleY(1); }
+  15% { opacity: 0.65; transform: translate(-49.2%, -50%) scaleY(1); }
+  18% { opacity: 1; transform: translate(-50%, -50%) scaleY(1); }
+  38% { opacity: 1; transform: translate(-50%, -50%) scaleY(1); }
+  46% { opacity: 0; transform: translate(-50%, -50%) scaleX(1.06) scaleY(0.03); }
+  100% { opacity: 0; }
+}
+
+.fx-mf-corner {
+  position: absolute;
+  width: 12px;
+  height: 12px;
+  border-color: var(--enc-color);
+  border-style: solid;
+  border-width: 0;
+}
+
+.fx-mf-corner.tl { top: -2px; left: -2px; border-top-width: 2px; border-left-width: 2px; }
+.fx-mf-corner.tr { top: -2px; right: -2px; border-top-width: 2px; border-right-width: 2px; }
+.fx-mf-corner.bl { bottom: -2px; left: -2px; border-bottom-width: 2px; border-left-width: 2px; }
+.fx-mf-corner.br { bottom: -2px; right: -2px; border-bottom-width: 2px; border-right-width: 2px; }
+
+.fx-mf-head {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.fx-mf-motif {
+  display: inline-flex;
+  color: #4cc9f0;
+  filter: drop-shadow(0 0 8px var(--enc-color));
+}
+
+.fx-mf-sys {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.3em;
+  color: #7ee2ff;
+}
+
+.fx-stage[data-genre='modern-fantasy'][data-kind='crisis'] .fx-mf-sys {
+  color: #ff8ea0;
+}
+
+.fx-mf-rule {
+  width: 100%;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--enc-color), transparent);
+}
+
+.fx-mf-word {
+  font-size: 28px;
+  font-weight: 800;
+  letter-spacing: 0.2em;
+  padding-left: 0.2em;
+  color: #ffffff;
+  text-shadow: 0 0 18px var(--enc-color);
+}
+
+.fx-mf-beam {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 48vw;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, #4cc9f0, var(--enc-color));
+  transform-origin: left center;
+  opacity: 0;
+}
+
+.fx-stage[data-narrow='true'] .fx-mf-beam {
+  display: none;
+}
+
+.fx-stage[data-active='true'][data-genre='modern-fantasy'] .fx-mf-beam {
+  animation: mf-beam 1150ms ease-out forwards;
+}
+
+@keyframes mf-beam {
+  0%, 44% { opacity: 0; transform: translateY(-50%) scaleX(0); }
+  56% { opacity: 0.95; transform: translateY(-50%) scaleX(0.62); }
+  84% { opacity: 0.4; transform: translateY(15vh) scaleX(1); }
+  100% { opacity: 0; transform: translateY(18vh) scaleX(1.04); }
+}
+
+/* ── 4. 로맨스 판타지 (rofan) : 금박 모서리 + 봉랍 인장 ── */
+.fx-rf-scrim {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at 50% 50%, rgba(38, 17, 27, 0.72), rgba(20, 10, 16, 0.32));
+  opacity: 0;
+}
+
+.fx-stage[data-active='true'][data-genre='rofan'] .fx-rf-scrim {
+  animation: rf-scrim 1300ms ease-in-out forwards;
+}
+
+@keyframes rf-scrim {
+  0% { opacity: 0; }
+  12% { opacity: 1; }
+  35% { opacity: 0.9; }
+  44% { opacity: 0; }
+  100% { opacity: 0; }
+}
+
+/* 네 모서리 금박 프레임: 화면 가장자리에 머물러 채팅을 가리지 않음 */
+.fx-rf-frame {
+  position: absolute;
+  inset: 22px;
+  pointer-events: none;
+  opacity: 0;
+}
+
+.fx-stage[data-narrow='true'] .fx-rf-frame {
+  inset: 14px;
+}
+
+.fx-stage[data-active='true'][data-genre='rofan'] .fx-rf-frame {
+  animation: rf-frame 1300ms ease-out forwards;
+}
+
+@keyframes rf-frame {
+  0% { opacity: 0; transform: scale(1.03); }
+  16% { opacity: 0.92; transform: scale(1); }
+  74% { opacity: 0.85; transform: scale(1); }
+  100% { opacity: 0; transform: scale(0.99); }
+}
+
+.fx-rf-corner {
+  position: absolute;
+  width: 34px;
+  height: 34px;
+  border-color: #d9b46b;
+  border-style: solid;
+  border-width: 0;
+}
+
+.fx-rf-corner::after {
+  content: '';
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  border-color: var(--enc-color);
+  border-style: solid;
+  border-width: 0;
+  opacity: 0.85;
+}
+
+.fx-rf-corner.tl { top: 0; left: 0; border-top-width: 1.5px; border-left-width: 1.5px; }
+.fx-rf-corner.tl::after { top: 5px; left: 5px; border-top-width: 1px; border-left-width: 1px; }
+.fx-rf-corner.tr { top: 0; right: 0; border-top-width: 1.5px; border-right-width: 1.5px; }
+.fx-rf-corner.tr::after { top: 5px; right: 5px; border-top-width: 1px; border-right-width: 1px; }
+.fx-rf-corner.bl { bottom: 0; left: 0; border-bottom-width: 1.5px; border-left-width: 1.5px; }
+.fx-rf-corner.bl::after { bottom: 5px; left: 5px; border-bottom-width: 1px; border-left-width: 1px; }
+.fx-rf-corner.br { bottom: 0; right: 0; border-bottom-width: 1.5px; border-right-width: 1.5px; }
+.fx-rf-corner.br::after { bottom: 5px; right: 5px; border-bottom-width: 1px; border-right-width: 1px; }
+
+.fx-rf-ribbon {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: min(86%, 560px);
+  height: 112px;
+  transform: translate(-50%, -50%) scaleX(0.08);
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(38, 17, 27, 0.94) 16%,
+    rgba(50, 22, 34, 0.96) 50%,
+    rgba(38, 17, 27, 0.94) 84%,
+    transparent
+  );
+  border-top: 1px solid rgba(217, 180, 107, 0.72);
+  border-bottom: 1px solid rgba(217, 180, 107, 0.72);
+  opacity: 0;
+}
+
+.fx-stage[data-active='true'][data-genre='rofan'] .fx-rf-ribbon {
+  animation: rf-ribbon 1300ms cubic-bezier(0.2, 0.9, 0.3, 1) forwards;
+}
+
+@keyframes rf-ribbon {
+  0% { opacity: 0; transform: translate(-50%, -50%) scaleX(0.08); }
+  14% { opacity: 1; transform: translate(-50%, -50%) scaleX(1); }
+  36% { opacity: 1; transform: translate(-50%, -50%) scaleX(1); }
+  44% { opacity: 0; transform: translate(-50%, -50%) scaleX(1.12); }
+  100% { opacity: 0; }
+}
+
+.fx-rf-center {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  opacity: 0;
+}
+
+.fx-stage[data-active='true'][data-genre='rofan'] .fx-rf-center {
+  animation: rf-center 1300ms ease-out forwards;
+}
+
+@keyframes rf-center {
+  0% { opacity: 0; }
+  10% { opacity: 1; }
+  36% { opacity: 1; }
+  44% { opacity: 0; transform: translate(-50%, -53%); }
+  100% { opacity: 0; }
+}
+
+.fx-rf-seal {
+  display: inline-flex;
+  color: #d9b46b;
+  filter: drop-shadow(0 0 14px var(--enc-color));
+  transform: scale(1.65);
+}
+
+.fx-stage[data-active='true'][data-genre='rofan'] .fx-rf-seal {
+  animation: rf-seal-stamp 1300ms cubic-bezier(0.22, 1.25, 0.36, 1) forwards;
+}
+
+@keyframes rf-seal-stamp {
+  0% { opacity: 0; transform: scale(1.85) rotate(-10deg); }
+  14% { opacity: 1; transform: scale(0.94) rotate(1deg); }
+  20% { transform: scale(1) rotate(0deg); }
+  40% { opacity: 1; transform: scale(1); }
+  45% { opacity: 0; transform: scale(0.92); }
+  100% { opacity: 0; }
+}
+
+.fx-rf-word {
+  font-family: var(--font-serif);
+  font-size: 23px;
+  font-weight: 600;
+  letter-spacing: 0.38em;
+  padding-left: 0.38em;
+  color: #f6e7c5;
+  text-shadow: 0 0 16px var(--enc-color);
+}
+
+.fx-rf-motes {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+}
+
+.fx-rf-motes span {
+  position: absolute;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #f0cf88;
+  box-shadow: 0 0 8px var(--enc-color);
+  opacity: 0;
+}
+
+.fx-rf-motes .m1 { --mx: -160px; --my: -58px; }
+.fx-rf-motes .m2 { --mx: 175px; --my: -46px; }
+.fx-rf-motes .m3 { --mx: -145px; --my: 62px; }
+.fx-rf-motes .m4 { --mx: 160px; --my: 54px; }
+
+.fx-stage[data-active='true'][data-genre='rofan'] .fx-rf-motes span {
+  animation: rf-mote 1200ms ease-out forwards;
+}
+
+@keyframes rf-mote {
+  0%, 14% { opacity: 0; transform: translate(0, 0) scale(0.4); }
+  28% { opacity: 0.9; }
+  82% { opacity: 0.5; transform: translate(var(--mx), var(--my)) scale(1); }
+  100% { opacity: 0; transform: translate(calc(var(--mx) * 1.15), calc(var(--my) * 1.15)) scale(0.3); }
+}
+
+/* ── 5. 무협/시대극 (wuxia) : 먹물 붓획 + 세로쓰기 + 낙관 ── */
+.fx-wx-scrim {
+  position: absolute;
+  inset: 0;
+  background: rgba(14, 13, 12, 0.56);
+  opacity: 0;
+}
+
+.fx-stage[data-active='true'][data-genre='wuxia'] .fx-wx-scrim {
+  animation: wx-scrim 1150ms ease-out forwards;
+}
+
+@keyframes wx-scrim {
+  0% { opacity: 0; }
+  9% { opacity: 1; }
+  38% { opacity: 0.9; }
+  47% { opacity: 0; }
+  100% { opacity: 0; }
+}
+
+.fx-wx-brush-svg {
+  position: absolute;
+  left: -4%;
+  top: 50%;
+  width: 108%;
+  height: 230px;
+  transform: translateY(-50%);
+  opacity: 0;
+}
+
+.fx-wx-brush-main {
+  fill: none;
+  stroke: #090808;
+  stroke-width: 78;
+  stroke-linecap: round;
+  stroke-dasharray: 1500;
+  stroke-dashoffset: 1500;
+  filter: drop-shadow(0 0 10px rgba(237, 230, 214, 0.16));
+}
+
+.fx-wx-brush-accent {
+  fill: none;
+  stroke: var(--enc-color);
+  stroke-width: 4;
+  stroke-linecap: round;
+  stroke-dasharray: 1500;
+  stroke-dashoffset: 1500;
+  opacity: 0.85;
+}
+
+.fx-stage[data-active='true'][data-genre='wuxia'] .fx-wx-brush-svg {
+  animation: wx-brush-fade 1150ms ease-out forwards;
+}
+
+.fx-stage[data-active='true'][data-genre='wuxia'] .fx-wx-brush-main {
+  animation: wx-stroke-draw 1150ms cubic-bezier(0.16, 0.9, 0.25, 1) forwards;
+}
+
+.fx-stage[data-active='true'][data-genre='wuxia'] .fx-wx-brush-accent {
+  animation: wx-stroke-draw 1150ms cubic-bezier(0.16, 0.9, 0.25, 1) 45ms forwards;
+}
+
+@keyframes wx-brush-fade {
+  0% { opacity: 0; }
+  6% { opacity: 0.96; }
+  37% { opacity: 0.95; }
+  47% { opacity: 0; }
+  100% { opacity: 0; }
+}
+
+@keyframes wx-stroke-draw {
+  0% { stroke-dashoffset: 1500; }
+  24% { stroke-dashoffset: 0; }
+  100% { stroke-dashoffset: 0; }
+}
+
+.fx-wx-center {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 10px;
+  opacity: 0;
+}
+
+.fx-stage[data-active='true'][data-genre='wuxia'] .fx-wx-center {
+  animation: wx-center 1150ms ease-out forwards;
+}
+
+@keyframes wx-center {
+  0% { opacity: 0; transform: translate(-50%, -56%) scale(1.16); }
+  13% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  38% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  47% { opacity: 0; transform: translate(-50%, -48%) scale(0.96); }
+  100% { opacity: 0; }
+}
+
+.fx-wx-word {
+  writing-mode: vertical-rl;
+  text-orientation: upright;
+  font-family: var(--font-serif);
+  font-size: 42px;
+  font-weight: 800;
+  letter-spacing: 0.16em;
+  line-height: 1;
+  color: #f3ede0;
+  text-shadow: 0 4px 18px rgba(0, 0, 0, 0.9), 0 0 18px var(--enc-glow);
+}
+
+.fx-wx-seal {
+  display: inline-flex;
+  color: #d63c48;
+  background: rgba(214, 60, 72, 0.14);
+  border-radius: 3px;
+  filter: drop-shadow(0 0 8px var(--enc-color));
+  opacity: 0;
+  transform: scale(1.55);
+}
+
+.fx-stage[data-active='true'][data-genre='wuxia'] .fx-wx-seal {
+  animation: wx-seal 1150ms cubic-bezier(0.2, 1.2, 0.35, 1) forwards;
+}
+
+@keyframes wx-seal {
+  0%, 11% { opacity: 0; transform: scale(1.6) rotate(-8deg); }
+  20% { opacity: 1; transform: scale(1) rotate(-3deg); }
+  40% { opacity: 1; transform: scale(1) rotate(-3deg); }
+  47% { opacity: 0; }
+  100% { opacity: 0; }
+}
+
+.fx-wx-drops {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+}
+
+.fx-wx-drops span {
+  position: absolute;
+  border-radius: 50%;
+  background: #ede6d6;
+  box-shadow: 0 0 8px var(--enc-color);
+  opacity: 0;
+}
+
+.fx-wx-drops .d1 { width: 6px; height: 6px; --dx: 240px; --dy: -74px; }
+.fx-wx-drops .d2 { width: 4px; height: 4px; --dx: -220px; --dy: 68px; }
+.fx-wx-drops .d3 { width: 5px; height: 5px; --dx: 190px; --dy: 44px; background: var(--enc-color); }
+.fx-wx-drops .d4 { width: 4px; height: 4px; --dx: -175px; --dy: -56px; background: var(--enc-color); }
+
+.fx-stage[data-active='true'][data-genre='wuxia'] .fx-wx-drops span {
+  animation: wx-drop 1050ms ease-out forwards;
+}
+
+@keyframes wx-drop {
+  0%, 10% { opacity: 0; transform: translate(0, 0) scale(0.3); }
+  24% { opacity: 0.85; }
+  80% { opacity: 0.4; transform: translate(var(--dx), var(--dy)) scale(1); }
+  100% { opacity: 0; transform: translate(calc(var(--dx) * 1.12), calc(var(--dy) * 1.12)) scale(0.4); }
+}
+
+/* ── 6. 미스테리/RPG (mystery) : 스포트라이트 + 다각형 조각 전환 ── */
+.fx-my-dark {
+  position: absolute;
+  inset: 0;
+  background: rgba(8, 10, 16, 0.7);
+  opacity: 0;
+}
+
+.fx-stage[data-active='true'][data-genre='mystery'] .fx-my-dark {
+  animation: my-dark 1200ms linear forwards;
+}
+
+@keyframes my-dark {
+  0% { opacity: 0; }
+  8% { opacity: 1; }
+  37% { opacity: 0.92; }
+  46% { opacity: 0; }
+  100% { opacity: 0; }
+}
+
+.fx-my-spot {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 260px;
+  height: 260px;
+  border-radius: 50%;
+  border: 1.5px solid var(--enc-color);
+  background: radial-gradient(circle, rgba(242, 232, 207, 0.16) 0%, rgba(13, 16, 23, 0.4) 68%, transparent 72%);
+  box-shadow: 0 0 42px var(--enc-glow), inset 0 0 26px rgba(242, 232, 207, 0.14);
+  transform: translate(-72%, -54%) scale(0.65);
+  opacity: 0;
+}
+
+.fx-stage[data-active='true'][data-genre='mystery'] .fx-my-spot {
+  animation: my-spot 1200ms cubic-bezier(0.18, 0.9, 0.25, 1) forwards;
+}
+
+@keyframes my-spot {
+  0% { opacity: 0; transform: translate(-80%, -56%) scale(0.6); }
+  14% { opacity: 1; transform: translate(-50%, -50%) scale(1.04); }
+  22% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  38% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  46% { opacity: 0; transform: translate(-50%, -50%) scale(1.26); }
+  100% { opacity: 0; }
+}
+
+.fx-my-center {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  opacity: 0;
+}
+
+.fx-stage[data-active='true'][data-genre='mystery'] .fx-my-center {
+  animation: my-center 1200ms ease-out forwards;
+}
+
+@keyframes my-center {
+  0%, 7% { opacity: 0; transform: translate(-50%, -50%) scale(0.84); }
+  16% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  38% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  46% { opacity: 0; transform: translate(-50%, -50%) scale(1.08); }
+  100% { opacity: 0; }
+}
+
+.fx-my-motif {
+  display: inline-flex;
+  color: var(--enc-color);
+  filter: drop-shadow(0 0 10px var(--enc-color));
+}
+
+.fx-my-en {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.28em;
+  padding-left: 0.28em;
+  color: #f2e8cf;
+}
+
+.fx-my-word {
+  font-size: 26px;
+  font-weight: 800;
+  letter-spacing: 0.16em;
+  padding-left: 0.16em;
+  color: #ffffff;
+  text-shadow: 0 0 18px var(--enc-color);
+}
+
+/* 외곽 RPG 조우 다각형 조각들: 중앙으로 모였다 바깥으로 흩어짐 */
+.fx-my-shards {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+}
+
+.my-shard {
+  position: absolute;
+  background: linear-gradient(135deg, rgba(242, 232, 207, 0.28), rgba(20, 26, 38, 0.72));
+  border: 1px solid var(--enc-border);
+  opacity: 0;
+}
+
+.my-shard.s1 { width: 34px; height: 22px; clip-path: polygon(0 40%, 60% 0, 100% 80%, 20% 100%); --sx: -240px; --sy: -120px; --sr: -40deg; }
+.my-shard.s2 { width: 28px; height: 28px; clip-path: polygon(50% 0, 100% 55%, 40% 100%, 0 40%); --sx: 250px; --sy: -105px; --sr: 55deg; }
+.my-shard.s3 { width: 32px; height: 20px; clip-path: polygon(10% 0, 100% 30%, 85% 100%, 0 70%); --sx: -265px; --sy: 96px; --sr: 35deg; }
+.my-shard.s4 { width: 30px; height: 24px; clip-path: polygon(40% 0, 100% 25%, 70% 100%, 0 80%); --sx: 245px; --sy: 112px; --sr: -50deg; }
+.my-shard.s5 { width: 22px; height: 20px; clip-path: polygon(50% 0, 100% 100%, 0 85%); --sx: -155px; --sy: -160px; --sr: 75deg; }
+.my-shard.s6 { width: 24px; height: 20px; clip-path: polygon(0 20%, 100% 0, 75% 100%); --sx: 165px; --sy: 155px; --sr: -65deg; }
+
+.fx-stage[data-active='true'][data-genre='mystery'] .my-shard {
+  animation: my-shard-fly 1160ms cubic-bezier(0.2, 0.88, 0.3, 1) forwards;
+}
+
+@keyframes my-shard-fly {
+  0% { opacity: 0; transform: translate(calc(var(--sx) * 0.45), calc(var(--sy) * 0.45)) rotate(0deg) scale(0.5); }
+  20% { opacity: 0.92; transform: translate(calc(var(--sx) * 0.65), calc(var(--sy) * 0.65)) rotate(calc(var(--sr) * 0.4)) scale(1); }
+  58% { opacity: 0.7; transform: translate(var(--sx), var(--sy)) rotate(var(--sr)) scale(0.95); }
+  100% { opacity: 0; transform: translate(calc(var(--sx) * 1.3), calc(var(--sy) * 1.3)) rotate(calc(var(--sr) * 1.4)) scale(0.4); }
+}
+
+/* ── 좁은 창(480px) 보정 ── */
+.fx-stage[data-narrow='true'] .fx-mf-window {
+  width: calc(100% - 36px);
+}
+
+.fx-stage[data-narrow='true'] .fx-wx-word {
+  font-size: 36px;
+}
+
+.fx-stage[data-narrow='true'] .fx-my-spot {
+  width: 220px;
+  height: 220px;
+}

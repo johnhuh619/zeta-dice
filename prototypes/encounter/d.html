@@ -1,0 +1,447 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>시안 D · 장르별 등장 연출 갤러리 — 운명의 주사위 인카운터</title>
+    <link rel="stylesheet" href="./d.css" />
+    <link rel="stylesheet" href="./d-fx-1.css" />
+    <link rel="stylesheet" href="./d-fx-2.css" />
+  </head>
+  <body>
+    <div class="shell" id="shell" data-narrow="false" data-reduced="false">
+      <!-- 왼쪽 여백: 평소 완전히 비움 (연출이 지나갈 때만 씀) -->
+      <div class="left-gutter" aria-hidden="true"></div>
+
+      <!-- 가운데: 제타 채팅 칸 (480px 유지) -->
+      <main class="chat" id="chat-column" aria-label="제타 채팅 화면">
+        <header class="chat-head">
+          <div class="chat-head-left">
+            <span class="chat-avatar" id="chat-avatar" aria-hidden="true">서</span>
+            <div class="chat-head-meta">
+              <div class="chat-title" id="chat-title">서윤</div>
+              <div class="chat-sub" id="chat-sub">비 오는 정류장 · 비주얼 노벨</div>
+            </div>
+          </div>
+          <div class="chat-head-right">
+            <span class="zeta-pill">Zeta Pro</span>
+            <a class="proto-link" href="./index.html" data-tip="시안 목록">목록</a>
+          </div>
+        </header>
+
+        <div class="chat-body" id="chat-body" aria-live="polite"></div>
+
+        <!-- 좁은 창(여백 260px 미만)일 때만 나타나는 초간단 상태 띠 -->
+        <div class="narrow-bar" id="narrow-bar" hidden aria-label="좁은 창 상태 띠">
+          <div class="narrow-bar-left">
+            <span class="narrow-emblem" id="narrow-emblem" aria-hidden="true"></span>
+            <strong class="narrow-label" id="narrow-label">기회</strong>
+          </div>
+          <div class="narrow-bar-right">
+            <div class="orb-btn orb-btn-sm" aria-label="운 구슬 2개">
+              <span class="orb filled"></span>
+              <span class="orb filled"></span>
+              <span class="orb"></span>
+            </div>
+          </div>
+        </div>
+
+        <!-- 제타 추천 답변 -->
+        <div class="zeta-suggest" id="zeta-suggest" aria-label="제타 추천 답변">
+          <span class="zeta-suggest-label">추천 답변</span>
+          <div class="zeta-suggest-list" id="zeta-suggest-list"></div>
+        </div>
+
+        <!-- 제타 입력창 + 주사위 버튼 -->
+        <div class="chat-composer">
+          <div class="composer-box" id="composer-box">
+            <textarea
+              id="attempt-input"
+              rows="2"
+              placeholder="지금 어떤 말이나 행동을 할지 적어 보세요"
+              aria-label="메시지 입력"
+            ></textarea>
+            <div class="composer-actions">
+              <button
+                type="button"
+                class="dice-btn"
+                id="chat-dice-btn"
+                data-enc="true"
+                aria-label="연출 다시 보기"
+                data-tip="연출 다시 보기"
+              >
+                <span class="dice-btn-icon" id="chat-dice-icon"></span>
+              </button>
+              <button type="button" class="send-btn" id="send-btn" aria-label="메시지 보내기">
+                보내기
+              </button>
+            </div>
+          </div>
+        </div>
+      </main>
+
+      <!-- 오른쪽 여백: 글자 예산 유지 (연출 끝난 뒤 종류 낱말 하나만 남음) -->
+      <aside class="companion" id="companion" aria-label="운명의 주사위 패널">
+        <div class="companion-inner">
+          <!-- 상단 무문자 자원 띠: 운 구슬 3칸 + 자동 감지 점 -->
+          <div class="silent-bar">
+            <button
+              type="button"
+              class="orb-btn"
+              id="luck-toggle"
+              aria-pressed="false"
+              aria-label="운 걸기"
+              data-tip="운 걸기 · 높은 눈"
+            >
+              <span class="orb filled"></span>
+              <span class="orb filled"></span>
+              <span class="orb"></span>
+            </button>
+            <span
+              class="auto-dot"
+              data-on="true"
+              role="status"
+              aria-label="자동 감지 켜짐"
+              data-tip="자동 감지 켜짐"
+            ></span>
+          </div>
+
+          <!-- 하단 주사위 클러스터 -->
+          <div class="dock-cluster">
+            <div class="stage-slot">
+              <div class="enc-word-pill" id="enc-word-pill">
+                <span class="enc-emblem" id="enc-emblem" aria-hidden="true"></span>
+                <span class="enc-word" id="enc-word">기회</span>
+              </div>
+            </div>
+
+            <!-- 2D 주사위 판 (연출이 끝나면 종류의 색과 호흡 빛만 남음) -->
+            <section
+              class="dice-dock"
+              id="dice-dock"
+              data-awake="true"
+              aria-label="주사위 판"
+            >
+              <div class="dice-aura" aria-hidden="true"></div>
+              <div class="d2-stage" id="dice-stage">
+                <div class="d2-ring" aria-hidden="true"></div>
+                <div class="d2-die" aria-hidden="true">
+                  <svg viewBox="0 0 120 120" class="d2-svg">
+                    <polygon class="d2-outer" points="60,6 111,43 92,104 28,104 9,43" />
+                    <polygon class="d2-inner" points="60,21 95,46 82,89 38,89 25,46" />
+                    <line class="d2-facet" x1="60" y1="6" x2="60" y2="21" />
+                    <line class="d2-facet" x1="111" y1="43" x2="95" y2="46" />
+                    <line class="d2-facet" x1="92" y1="104" x2="82" y2="89" />
+                    <line class="d2-facet" x1="28" y1="104" x2="38" y2="89" />
+                    <line class="d2-facet" x1="9" y1="43" x2="25" y2="46" />
+                  </svg>
+                  <span class="d2-num" id="dice-num">9</span>
+                </div>
+              </div>
+              <button
+                type="button"
+                class="dice-pad"
+                id="dice-pad"
+                aria-label="연출 다시 재생"
+                data-tip="눌러서 다시 재생"
+              ></button>
+            </section>
+
+            <!-- 이 방의 여정 기록: 글자 없이 오각형 점들의 줄 -->
+            <div class="journey-strip" aria-label="이 방의 여정 기록">
+              <div class="journey-dots" id="journey-dots"></div>
+            </div>
+          </div>
+        </div>
+      </aside>
+    </div>
+
+    <!-- ======================================================================
+         장르별 인카운터 등장 연출 레이어 (11개 장르 + 기본 1개)
+         전체 1.00~1.35초 / 채팅 글 가림 ≤ 0.58초 / 어디든 클릭·키 입력 시 즉시 종료
+         ====================================================================== -->
+    <div
+      class="fx-stage"
+      id="fx-stage"
+      data-active="false"
+      data-genre="vn"
+      data-kind="opportunity"
+      data-narrow="false"
+      aria-hidden="true"
+    >
+      <!-- 1. 비주얼 노벨 (vn) : 위아래 레터박스 띠 + 장 제목 (1.25s / 가림 0.55s) -->
+      <div class="fx-layer fx-vn">
+        <div class="fx-vn-dim"></div>
+        <div class="fx-vn-bar fx-vn-bar-top"></div>
+        <div class="fx-vn-bar fx-vn-bar-bot"></div>
+        <div class="fx-vn-center">
+          <div class="fx-vn-rule"></div>
+          <span class="fx-vn-motif" data-fx-motif="vn"></span>
+          <strong class="fx-vn-word" data-fx-word>기회</strong>
+          <div class="fx-vn-rule"></div>
+        </div>
+      </div>
+
+      <!-- 2. 일상/로맨스 (romance) : 두근거림 2단 심장 박동 + 빛망울 (1.30s / 가림 0.55s) -->
+      <div class="fx-layer fx-romance">
+        <div class="fx-rom-vignette"></div>
+        <div class="fx-rom-glow"></div>
+        <div class="fx-rom-ring fx-rom-ring-1"></div>
+        <div class="fx-rom-ring fx-rom-ring-2"></div>
+        <div class="fx-rom-center">
+          <span class="fx-rom-motif" data-fx-motif="romance"></span>
+          <strong class="fx-rom-word" data-fx-word>기회</strong>
+        </div>
+      </div>
+
+      <!-- 3. 현대 판타지 (modern-fantasy) : 반투명 홀로그램 상태창 (1.15s / 가림 0.53s) -->
+      <div class="fx-layer fx-modern-fantasy">
+        <div class="fx-mf-scrim"></div>
+        <div class="fx-mf-scan"></div>
+        <div class="fx-mf-window">
+          <span class="fx-mf-corner tl"></span>
+          <span class="fx-mf-corner tr"></span>
+          <span class="fx-mf-corner bl"></span>
+          <span class="fx-mf-corner br"></span>
+          <div class="fx-mf-head">
+            <span class="fx-mf-motif" data-fx-motif="modern-fantasy"></span>
+            <span class="fx-mf-sys">SYSTEM</span>
+          </div>
+          <div class="fx-mf-rule"></div>
+          <strong class="fx-mf-word" data-fx-word>위기</strong>
+        </div>
+        <div class="fx-mf-beam"></div>
+      </div>
+
+      <!-- 4. 로맨스 판타지 (rofan) : 금박 모서리 + 봉랍 인장 + 막 열림 (1.30s / 가림 0.57s) -->
+      <div class="fx-layer fx-rofan">
+        <div class="fx-rf-scrim"></div>
+        <div class="fx-rf-frame">
+          <span class="fx-rf-corner tl"></span>
+          <span class="fx-rf-corner tr"></span>
+          <span class="fx-rf-corner bl"></span>
+          <span class="fx-rf-corner br"></span>
+        </div>
+        <div class="fx-rf-ribbon"></div>
+        <div class="fx-rf-center">
+          <span class="fx-rf-seal" data-fx-motif="rofan"></span>
+          <strong class="fx-rf-word" data-fx-word>대립</strong>
+        </div>
+        <div class="fx-rf-motes">
+          <span class="m1"></span>
+          <span class="m2"></span>
+          <span class="m3"></span>
+          <span class="m4"></span>
+        </div>
+      </div>
+
+      <!-- 5. 무협/시대극 (wuxia) : 먹물 붓획 + 세로쓰기 + 붉은 낙관 (1.15s / 가림 0.54s) -->
+      <div class="fx-layer fx-wuxia">
+        <div class="fx-wx-scrim"></div>
+        <svg class="fx-wx-brush-svg" viewBox="0 0 1200 420" preserveAspectRatio="none">
+          <path
+            class="fx-wx-brush-main"
+            d="M -40 278 C 210 245, 420 185, 620 198 C 820 210, 1020 158, 1240 132"
+          />
+          <path
+            class="fx-wx-brush-accent"
+            d="M 40 296 C 290 258, 520 202, 760 204 C 950 206, 1090 176, 1220 154"
+          />
+        </svg>
+        <div class="fx-wx-drops">
+          <span class="d1"></span>
+          <span class="d2"></span>
+          <span class="d3"></span>
+          <span class="d4"></span>
+        </div>
+        <div class="fx-wx-center">
+          <strong class="fx-wx-word" data-fx-word>대립</strong>
+          <span class="fx-wx-seal" data-fx-motif="wuxia"></span>
+        </div>
+      </div>
+
+      <!-- 6. 미스테리/RPG (mystery) : 스포트라이트 조준 + 다각형 조각 흩어짐 (1.20s / 가림 0.55s) -->
+      <div class="fx-layer fx-mystery">
+        <div class="fx-my-dark"></div>
+        <div class="fx-my-spot"></div>
+        <div class="fx-my-shards">
+          <span class="my-shard s1"></span>
+          <span class="my-shard s2"></span>
+          <span class="my-shard s3"></span>
+          <span class="my-shard s4"></span>
+          <span class="my-shard s5"></span>
+          <span class="my-shard s6"></span>
+        </div>
+        <div class="fx-my-center">
+          <span class="fx-my-motif" data-fx-motif="mystery"></span>
+          <span class="fx-my-en" data-fx-en>CRISIS</span>
+          <strong class="fx-my-word" data-fx-word>위기</strong>
+        </div>
+      </div>
+
+      <!-- 7. 학원물 (school) : 밝은 컷인 패널 + 분필 점선 + 종 문양 (1.00s / 가림 0.52s) -->
+      <div class="fx-layer fx-school">
+        <div class="fx-sc-scrim"></div>
+        <div class="fx-sc-chalk fx-sc-chalk-top"></div>
+        <div class="fx-sc-chalk fx-sc-chalk-bot"></div>
+        <div class="fx-sc-panel fx-sc-panel-back"></div>
+        <div class="fx-sc-panel fx-sc-panel-front"></div>
+        <div class="fx-sc-pieces">
+          <span class="sc-p p1"></span>
+          <span class="sc-p p2"></span>
+          <span class="sc-p p3"></span>
+          <span class="sc-p p4"></span>
+          <span class="sc-p p5"></span>
+          <span class="sc-p p6"></span>
+        </div>
+        <div class="fx-sc-core">
+          <span class="fx-sc-motif" data-fx-motif="school"></span>
+          <div class="fx-sc-copy">
+            <span class="fx-sc-en" data-fx-en>CHANCE</span>
+            <strong class="fx-sc-word" data-fx-word>기회</strong>
+          </div>
+        </div>
+      </div>
+
+      <!-- 8. 다각관계 (polygon) : 세 갈래 분할 구도 + 시선 교차 (1.20s / 가림 0.55s) -->
+      <div class="fx-layer fx-polygon">
+        <div class="fx-pg-slice fx-pg-slice-1"></div>
+        <div class="fx-pg-slice fx-pg-slice-2"></div>
+        <div class="fx-pg-slice fx-pg-slice-3"></div>
+        <div class="fx-pg-slash fx-pg-slash-1"></div>
+        <div class="fx-pg-slash fx-pg-slash-2"></div>
+        <div class="fx-pg-center">
+          <span class="fx-pg-motif" data-fx-motif="polygon"></span>
+          <strong class="fx-pg-word" data-fx-word>대립</strong>
+        </div>
+      </div>
+
+      <!-- 9. 철벽/혐관 (coldwar) : 좌우 서리벽 대치 + 유리/얼음 균열선 (1.10s / 가림 0.53s) -->
+      <div class="fx-layer fx-coldwar">
+        <div class="fx-cw-wall fx-cw-left"></div>
+        <div class="fx-cw-wall fx-cw-right"></div>
+        <svg class="fx-cw-crack-svg" viewBox="0 0 600 800" preserveAspectRatio="none">
+          <polyline
+            class="fx-cw-crack-glow"
+            points="318,0 290,128 326,238 274,356 322,448 286,574 314,686 292,800"
+          />
+          <polyline
+            class="fx-cw-crack-core"
+            points="318,0 290,128 326,238 274,356 322,448 286,574 314,686 292,800"
+          />
+          <polyline class="fx-cw-crack-branch" points="274,356 218,324 186,336" />
+          <polyline class="fx-cw-crack-branch" points="322,448 384,418 416,432" />
+        </svg>
+        <div class="fx-cw-center">
+          <span class="fx-cw-motif" data-fx-motif="coldwar"></span>
+          <strong class="fx-cw-word" data-fx-word>대립</strong>
+        </div>
+      </div>
+
+      <!-- 10. 집착/피폐 (obsession) : 어둠의 조임 + 팽팽한 가는 실선 (1.35s / 가림 0.57s) -->
+      <div class="fx-layer fx-obsession">
+        <div class="fx-ob-vignette"></div>
+        <div class="fx-ob-thread"></div>
+        <div class="fx-ob-center">
+          <span class="fx-ob-motif" data-fx-motif="obsession"></span>
+          <strong class="fx-ob-word" data-fx-word>위기</strong>
+        </div>
+      </div>
+
+      <!-- 11. BL (bl) : 두 색의 스며듦 + 섬세한 쌍곡선 교차 (1.25s / 가림 0.55s) -->
+      <div class="fx-layer fx-bl">
+        <div class="fx-bl-wash fx-bl-wash-left"></div>
+        <div class="fx-bl-wash fx-bl-wash-right"></div>
+        <svg class="fx-bl-ribbon-svg" viewBox="0 0 1200 400" preserveAspectRatio="none">
+          <path class="fx-bl-line fx-bl-line-a" d="M -20 260 C 300 95, 900 95, 1220 260" />
+          <path class="fx-bl-line fx-bl-line-b" d="M -20 140 C 300 305, 900 305, 1220 140" />
+        </svg>
+        <div class="fx-bl-center">
+          <span class="fx-bl-motif" data-fx-motif="bl"></span>
+          <strong class="fx-bl-word" data-fx-word>기회</strong>
+        </div>
+      </div>
+
+      <!-- 12. 기본 (default) : 제타 공용 운명의 축 (1.05s / 가림 0.50s) -->
+      <div class="fx-layer fx-default">
+        <div class="fx-df-veil"></div>
+        <div class="fx-df-line"></div>
+        <div class="fx-df-center">
+          <span class="fx-df-motif" data-fx-motif="default"></span>
+          <strong class="fx-df-word" data-fx-word>대립</strong>
+        </div>
+        <div class="fx-df-pulse"></div>
+      </div>
+    </div>
+
+    <!-- ── 시안 바깥: 왼쪽 아래 고정 연출 갤러리 전환기 ── -->
+    <aside class="switcher" id="switcher" data-collapsed="false" aria-label="시안 D 연출 갤러리 전환기">
+      <div class="switcher-head">
+        <div>
+          <div class="switcher-title">시안 D 연출 갤러리</div>
+          <div class="switcher-sub" id="switcher-status">비주얼 노벨 · 기회 · 1.25초</div>
+        </div>
+        <button type="button" class="switcher-collapse" id="switcher-collapse" aria-expanded="true">
+          접기
+        </button>
+      </div>
+
+      <div class="switcher-body" id="switcher-body">
+        <div class="sw-group">
+          <div class="sw-label">제타 장르 (11종 + 기본)</div>
+          <div class="sw-grid sw-grid-2">
+            <button type="button" data-genre="vn" aria-pressed="true">비주얼 노벨</button>
+            <button type="button" data-genre="romance" aria-pressed="false">일상/로맨스</button>
+            <button type="button" data-genre="modern-fantasy" aria-pressed="false">현대 판타지</button>
+            <button type="button" data-genre="rofan" aria-pressed="false">로맨스 판타지</button>
+            <button type="button" data-genre="wuxia" aria-pressed="false">무협/시대극</button>
+            <button type="button" data-genre="mystery" aria-pressed="false">미스테리/RPG</button>
+            <button type="button" data-genre="school" aria-pressed="false">학원물</button>
+            <button type="button" data-genre="polygon" aria-pressed="false">다각관계</button>
+            <button type="button" data-genre="coldwar" aria-pressed="false">철벽/혐관</button>
+            <button type="button" data-genre="obsession" aria-pressed="false">집착/피폐</button>
+            <button type="button" data-genre="bl" aria-pressed="false">BL</button>
+            <button type="button" data-genre="default" aria-pressed="false">기본</button>
+          </div>
+        </div>
+
+        <div class="sw-group">
+          <div class="sw-label">인카운터 종류</div>
+          <div class="sw-grid sw-grid-3">
+            <button type="button" data-kind="crisis" aria-pressed="false">위기</button>
+            <button type="button" data-kind="conflict" aria-pressed="false">대립</button>
+            <button type="button" data-kind="opportunity" aria-pressed="true">기회</button>
+          </div>
+        </div>
+
+        <div class="sw-group">
+          <div class="sw-label">재생</div>
+          <div class="sw-grid sw-grid-2">
+            <button type="button" class="sw-btn-primary" data-action="play">다시 재생</button>
+            <button type="button" class="sw-btn-accent" data-action="play-all" aria-pressed="false">
+              모두 차례로 보기
+            </button>
+          </div>
+        </div>
+
+        <div class="sw-group">
+          <div class="sw-label">조건</div>
+          <div class="sw-grid sw-grid-3">
+            <button type="button" data-toggle="reduced-motion" aria-pressed="false">연출 줄이기</button>
+            <button type="button" data-toggle="sound" aria-pressed="false">소리</button>
+            <button type="button" data-toggle="narrow" aria-pressed="false">좁은 창</button>
+          </div>
+        </div>
+
+        <div class="sw-foot">
+          <a href="./index.html">목록</a>
+          <a href="./c.html">시안 C</a>
+          <span class="sw-hint">아무 키·클릭: 즉시 끝</span>
+        </div>
+      </div>
+    </aside>
+
+    <div class="toast" id="toast" hidden role="status" aria-live="polite"></div>
+    <script type="module" src="./d.js"></script>
+  </body>
+</html>

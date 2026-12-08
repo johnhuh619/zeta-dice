@@ -1,0 +1,835 @@
+/* ==========================================================================
+   시안 D · 장르별 등장 연출 7~12
+   7.  학원물 (school)     : 1.00s / 가림 0.52s (52%)
+   8.  다각관계 (polygon)  : 1.20s / 가림 0.55s (46%)
+   9.  철벽/혐관 (coldwar) : 1.10s / 가림 0.53s (48%)
+   10. 집착/피폐 (obsession): 1.35s / 가림 0.57s (42%)
+   11. BL (bl)             : 1.25s / 가림 0.55s (44%)
+   12. 기본 (default)      : 1.05s / 가림 0.50s (48%)
+   ========================================================================== */
+
+/* ── 7. 학원물 (school) : 경쾌한 대각선 컷인 + 분필 점선 + 종 문양 ── */
+.fx-sc-scrim {
+  position: absolute;
+  inset: 0;
+  background: rgba(14, 18, 28, 0.4);
+  opacity: 0;
+}
+
+.fx-stage[data-active='true'][data-genre='school'] .fx-sc-scrim {
+  animation: sc-scrim 1000ms linear forwards;
+}
+
+@keyframes sc-scrim {
+  0% { opacity: 0; }
+  9% { opacity: 1; }
+  40% { opacity: 0.85; }
+  52% { opacity: 0; }
+  100% { opacity: 0; }
+}
+
+.fx-sc-chalk {
+  position: absolute;
+  left: -10%;
+  width: 120%;
+  height: 0;
+  border-top: 2px dashed rgba(244, 246, 251, 0.55);
+  opacity: 0;
+}
+
+.fx-sc-chalk-top {
+  top: calc(50% - 62px);
+  transform: rotate(-3deg);
+}
+
+.fx-sc-chalk-bot {
+  top: calc(50% + 62px);
+  transform: rotate(-3deg);
+}
+
+.fx-stage[data-active='true'][data-genre='school'] .fx-sc-chalk {
+  animation: sc-chalk 1000ms ease-out forwards;
+}
+
+@keyframes sc-chalk {
+  0% { opacity: 0; transform: rotate(-3deg) scaleX(0.2); }
+  16% { opacity: 0.85; transform: rotate(-3deg) scaleX(1); }
+  50% { opacity: 0.5; transform: rotate(-3deg) scaleX(1); }
+  75% { opacity: 0; }
+  100% { opacity: 0; }
+}
+
+.fx-sc-panel {
+  position: absolute;
+  top: 50%;
+  left: -12%;
+  width: 124%;
+  opacity: 0;
+}
+
+.fx-sc-panel-back {
+  height: 102px;
+  margin-top: -51px;
+  background: linear-gradient(90deg, #2b6cb0, #e8f0fe);
+  transform: skewX(-18deg) rotate(-3deg) translateX(-100%);
+}
+
+.fx-sc-panel-front {
+  height: 82px;
+  margin-top: -41px;
+  background: var(--enc-color);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.34);
+  transform: skewX(-18deg) rotate(-3deg) translateX(100%);
+}
+
+.fx-stage[data-active='true'][data-genre='school'] .fx-sc-panel-back {
+  animation: sc-panel-l 1000ms cubic-bezier(0.2, 0.95, 0.3, 1) forwards;
+}
+
+.fx-stage[data-active='true'][data-genre='school'] .fx-sc-panel-front {
+  animation: sc-panel-r 1000ms cubic-bezier(0.2, 0.95, 0.3, 1) forwards;
+}
+
+@keyframes sc-panel-l {
+  0% { opacity: 0; transform: skewX(-18deg) rotate(-3deg) translateX(-46%); }
+  15% { opacity: 0.94; transform: skewX(-18deg) rotate(-3deg) translateX(-1%); }
+  40% { opacity: 0.94; transform: skewX(-18deg) rotate(-3deg) translateX(1%); }
+  52% { opacity: 0; transform: skewX(-18deg) rotate(-3deg) translateX(46%); }
+  100% { opacity: 0; }
+}
+
+@keyframes sc-panel-r {
+  0% { opacity: 0; transform: skewX(-18deg) rotate(-3deg) translateX(46%); }
+  16% { opacity: 0.96; transform: skewX(-18deg) rotate(-3deg) translateX(0%); }
+  40% { opacity: 0.96; transform: skewX(-18deg) rotate(-3deg) translateX(-1%); }
+  52% { opacity: 0; transform: skewX(-18deg) rotate(-3deg) translateX(-46%); }
+  100% { opacity: 0; }
+}
+
+.fx-sc-core {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  display: inline-flex;
+  align-items: center;
+  gap: 13px;
+  padding: 11px 24px;
+  border-radius: 18px;
+  background: #171b27;
+  border: 2.5px solid #f4f6fb;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.42);
+  transform: translate(-50%, -50%) scale(0.45);
+  opacity: 0;
+}
+
+.fx-stage[data-active='true'][data-genre='school'] .fx-sc-core {
+  animation: sc-core-pop 1000ms cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+}
+
+@keyframes sc-core-pop {
+  0% { opacity: 0; transform: translate(-50%, -50%) scale(0.45) rotate(-5deg); }
+  18% { opacity: 1; transform: translate(-50%, -50%) scale(1.06) rotate(1.5deg); }
+  26% { opacity: 1; transform: translate(-50%, -50%) scale(1) rotate(-1.5deg); }
+  41% { opacity: 1; transform: translate(-50%, -50%) scale(1) rotate(-1.5deg); }
+  52% { opacity: 0; transform: translate(-42%, -54%) scale(0.84) rotate(3deg); }
+  100% { opacity: 0; }
+}
+
+.fx-sc-motif {
+  display: inline-grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 13px;
+  background: var(--enc-color);
+  color: #ffffff;
+}
+
+.fx-sc-copy {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.06;
+}
+
+.fx-sc-en {
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.16em;
+  color: #9ed0ff;
+}
+
+.fx-sc-word {
+  font-size: 27px;
+  font-weight: 900;
+  letter-spacing: -0.02em;
+  color: #ffffff;
+}
+
+.fx-sc-pieces {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+}
+
+.sc-p {
+  position: absolute;
+  opacity: 0;
+}
+
+.sc-p.p1 { width: 13px; height: 13px; background: #f4f6fb; border-radius: 3px; --px: -185px; --py: -78px; --pr: 120deg; }
+.sc-p.p2 { width: 11px; height: 11px; background: var(--enc-color); border-radius: 50%; --px: 205px; --py: -64px; --pr: -90deg; }
+.sc-p.p3 { width: 14px; height: 14px; border: 2.5px solid #9ed0ff; border-radius: 4px; --px: -215px; --py: 68px; --pr: 190deg; }
+.sc-p.p4 { width: 13px; height: 13px; background: #f0c975; clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); --px: 180px; --py: 76px; --pr: 150deg; }
+.sc-p.p5 { width: 10px; height: 10px; background: var(--enc-color); clip-path: polygon(50% 0, 100% 100%, 0 100%); --px: -110px; --py: -102px; --pr: -130deg; }
+.sc-p.p6 { width: 11px; height: 11px; background: #f4f6fb; border-radius: 50%; --px: 130px; --py: -96px; --pr: 70deg; }
+
+.fx-stage[data-active='true'][data-genre='school'] .sc-p {
+  animation: sc-piece-fly 960ms cubic-bezier(0.16, 0.9, 0.3, 1) forwards;
+}
+
+@keyframes sc-piece-fly {
+  0%, 12% { opacity: 0; transform: translate(0, 0) scale(0.3) rotate(0deg); }
+  24% { opacity: 1; }
+  76% { opacity: 0.72; transform: translate(var(--px), var(--py)) scale(1) rotate(var(--pr)); }
+  100% { opacity: 0; transform: translate(calc(var(--px) * 1.18), calc(var(--py) * 1.18)) scale(0.5) rotate(calc(var(--pr) * 1.2)); }
+}
+
+/* ── 8. 다각관계 (polygon) : 세 갈래 분할 구도 + 시선 교차 ── */
+.fx-pg-slice {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+}
+
+.fx-pg-slice-1 {
+  background: linear-gradient(135deg, rgba(216, 108, 146, 0.28), rgba(29, 21, 40, 0.68));
+  clip-path: polygon(0 0, 42% 0, 28% 100%, 0 100%);
+}
+
+.fx-pg-slice-2 {
+  background: linear-gradient(180deg, rgba(29, 21, 40, 0.74), rgba(18, 14, 28, 0.66));
+  clip-path: polygon(42% 0, 72% 0, 58% 100%, 28% 100%);
+}
+
+.fx-pg-slice-3 {
+  background: linear-gradient(225deg, rgba(94, 139, 240, 0.28), rgba(29, 21, 40, 0.68));
+  clip-path: polygon(72% 0, 100% 0, 100% 100%, 58% 100%);
+}
+
+.fx-stage[data-active='true'][data-genre='polygon'] .fx-pg-slice-1 {
+  animation: pg-s1 1200ms cubic-bezier(0.2, 0.9, 0.28, 1) forwards;
+}
+
+.fx-stage[data-active='true'][data-genre='polygon'] .fx-pg-slice-2 {
+  animation: pg-s2 1200ms cubic-bezier(0.2, 0.9, 0.28, 1) forwards;
+}
+
+.fx-stage[data-active='true'][data-genre='polygon'] .fx-pg-slice-3 {
+  animation: pg-s3 1200ms cubic-bezier(0.2, 0.9, 0.28, 1) forwards;
+}
+
+@keyframes pg-s1 {
+  0% { opacity: 0; transform: translate(-4%, -3%); }
+  14% { opacity: 1; transform: translate(0, 0); }
+  34% { opacity: 0.95; transform: translate(-0.8%, 0.6%); }
+  46% { opacity: 0; transform: translate(-8%, 4%); }
+  100% { opacity: 0; }
+}
+
+@keyframes pg-s2 {
+  0% { opacity: 0; transform: translateY(4%); }
+  14% { opacity: 1; transform: translateY(0); }
+  34% { opacity: 0.95; transform: translateY(-0.8%); }
+  46% { opacity: 0; transform: translateY(-7%); }
+  100% { opacity: 0; }
+}
+
+@keyframes pg-s3 {
+  0% { opacity: 0; transform: translate(4%, 3%); }
+  14% { opacity: 1; transform: translate(0, 0); }
+  34% { opacity: 0.95; transform: translate(0.8%, -0.6%); }
+  46% { opacity: 0; transform: translate(8%, -4%); }
+  100% { opacity: 0; }
+}
+
+/* 세 갈래를 가르는 사선 분할선 2줄 */
+.fx-pg-slash {
+  position: absolute;
+  top: -12%;
+  bottom: -12%;
+  width: 2px;
+  background: linear-gradient(180deg, transparent, #d86c92 24%, var(--enc-color) 50%, #5e8bf0 76%, transparent);
+  box-shadow: 0 0 14px var(--enc-glow);
+  transform: rotate(9deg) scaleY(0);
+  opacity: 0;
+}
+
+.fx-pg-slash-1 {
+  left: 35%;
+}
+
+.fx-pg-slash-2 {
+  left: 65%;
+}
+
+.fx-stage[data-active='true'][data-genre='polygon'] .fx-pg-slash-1 {
+  animation: pg-slash-l 1200ms ease-out forwards;
+}
+
+.fx-stage[data-active='true'][data-genre='polygon'] .fx-pg-slash-2 {
+  animation: pg-slash-r 1200ms ease-out 50ms forwards;
+}
+
+@keyframes pg-slash-l {
+  0% { opacity: 0; transform: rotate(9deg) scaleY(0); }
+  14% { opacity: 1; transform: rotate(9deg) scaleY(1); }
+  46% { opacity: 0.72; transform: rotate(9deg) translateX(-18px) scaleY(1); }
+  100% { opacity: 0; transform: rotate(9deg) translateX(-56px) scaleY(1); }
+}
+
+@keyframes pg-slash-r {
+  0% { opacity: 0; transform: rotate(9deg) scaleY(0); }
+  14% { opacity: 1; transform: rotate(9deg) scaleY(1); }
+  46% { opacity: 0.72; transform: rotate(9deg) translateX(18px) scaleY(1); }
+  100% { opacity: 0; transform: rotate(9deg) translateX(56px) scaleY(1); }
+}
+
+.fx-pg-center {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 14px 28px;
+  background: rgba(20, 15, 30, 0.86);
+  border-top: 1px solid rgba(216, 108, 146, 0.65);
+  border-bottom: 1px solid rgba(94, 139, 240, 0.65);
+  opacity: 0;
+}
+
+.fx-stage[data-active='true'][data-genre='polygon'] .fx-pg-center {
+  animation: pg-center 1200ms ease-out forwards;
+}
+
+@keyframes pg-center {
+  0%, 6% { opacity: 0; transform: translate(-50%, -50%) scale(0.86); }
+  16% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  37% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  46% { opacity: 0; transform: translate(-50%, -50%) scale(1.06); }
+  100% { opacity: 0; }
+}
+
+.fx-pg-motif {
+  display: inline-flex;
+  color: var(--enc-color);
+  filter: drop-shadow(0 0 10px var(--enc-color));
+}
+
+.fx-pg-word {
+  font-size: 24px;
+  font-weight: 600;
+  letter-spacing: 0.28em;
+  padding-left: 0.28em;
+  color: #ffffff;
+}
+
+/* ── 9. 철벽/혐관 (coldwar) : 좌우 서리벽 대치 + 유리/얼음 균열 ── */
+.fx-cw-wall {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 50%;
+  opacity: 0;
+}
+
+.fx-cw-left {
+  left: 0;
+  background: linear-gradient(90deg, rgba(14, 26, 36, 0.72), rgba(185, 221, 240, 0.14) 95%, rgba(220, 242, 255, 0.35));
+}
+
+.fx-cw-right {
+  right: 0;
+  background: linear-gradient(270deg, rgba(14, 26, 36, 0.72), rgba(185, 221, 240, 0.14) 95%, rgba(220, 242, 255, 0.35));
+}
+
+.fx-stage[data-active='true'][data-genre='coldwar'] .fx-cw-left {
+  animation: cw-left 1100ms cubic-bezier(0.2, 0.9, 0.25, 1) forwards;
+}
+
+.fx-stage[data-active='true'][data-genre='coldwar'] .fx-cw-right {
+  animation: cw-right 1100ms cubic-bezier(0.2, 0.9, 0.25, 1) forwards;
+}
+
+@keyframes cw-left {
+  0% { opacity: 0; transform: translateX(-16%); }
+  13% { opacity: 1; transform: translateX(0); }
+  37% { opacity: 0.92; transform: translateX(-1.5%); }
+  48% { opacity: 0; transform: translateX(-22%); }
+  100% { opacity: 0; }
+}
+
+@keyframes cw-right {
+  0% { opacity: 0; transform: translateX(16%); }
+  13% { opacity: 1; transform: translateX(0); }
+  37% { opacity: 0.92; transform: translateX(1.5%); }
+  48% { opacity: 0; transform: translateX(22%); }
+  100% { opacity: 0; }
+}
+
+.fx-cw-crack-svg {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  width: 340px;
+  height: 100%;
+  transform: translateX(-50%);
+  opacity: 0;
+}
+
+.fx-cw-crack-glow {
+  fill: none;
+  stroke: var(--enc-color);
+  stroke-width: 7;
+  stroke-opacity: 0.48;
+  stroke-dasharray: 1000;
+  stroke-dashoffset: 1000;
+  filter: blur(2px);
+}
+
+.fx-cw-crack-core {
+  fill: none;
+  stroke: #e8f7ff;
+  stroke-width: 2.2;
+  stroke-dasharray: 1000;
+  stroke-dashoffset: 1000;
+}
+
+.fx-cw-crack-branch {
+  fill: none;
+  stroke: #b9ddf0;
+  stroke-width: 1.4;
+  stroke-dasharray: 200;
+  stroke-dashoffset: 200;
+}
+
+.fx-stage[data-active='true'][data-genre='coldwar'] .fx-cw-crack-svg {
+  animation: cw-crack-fade 1100ms ease-out forwards;
+}
+
+.fx-stage[data-active='true'][data-genre='coldwar'] .fx-cw-crack-glow,
+.fx-stage[data-active='true'][data-genre='coldwar'] .fx-cw-crack-core {
+  animation: cw-crack-draw 1100ms cubic-bezier(0.12, 0.92, 0.25, 1) forwards;
+}
+
+.fx-stage[data-active='true'][data-genre='coldwar'] .fx-cw-crack-branch {
+  animation: cw-branch-draw 1100ms ease-out 70ms forwards;
+}
+
+@keyframes cw-crack-fade {
+  0% { opacity: 0; }
+  8% { opacity: 1; }
+  42% { opacity: 0.95; }
+  56% { opacity: 0.28; }
+  100% { opacity: 0; }
+}
+
+@keyframes cw-crack-draw {
+  0% { stroke-dashoffset: 1000; }
+  18% { stroke-dashoffset: 0; }
+  100% { stroke-dashoffset: 0; }
+}
+
+@keyframes cw-branch-draw {
+  0% { stroke-dashoffset: 200; }
+  22% { stroke-dashoffset: 0; }
+  100% { stroke-dashoffset: 0; }
+}
+
+.fx-cw-center {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  opacity: 0;
+}
+
+.fx-stage[data-active='true'][data-genre='coldwar'] .fx-cw-center {
+  animation: cw-center 1100ms ease-out forwards;
+}
+
+@keyframes cw-center {
+  0%, 7% { opacity: 0; letter-spacing: 0.65em; transform: translate(-50%, -50%) scale(1.08); }
+  17% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  38% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  48% { opacity: 0; transform: translate(-50%, -50%) scale(0.95); }
+  100% { opacity: 0; }
+}
+
+.fx-cw-motif {
+  display: inline-flex;
+  color: #cfeafa;
+  filter: drop-shadow(0 0 10px var(--enc-color));
+}
+
+.fx-cw-word {
+  font-size: 25px;
+  font-weight: 300;
+  letter-spacing: 0.44em;
+  padding-left: 0.44em;
+  color: #edf8ff;
+  text-shadow: 0 0 16px var(--enc-color), 0 2px 14px rgba(8, 16, 24, 0.95);
+}
+
+/* ── 10. 집착/피폐 (obsession) : 어둠의 조임 + 팽팽한 가는 실선 하나 ── */
+.fx-ob-vignette {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(
+    ellipse at 50% 50%,
+    rgba(5, 4, 6, 0.16) 24%,
+    rgba(12, 4, 8, 0.72) 64%,
+    rgba(4, 2, 4, 0.96) 100%
+  );
+  box-shadow: inset 0 0 140px rgba(0, 0, 0, 0.95), inset 0 0 54px rgba(58, 10, 20, 0.65);
+  transform: scale(1.28);
+  opacity: 0;
+}
+
+.fx-stage[data-active='true'][data-genre='obsession'] .fx-ob-vignette {
+  animation: ob-vignette 1350ms cubic-bezier(0.25, 0.8, 0.3, 1) forwards;
+}
+
+/* 가장자리에서 숨 막히게 조여 들었다가 서서히 풀림 (중앙은 42% 이후 맑음) */
+@keyframes ob-vignette {
+  0% { opacity: 0; transform: scale(1.3); }
+  18% { opacity: 1; transform: scale(1.02); }
+  38% { opacity: 0.95; transform: scale(0.96); }
+  66% { opacity: 0.55; transform: scale(1.06); }
+  100% { opacity: 0; transform: scale(1.26); }
+}
+
+.fx-ob-thread {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 1.5px;
+  background: linear-gradient(90deg, rgba(160, 24, 48, 0.2), #c92a47 22%, var(--enc-color) 50%, #c92a47 78%, rgba(160, 24, 48, 0.2));
+  box-shadow: 0 0 12px rgba(224, 52, 82, 0.75), 0 0 4px var(--enc-color);
+  transform: scaleX(0);
+  opacity: 0;
+}
+
+.fx-stage[data-active='true'][data-genre='obsession'] .fx-ob-thread {
+  animation: ob-thread 1350ms cubic-bezier(0.18, 0.85, 0.3, 1) forwards;
+}
+
+@keyframes ob-thread {
+  0% { opacity: 0; transform: scaleX(0); }
+  20% { opacity: 1; transform: scaleX(1); }
+  42% { opacity: 0.9; transform: scaleX(1); }
+  78% { opacity: 0.24; transform: scaleX(1); }
+  100% { opacity: 0; transform: scaleX(1); }
+}
+
+.fx-ob-center {
+  position: absolute;
+  left: 50%;
+  top: calc(50% - 26px);
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  opacity: 0;
+}
+
+.fx-stage[data-active='true'][data-genre='obsession'] .fx-ob-center {
+  animation: ob-center 1350ms ease-in-out forwards;
+}
+
+@keyframes ob-center {
+  0% { opacity: 0; transform: translate(-50%, -44%); }
+  16% { opacity: 1; transform: translate(-50%, -50%); }
+  34% { opacity: 1; transform: translate(-50%, -50%); }
+  42% { opacity: 0; transform: translate(-50%, -52%); }
+  100% { opacity: 0; }
+}
+
+.fx-ob-motif {
+  display: inline-flex;
+  color: #e0425d;
+  filter: drop-shadow(0 0 10px var(--enc-color));
+}
+
+.fx-ob-word {
+  font-family: var(--font-serif);
+  font-size: 23px;
+  font-weight: 400;
+  letter-spacing: 0.56em;
+  padding-left: 0.56em;
+  color: #f4e8eb;
+  text-shadow: 0 0 18px rgba(201, 42, 71, 0.8), 0 2px 14px rgba(0, 0, 0, 0.95);
+}
+
+/* ── 11. BL (bl) : 두 색의 스며듦 + 섬세한 쌍곡선 교차 ── */
+.fx-bl-wash {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 66%;
+  opacity: 0;
+}
+
+.fx-bl-wash-left {
+  left: -8%;
+  background: radial-gradient(ellipse at 28% 50%, rgba(44, 72, 138, 0.58) 0%, rgba(34, 50, 92, 0.24) 48%, transparent 74%);
+}
+
+.fx-bl-wash-right {
+  right: -8%;
+  background: radial-gradient(ellipse at 72% 50%, rgba(142, 98, 160, 0.56) 0%, rgba(123, 91, 140, 0.22) 48%, transparent 74%);
+}
+
+.fx-stage[data-active='true'][data-genre='bl'] .fx-bl-wash-left {
+  animation: bl-wash-l 1250ms ease-in-out forwards;
+}
+
+.fx-stage[data-active='true'][data-genre='bl'] .fx-bl-wash-right {
+  animation: bl-wash-r 1250ms ease-in-out forwards;
+}
+
+@keyframes bl-wash-l {
+  0% { opacity: 0; transform: translateX(-14%); }
+  18% { opacity: 1; transform: translateX(4%); }
+  36% { opacity: 0.92; transform: translateX(6%); }
+  44% { opacity: 0.22; transform: translateX(2%); }
+  100% { opacity: 0; transform: translateX(-10%); }
+}
+
+@keyframes bl-wash-r {
+  0% { opacity: 0; transform: translateX(14%); }
+  18% { opacity: 1; transform: translateX(-4%); }
+  36% { opacity: 0.92; transform: translateX(-6%); }
+  44% { opacity: 0.22; transform: translateX(-2%); }
+  100% { opacity: 0; transform: translateX(10%); }
+}
+
+.fx-bl-ribbon-svg {
+  position: absolute;
+  left: 0;
+  top: 50%;
+  width: 100%;
+  height: 220px;
+  transform: translateY(-50%);
+  opacity: 0;
+}
+
+.fx-bl-line {
+  fill: none;
+  stroke-width: 1.5;
+  stroke-dasharray: 1400;
+  stroke-dashoffset: 1400;
+}
+
+.fx-bl-line-a {
+  stroke: #8ab4f8;
+}
+
+.fx-bl-line-b {
+  stroke: #d5b4e8;
+}
+
+.fx-stage[data-active='true'][data-genre='bl'] .fx-bl-ribbon-svg {
+  animation: bl-ribbon-fade 1250ms ease-out forwards;
+}
+
+.fx-stage[data-active='true'][data-genre='bl'] .fx-bl-line-a {
+  animation: bl-line-draw 1250ms cubic-bezier(0.22, 0.85, 0.3, 1) forwards;
+}
+
+.fx-stage[data-active='true'][data-genre='bl'] .fx-bl-line-b {
+  animation: bl-line-draw 1250ms cubic-bezier(0.22, 0.85, 0.3, 1) 70ms forwards;
+}
+
+@keyframes bl-ribbon-fade {
+  0% { opacity: 0; }
+  14% { opacity: 0.9; }
+  44% { opacity: 0.55; }
+  100% { opacity: 0; }
+}
+
+@keyframes bl-line-draw {
+  0% { stroke-dashoffset: 1400; }
+  42% { stroke-dashoffset: 0; }
+  100% { stroke-dashoffset: -420; }
+}
+
+.fx-bl-center {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  opacity: 0;
+}
+
+.fx-stage[data-active='true'][data-genre='bl'] .fx-bl-center {
+  animation: bl-center 1250ms ease-out forwards;
+}
+
+@keyframes bl-center {
+  0% { opacity: 0; transform: translate(-50%, -46%); }
+  16% { opacity: 1; transform: translate(-50%, -50%); }
+  35% { opacity: 1; transform: translate(-50%, -50%); }
+  44% { opacity: 0; transform: translate(-50%, -53%); }
+  100% { opacity: 0; }
+}
+
+.fx-bl-motif {
+  display: inline-flex;
+  color: #e6dcff;
+  filter: drop-shadow(0 0 12px var(--enc-color));
+}
+
+.fx-bl-word {
+  font-family: var(--font-serif);
+  font-size: 24px;
+  font-weight: 300;
+  letter-spacing: 0.44em;
+  padding-left: 0.44em;
+  color: #f6f4ff;
+  text-shadow: 0 0 18px var(--enc-color), 0 2px 14px rgba(18, 22, 42, 0.88);
+}
+
+/* ── 12. 기본 (default) : 제타 공용 운명의 축 (레터박스 없는 중립형) ── */
+.fx-df-veil {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at 50% 50%, rgba(21, 21, 24, 0.66), rgba(91, 51, 240, 0.08) 56%, transparent 82%);
+  opacity: 0;
+}
+
+.fx-stage[data-active='true'][data-genre='default'] .fx-df-veil {
+  animation: df-veil 1050ms ease-out forwards;
+}
+
+@keyframes df-veil {
+  0% { opacity: 0; }
+  12% { opacity: 1; }
+  36% { opacity: 0.88; }
+  48% { opacity: 0; }
+  100% { opacity: 0; }
+}
+
+.fx-df-line {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: min(82%, 520px);
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(152, 125, 255, 0.55) 24%, var(--enc-color) 50%, rgba(152, 125, 255, 0.55) 76%, transparent);
+  transform: translate(-50%, -50%) scaleX(0.1);
+  opacity: 0;
+}
+
+.fx-stage[data-active='true'][data-genre='default'] .fx-df-line {
+  animation: df-line 1050ms ease-out forwards;
+}
+
+@keyframes df-line {
+  0% { opacity: 0; transform: translate(-50%, -50%) scaleX(0.1); }
+  18% { opacity: 1; transform: translate(-50%, -50%) scaleX(1); }
+  48% { opacity: 0; transform: translate(-50%, -50%) scaleX(1.16); }
+  100% { opacity: 0; }
+}
+
+.fx-df-center {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 22px;
+  border-radius: 999px;
+  background: rgba(21, 21, 26, 0.88);
+  border: 1px solid var(--enc-border);
+  box-shadow: 0 0 28px var(--enc-glow);
+  opacity: 0;
+}
+
+.fx-stage[data-active='true'][data-genre='default'] .fx-df-center {
+  animation: df-center 1050ms cubic-bezier(0.2, 0.9, 0.3, 1) forwards;
+}
+
+@keyframes df-center {
+  0% { opacity: 0; transform: translate(-50%, -50%) scale(0.82); }
+  16% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  38% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  48% { opacity: 0; transform: translate(-50%, -50%) scale(1.06); }
+  100% { opacity: 0; }
+}
+
+.fx-df-motif {
+  display: inline-flex;
+  color: var(--enc-color);
+}
+
+.fx-df-word {
+  font-size: 21px;
+  font-weight: 500;
+  letter-spacing: 0.34em;
+  padding-left: 0.34em;
+  color: #ffffff;
+}
+
+.fx-df-pulse {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 44vw;
+  height: 1.5px;
+  background: linear-gradient(90deg, transparent, var(--enc-color));
+  transform-origin: left center;
+  opacity: 0;
+}
+
+.fx-stage[data-narrow='true'] .fx-df-pulse {
+  display: none;
+}
+
+.fx-stage[data-active='true'][data-genre='default'] .fx-df-pulse {
+  animation: df-pulse 1050ms ease-out forwards;
+}
+
+@keyframes df-pulse {
+  0%, 46% { opacity: 0; transform: translateY(-50%) scaleX(0); }
+  62% { opacity: 0.85; transform: translateY(-50%) scaleX(0.65); }
+  88% { opacity: 0.35; transform: translateY(15vh) scaleX(1); }
+  100% { opacity: 0; transform: translateY(18vh) scaleX(1.04); }
+}
+
+/* ── 좁은 창(480px) 보정 ── */
+.fx-stage[data-narrow='true'] .fx-sc-core {
+  padding: 9px 18px;
+}
+
+.fx-stage[data-narrow='true'] .fx-sc-word {
+  font-size: 23px;
+}
+
+.fx-stage[data-narrow='true'] .fx-cw-crack-svg {
+  width: 240px;
+}
