@@ -71,8 +71,9 @@ const state = {
 
 /*
  * 일곱 묶음. 장르마다 어느 연출을 쓰는지 정한다. 고칠 때는 이 표만 바꾸면 된다.
- * 스쳐 지나가도 한눈에 구별되는 연출만 남겼다(상태창, 붓획, 봉랍, 두근, 컷인, 균열, 장 전환).
- * 빠진 것: 스포트라이트(미스테리), 세 갈래 분할(다각관계), 조임과 붉은 실(집착/피폐), 두 색 스밈(BL), 기본 오각형.
+ * 스쳐 지나가도 한눈에 구별되는 연출만 남겼다(상태창, 붓획, 봉랍, 두근, 컷인, 조임, 장 전환).
+ * 빠진 것: 균열(철벽/혐관. 보기에 좋지 않아 뺐다), 스포트라이트(미스테리), 세 갈래 분할(다각관계),
+ * 두 색 스밈(BL), 기본 오각형.
  */
 const FX_GROUP = {
   romance: 'romance', // 두근
@@ -82,10 +83,10 @@ const FX_GROUP = {
   wuxia: 'wuxia', // 붓획
   rofan: 'rofan', // 봉랍
   school: 'school', // 컷인
-  coldwar: 'coldwar', // 균열
-  obsession: 'coldwar',
-  polygon: 'coldwar',
+  obsession: 'obsession', // 조임
+  coldwar: 'obsession',
   vn: 'vn', // 장 전환
+  polygon: 'vn',
   default: 'vn',
 };
 const FX_GROUP_NAME = {
@@ -94,13 +95,17 @@ const FX_GROUP_NAME = {
   wuxia: '붓획',
   rofan: '봉랍',
   school: '컷인',
-  coldwar: '균열',
+  obsession: '조임',
   vn: '장 전환',
 };
 
+/** 아예 뺀 연출. 묶음을 꺼도 재생하지 않고 대신할 연출을 쓴다. */
+const FX_REMOVED = { coldwar: 'obsession' };
+
 /** 지금 장르에서 실제로 재생할 연출의 장르 키 */
 function fxKeyFor(genreKey) {
-  return state.grouped ? FX_GROUP[genreKey] || 'vn' : genreKey;
+  if (state.grouped) return FX_GROUP[genreKey] || 'vn';
+  return FX_REMOVED[genreKey] || genreKey;
 }
 
 let fxTimer = null;

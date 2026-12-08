@@ -11,8 +11,8 @@ const groups = [
   ['wuxia', '붓획', '무협/시대극', 430],
   ['rofan', '봉랍', '로맨스 판타지', 430],
   ['school', '컷인', '학원물', 430],
-  ['coldwar', '균열', '철벽/혐관 · 집착/피폐 · 다각관계', 430],
-  ['vn', '장 전환', '비주얼 노벨 · 장르를 모를 때', 560],
+  ['obsession', '조임', '집착/피폐 · 철벽/혐관', 430],
+  ['vn', '장 전환', '비주얼 노벨 · 다각관계 · 장르를 모를 때', 560],
 ];
 const browser = await launch();
 const errors = [];
@@ -23,7 +23,7 @@ await page.goto('http://127.0.0.1:8766/encounter/d.html');
 await page.waitForTimeout(2000);
 // 묶음표가 실제로 적용되는지 확인: 묶인 장르를 눌렀을 때 재생되는 연출의 키
 const mapped = {};
-for (const key of ['bl', 'mystery', 'obsession', 'polygon', 'default']) {
+for (const key of ['bl', 'mystery', 'coldwar', 'polygon', 'default']) {
   await page.locator('button[data-genre="' + key + '"]').first().click();
   await page.waitForTimeout(200);
   mapped[key] = await page.evaluate(() => document.querySelector('[data-fx-word]').closest('[data-genre]').dataset.genre);
