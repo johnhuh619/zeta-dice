@@ -55,7 +55,7 @@ describe('화면에서 상대 읽기', () => {
     images[images.length - 1]!.setAttribute('src', FACE);
     const foe = readFoe(document);
     expect(foe?.portrait).toBe(FACE);
-    expect(foe?.line).toBe('… 뒤에서 슬쩍 냉장고 안을 들여다보다가 ...야. 이게 냉장고야 쓰레기통이야?');
+    expect(foe?.line).toBe('...야. 이게 냉장고야 쓰레기통이야?');
     // 내 말풍선의 지문은 읽지 않습니다.
     expect(foe?.line).not.toContain('판정');
   });
@@ -85,7 +85,24 @@ describe('화면에서 상대 읽기', () => {
   it('마지막이 내 메시지면(답변을 기다리는 중) 그 앞의 답변을 읽어요', () => {
     add(userItem(12, '문을 연다', 'pending-u12'));
     setGenerating(true);
-    expect(readFoe(document)).toEqual({ portrait: FACE, line: '소파에 기대 하품을 한다. 글쎄. 네가 정해.', generating: false });
+    expect(readFoe(document)).toEqual({ portrait: FACE, line: '글쎄. 네가 정해.', generating: false });
+  });
+
+  it('말풍선에는 대사만 담고, 기울여 쓴 서술은 빼요(실제 제타의 턴 모양)', () => {
+    add(userItem(12, '사귀는 거냐고 묻는다'));
+    add(
+      '<div data-index="13" data-key="message-r13"><div><div>' + avatar(FACE) + '<div><span>심다은</span><div>' +
+        '<p><em>얼굴에서 손을 떼며 조용히 바라본다</em></p><p>재원아.</p>' +
+        '<p><em>너무 차분해서 오히려 무서운 목소리</em></p><p>너 지금 나랑 사귀는 거야, 아닌 거야?</p>' +
+        '</div></div></div></div></div>',
+    );
+    expect(readFoe(document)?.line).toBe('재원아. 너 지금 나랑 사귀는 거야, 아닌 거야?');
+  });
+
+  it('제타 그림 서버의 작은 그림 주소는 크게 받아요', () => {
+    add(userItem(12, '문을 연다'));
+    add(replyItem(13, '문이 열렸다.', '들어와.', 'https://image.zeta-ai.io/profile-image/p1/a.jpeg?w=64&q=75&f=webp'));
+    expect(readFoe(document)?.portrait).toBe('https://image.zeta-ai.io/profile-image/p1/a.jpeg?w=384&q=75&f=webp');
   });
 
   it('http(s)와 data:image가 아닌 주소는 넘기지 않아요', () => {
@@ -111,7 +128,7 @@ describe('장면 들고 있기', () => {
     expect(watch.current()).toEqual({
       theme: 'default',
       full: 'always',
-      foe: { portrait: FACE, line: '소파에 기대 하품을 한다. 글쎄. 네가 정해.' },
+      foe: { portrait: FACE, line: '글쎄. 네가 정해.' },
       me: { portrait: 'f', attempt: '*넌지시 영화를 보러 가자고 한다.*' },
     });
   });
@@ -179,12 +196,12 @@ describe('장면 들고 있기', () => {
     setGenerating(true);
     add(replyItem(13, '문 너머는'));
     watch.observe();
-    expect(watch.current().foe).toEqual({ portrait: FACE, line: '소파에 기대 하품을 한다. 글쎄. 네가 정해.' });
+    expect(watch.current().foe).toEqual({ portrait: FACE, line: '글쎄. 네가 정해.' });
     document.querySelector('[data-index="13"]')!.remove();
     add(replyItem(13, '문 너머는 캄캄했다.', '거기 누구야.', OTHER));
     setGenerating(false);
     watch.observe();
-    expect(watch.current().foe).toEqual({ portrait: OTHER, line: '문 너머는 캄캄했다. 거기 누구야.' });
+    expect(watch.current().foe).toEqual({ portrait: OTHER, line: '거기 누구야.' });
   });
 
   it('굴림 화면이 우측이면 상대의 말과 내 시도를 넘기지 않아요', async () => {

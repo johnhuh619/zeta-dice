@@ -128,13 +128,54 @@ export function lastAvatar(item: Element): HTMLImageElement | null {
 }
 
 /**
+ * 말풍선의 문단마다 글과, 그 문단이 서술인지를 돌려줍니다.
+ * 제타는 행동과 서술을 em으로 기울여 쓰고 대사는 그대로 씁니다. 문단의 글이 모두 기울임 안에 있으면 서술로 봅니다.
+ * 문단 요소가 없는 말풍선(꾸밈 없는 내 메시지)은 글 전체를 대사 한 문단으로 봅니다.
+ */
+export function messageParagraphs(item: Element): { text: string; narration: boolean }[] {
+  const paragraphs = [...item.querySelectorAll('p')];
+  if (paragraphs.length === 0) {
+    const text = messageText(item);
+    return text ? [{ text, narration: false }] : [];
+  }
+  return paragraphs
+    .map((p) => ({
+      text: (p.textContent ?? '').trim(),
+      narration: textNodes(p).every((node) => {
+        const italic = node.parentElement?.closest('em, i');
+        return italic !== null && italic !== undefined && p.contains(italic);
+      }),
+    }))
+    .filter((paragraph) => paragraph.text !== '');
+}
+
+/** 전체 화면의 상대 그림을 받을 너비. 화면에는 170px 안팎으로 그리므로 고해상도 화면에서도 흐리지 않게 넉넉히 받습니다. */
+export const PORTRAIT_WIDTH = 384;
+
+/**
  * 프로필 그림의 주소. 채팅 프레임 밖(바깥 페이지)에서도 그릴 수 있게 절대 주소로 돌려줍니다.
  * 주소가 비었거나 http(s), data:image가 아니면 null입니다.
+ * 제타의 그림 서버(image.zeta-ai.io)는 주소의 w로 너비를 고릅니다. 채팅의 프로필 그림은 32px로 그리려고 작은 w를 쓰므로,
+ * 그대로 크게 그리면 흐립니다(2026-12-09 실제 제타에서 확인). w가 있으면 PORTRAIT_WIDTH로 바꿉니다.
  */
 export function avatarUrl(img: HTMLImageElement): string | null {
   if ((img.getAttribute('src') ?? '').trim() === '' && !img.currentSrc) return null;
   const url = img.currentSrc || img.src;
-  return /^(https?:|data:image\/)/i.test(url) ? url : null;
+  if (!/^(https?:|data:image\/)/i.test(url)) return null;
+  return largerPortrait(url);
+}
+
+function largerPortrait(url: string): string {
+  try {
+    const parsed = new URL(url);
+    if (parsed.hostname !== 'image.zeta-ai.io' || !parsed.searchParams.has('w')) return url;
+    const width = Number(parsed.searchParams.get('w'));
+    if (Number.isFinite(width) && width >= PORTRAIT_WIDTH) return url;
+    parsed.searchParams.set('w', String(PORTRAIT_WIDTH));
+    return parsed.toString();
+  } catch {
+    return url;
+  }
 }
 
 /** 요소 안의 비어 있지 않은 글 노드를 문서 순서대로 돌려줍니다. */

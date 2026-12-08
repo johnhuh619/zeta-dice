@@ -2,7 +2,15 @@ import { readScenePrefs, isScenePrefKey, scenePrefKeys, type ScenePrefs } from '
 import { attemptText, foeLine } from '../core/scene-text';
 import type { StageScene } from '../core/stage-state';
 import { isGenerating } from './encounter-watch';
-import { avatarUrl, findTextarea, isUserMessage, lastAvatar, listMessageItems, messageIndex, messageText } from '../zeta/selectors';
+import {
+  avatarUrl,
+  findTextarea,
+  isUserMessage,
+  lastAvatar,
+  listMessageItems,
+  messageIndex,
+  messageParagraphs,
+} from '../zeta/selectors';
 
 /**
  * 여백의 장면에 넘길 것(StageState.scene)을 채팅 화면과 설정에서 읽어 들고 있습니다.
@@ -51,9 +59,13 @@ export function readFoe(doc: ParentNode): FoeView | null {
   // 턴의 뒤에서부터 그림이 있는 말풍선을 찾습니다. 서술 말풍선에는 그림이 없습니다.
   let avatar: HTMLImageElement | null = null;
   for (let i = group.length - 1; i >= 0 && !avatar; i--) avatar = lastAvatar(group[i] as HTMLElement);
+  // 말풍선에는 상대가 한 말을 담습니다. 기울여 쓴 서술(행동, 묘사)은 빼고, 대사가 하나도 없는 턴만 서술을 담습니다.
+  // 처음에는 둘을 섞어 담았는데, 실제 제타에서 서술 한 줄이 대사 사이에 끼어 한 문장처럼 읽혔습니다.
+  const paragraphs = group.flatMap((item) => messageParagraphs(item));
+  const spoken = paragraphs.filter((paragraph) => !paragraph.narration);
   return {
     portrait: avatar ? avatarUrl(avatar) : null,
-    line: foeLine(group.map(messageText).filter(Boolean).join('\n')),
+    line: foeLine((spoken.length > 0 ? spoken : paragraphs).map((paragraph) => paragraph.text).join('\n')),
     // 뒤에 내 메시지가 있으면 이 턴은 이미 끝났습니다.
     generating: end === items.length - 1 && isGenerating(doc, asked),
   };

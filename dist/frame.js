@@ -520,10 +520,38 @@
     const images = item.querySelectorAll(ZETA.avatarImage);
     return images[images.length - 1] ?? null;
   }
+  function messageParagraphs(item) {
+    const paragraphs = [...item.querySelectorAll("p")];
+    if (paragraphs.length === 0) {
+      const text = messageText(item);
+      return text ? [{ text, narration: false }] : [];
+    }
+    return paragraphs.map((p) => ({
+      text: (p.textContent ?? "").trim(),
+      narration: textNodes(p).every((node) => {
+        const italic = node.parentElement?.closest("em, i");
+        return italic !== null && italic !== void 0 && p.contains(italic);
+      })
+    })).filter((paragraph) => paragraph.text !== "");
+  }
+  var PORTRAIT_WIDTH = 384;
   function avatarUrl(img) {
     if ((img.getAttribute("src") ?? "").trim() === "" && !img.currentSrc) return null;
     const url = img.currentSrc || img.src;
-    return /^(https?:|data:image\/)/i.test(url) ? url : null;
+    if (!/^(https?:|data:image\/)/i.test(url)) return null;
+    return largerPortrait(url);
+  }
+  function largerPortrait(url) {
+    try {
+      const parsed = new URL(url);
+      if (parsed.hostname !== "image.zeta-ai.io" || !parsed.searchParams.has("w")) return url;
+      const width = Number(parsed.searchParams.get("w"));
+      if (Number.isFinite(width) && width >= PORTRAIT_WIDTH) return url;
+      parsed.searchParams.set("w", String(PORTRAIT_WIDTH));
+      return parsed.toString();
+    } catch {
+      return url;
+    }
   }
   function textNodes(root) {
     const walker = root.ownerDocument.createTreeWalker(
@@ -1814,9 +1842,11 @@ button:disabled { cursor: default; opacity: 0.4; }
     }
     let avatar = null;
     for (let i = group.length - 1; i >= 0 && !avatar; i--) avatar = lastAvatar(group[i]);
+    const paragraphs = group.flatMap((item) => messageParagraphs(item));
+    const spoken = paragraphs.filter((paragraph) => !paragraph.narration);
     return {
       portrait: avatar ? avatarUrl(avatar) : null,
-      line: foeLine(group.map(messageText).filter(Boolean).join("\n")),
+      line: foeLine((spoken.length > 0 ? spoken : paragraphs).map((paragraph) => paragraph.text).join("\n")),
       // 뒤에 내 메시지가 있으면 이 턴은 이미 끝났습니다.
       generating: end === items.length - 1 && isGenerating(doc, asked)
     };
