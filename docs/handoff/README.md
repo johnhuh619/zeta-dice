@@ -53,7 +53,7 @@
 | `npm run build` | 타입 검사 뒤 dist/와 연습용 페이지를 빌드합니다. |
 | `npm run check:harness` | 연습용 페이지(가짜 제타 채팅 프레임)에서 동작을 확인합니다. |
 | `npm run check:extension` | dist를 실제 익스텐션으로 올려 가짜 제타 페이지에서 판까지 확인합니다. |
-| `node scripts/shots-stage.mjs` | 판의 상태별 화면을 artifacts/stage/에 찍습니다. |
+| `node scripts/shots-stage.mjs` | 굴림 화면(전체 화면과 여백의 장면)을 창 너비 네 가지(1100, 1280, 1440, 1920)와 테마별로 artifacts/stage/에 찍고 묶음(sheet-*.png)을 만듭니다. |
 | `node scripts/shots-review.mjs <폴더>` | 검토용 화면 열한 장을 찍습니다. |
 
 설치는 chrome://extensions에서 개발자 모드를 켜고 dist 폴더를 불러옵니다. 코드를 고친 뒤에는 빌드하고, 확장 프로그램 페이지에서 새로고침한 다음 제타 탭도 새로고침해야 합니다. 자세한 구조는 [README](../../README.md)에 있습니다.

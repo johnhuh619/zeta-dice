@@ -13,6 +13,8 @@ import { ENCOUNTER_FRESH_MS, MarginStageView } from './stage-view';
  * 만들 수 없으면(창이 좁음, WebGL 없음, 묶음을 못 읽음) 프레임에 준비되지 않았다고 답하고,
  * 프레임은 예전처럼 패널 안에서 숫자를 굴립니다. 판이 없어도 기능은 모두 동작합니다.
  *
+ * 굴릴 때는 설정에 따라 창 전체(전체 화면)로 띄우거나 여백에서 굴립니다. 언제 띄우고 닫을지는 StageController가 정합니다.
+ *
  * 인카운터의 등장 연출은 판과 따로 움직입니다. 판이 없는 좁은 창에서도 화면을 한 번 지나갑니다.
  */
 
@@ -23,6 +25,9 @@ const ROLLED_KEY = 'stage-rolled';
 const STAGE_KEY = 'stage-enabled';
 /** 제타의 채팅 칸은 이 주소의 iframe입니다. 그 오른쪽이 우리가 쓰는 여백입니다. */
 const CHAT_FRAME = 'iframe[src*="frame.pingpong.ai"]';
+
+/** 테마 그림(dist/themes/)의 주소. 익스텐션 안의 파일이라 바깥으로 나가는 요청이 없습니다(manifest.json의 web_accessible_resources). */
+const themeUrl = (file: string) => chrome.runtime.getURL('themes/' + file);
 
 export interface StageHandle {
   /** 창 크기나 채팅 칸의 자리가 바뀌었는지 확인합니다. */
@@ -111,7 +116,9 @@ export function startStage(doc: Document = document): StageHandle {
           void chrome.storage.local.set({ [ROLLED_KEY]: true }).catch(() => {});
         },
         dismissEncounter: () => void send({ type: 'stage-dismiss' }),
-      });
+        dismiss: () => controller?.dismiss(),
+        fullChanged: (on) => void send({ type: 'stage-full', on }),
+      }, themeUrl);
     } catch {
       failed = true;
       return;
@@ -152,6 +159,8 @@ export function startStage(doc: Document = document): StageHandle {
         sendResponse({ accepted: controller?.playFromPanel(message.roll) ?? false } satisfies PlayReply);
       } else if (message?.type === 'dice-fx-skip') {
         fx.stop();
+      } else if (message?.type === 'dice-full-key') {
+        controller?.dismiss();
       }
     });
     void chrome.storage.local

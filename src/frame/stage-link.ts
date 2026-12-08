@@ -17,6 +17,8 @@ export interface StageLink {
   played(rollId: string): Promise<void>;
   /** 지나가는 중인 인카운터 등장 연출을 바로 끝내 달라고 바깥 페이지에 알립니다. */
   skipFx(): void;
+  /** 채팅 칸에서 키를 눌렀습니다. 판이 굴림을 창 전체로 띄워 둔 동안이면 닫아 달라고 알립니다. */
+  fullKey?(event: KeyboardEvent): void;
 }
 
 /** 판이 프레임에 부탁하는 일들 */
@@ -48,6 +50,8 @@ const PLAYED_TIMEOUT_MS = 4000;
  */
 export function connectStage(requests: StageRequests, republish: () => void, readyChanged: () => void = () => {}): StageLink {
   let ready = false;
+  /** 판이 굴림을 창 전체로 띄워 둔 동안 참입니다. 그동안 채팅 칸은 가려져 있지만 입력창에 키보드 초점이 남아 있을 수 있습니다. */
+  let fullOpen = false;
   let lastSent: string | undefined;
   const waiting = new Map<string, () => void>();
   const setReady = (next: boolean) => {
@@ -97,6 +101,9 @@ export function connectStage(requests: StageRequests, republish: () => void, rea
         case 'stage-dismiss':
           requests.dismissEncounter();
           return;
+        case 'stage-full':
+          fullOpen = message.on;
+          return;
         case 'stage-played':
           waiting.get(message.rollId)?.();
           return;
@@ -131,6 +138,10 @@ export function connectStage(requests: StageRequests, republish: () => void, rea
     played,
     skipFx() {
       void send({ type: 'dice-fx-skip' });
+    },
+    fullKey(event) {
+      if (!fullOpen || event.repeat || ['Shift', 'Control', 'Alt', 'Meta', 'CapsLock'].includes(event.key)) return;
+      void send({ type: 'dice-full-key' });
     },
   };
 }
