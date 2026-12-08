@@ -5,7 +5,7 @@ artifacts/
 .DS_Store
 
 # 시안 작업 중에 생긴 실행 기록
-prototypes/**/agy-run.log
+prototypes/**/agy-run*.log
 
 # 검토용으로 이어 찍은 낱장 (묶은 그림 sheet-*.jpg 만 남긴다)
 prototypes/**/review/frames*/

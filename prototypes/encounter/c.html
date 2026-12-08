@@ -1,0 +1,438 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>시안 C · 연출 강화·글자 최소화 — 운명의 주사위 인카운터</title>
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "https://unpkg.com/three@0.170.0/build/three.module.js"
+        }
+      }
+    </script>
+    <link rel="stylesheet" href="./c.css" />
+  </head>
+  <body>
+    <div class="shell" id="shell" data-narrow="false" data-reduced="false">
+      <!-- 왼쪽 여백: 평소 완전히 비움 (등장 연출이 지나갈 때만 씀) -->
+      <div class="left-gutter" aria-hidden="true"></div>
+
+      <!-- 가운데: 제타 원본 채팅 칸 (480px 유지) -->
+      <main class="chat" id="chat-column" aria-label="제타 채팅 화면">
+        <header class="chat-head">
+          <div class="chat-head-left">
+            <span class="chat-avatar" id="chat-avatar" aria-hidden="true">다</span>
+            <div class="chat-head-meta">
+              <div class="chat-title" id="chat-title">다은</div>
+              <div class="chat-sub" id="chat-sub">택시 안 · 늦은 밤</div>
+            </div>
+          </div>
+          <div class="chat-head-right">
+            <span class="zeta-pill">Zeta Pro</span>
+            <a class="proto-link" href="./index.html" data-tip="시안 목록">목록</a>
+          </div>
+        </header>
+
+        <div class="chat-body" id="chat-body" aria-live="polite"></div>
+
+        <!-- 좁은 창(여백 260px 미만)일 때만 나타나는 초간단 상태 띠 -->
+        <div class="narrow-bar" id="narrow-bar" hidden aria-label="좁은 창 상태 띠">
+          <div class="narrow-bar-left">
+            <span class="narrow-emblem" id="narrow-emblem" aria-hidden="true"></span>
+            <strong class="narrow-label" id="narrow-label">대립</strong>
+            <span class="narrow-num" id="narrow-num" hidden></span>
+          </div>
+          <div class="narrow-bar-right">
+            <button
+              type="button"
+              class="orb-btn orb-btn-sm"
+              id="narrow-luck-btn"
+              aria-pressed="false"
+              aria-label="운 걸기"
+              data-tip="운 걸기 · 높은 눈"
+            >
+              <span class="orb"></span>
+              <span class="orb"></span>
+              <span class="orb"></span>
+            </button>
+            <button
+              type="button"
+              class="icon-btn"
+              id="narrow-dismiss-btn"
+              aria-label="인카운터 넘기기"
+              data-tip="이번엔 넘기기"
+            ></button>
+          </div>
+        </div>
+
+        <!-- 제타 원본 추천 답변 -->
+        <div class="zeta-suggest" id="zeta-suggest" aria-label="제타 추천 답변">
+          <span class="zeta-suggest-label">추천 답변</span>
+          <div class="zeta-suggest-list" id="zeta-suggest-list"></div>
+        </div>
+
+        <!-- 인카운터 방향 칩 (여백 대신 입력창 바로 위 한 줄, 최대 3개) -->
+        <div class="dir-chips-row" id="dir-chips-row" hidden aria-label="행동 방향"></div>
+
+        <!-- 굴림 잠금 미니 띠 (눈 + 등급 + 기호만) -->
+        <div class="locked-bar" id="locked-bar" hidden>
+          <span class="locked-num" id="locked-num">5</span>
+          <span class="locked-grade" id="locked-grade">한 끗 실패</span>
+          <span class="locked-syms" id="locked-syms" aria-hidden="true"></span>
+        </div>
+
+        <!-- 제타 입력창 + 주사위 버튼 -->
+        <div class="chat-composer">
+          <div class="composer-box" id="composer-box">
+            <textarea
+              id="attempt-input"
+              rows="2"
+              placeholder="메시지를 입력해 주세요"
+              aria-label="메시지 입력"
+            ></textarea>
+            <div class="composer-actions">
+              <button
+                type="button"
+                class="dice-btn"
+                id="chat-dice-btn"
+                aria-label="주사위 굴리기"
+                data-tip="주사위 굴리기"
+              >
+                <span class="dice-btn-icon" id="chat-dice-icon"></span>
+                <span class="dice-btn-num" id="chat-dice-num" hidden></span>
+              </button>
+              <button type="button" class="send-btn" id="send-btn" aria-label="메시지 보내기">
+                보내기
+              </button>
+            </div>
+          </div>
+          <div class="composer-warn" id="composer-warn" hidden role="alert"></div>
+        </div>
+      </main>
+
+      <!-- 오른쪽 여백: 글자 최소화 동반 영역 (평소 0자) -->
+      <aside class="companion" id="companion" aria-label="운명의 주사위 패널">
+        <div class="companion-inner">
+          <!-- 상단 무문자 자원 띠: 운 구슬 3칸 + 액운 기호 + 자동 감지 점 -->
+          <div class="silent-bar">
+            <div class="silent-left">
+              <button
+                type="button"
+                class="orb-btn"
+                id="luck-toggle"
+                aria-pressed="false"
+                aria-label="운 걸기"
+                data-tip="운 걸기 · 높은 눈"
+              >
+                <span class="orb" data-idx="0"></span>
+                <span class="orb" data-idx="1"></span>
+                <span class="orb" data-idx="2"></span>
+              </button>
+              <span
+                class="curse-sigil"
+                id="curse-sigil"
+                hidden
+                aria-label="액운 붙음"
+                data-tip="액운 · 낮은 눈"
+              >
+                <svg viewBox="0 0 18 18" width="15" height="15" fill="none" aria-hidden="true">
+                  <circle cx="9" cy="9" r="6.2" stroke="currentColor" stroke-width="1.8" stroke-dasharray="26 8" />
+                  <circle cx="9" cy="9" r="2" fill="currentColor" />
+                </svg>
+              </span>
+              <span
+                class="cancel-sigil"
+                id="cancel-sigil"
+                hidden
+                aria-label="운과 액운 상쇄"
+                data-tip="운·액운 서로 지움"
+              >
+                <svg viewBox="0 0 18 18" width="15" height="15" fill="none" aria-hidden="true">
+                  <circle cx="9" cy="9" r="6" stroke="currentColor" stroke-width="1.5" />
+                  <line x1="4.8" y1="13.2" x2="13.2" y2="4.8" stroke="currentColor" stroke-width="1.6" />
+                </svg>
+              </span>
+            </div>
+
+            <span
+              class="auto-dot"
+              id="auto-dot"
+              data-on="true"
+              role="status"
+              aria-label="자동 감지 켜짐"
+              data-tip="자동 감지 켜짐"
+            ></span>
+          </div>
+
+          <!-- 하단 정렬 주사위 클러스터 -->
+          <div class="dock-cluster">
+            <!-- 상태 낱말 슬롯: 평소 숨김(0자) / 인카운터 시 낱말 1개 / 굴림·결산 시 등급 이름 1개 -->
+            <div class="stage-slot" id="stage-slot">
+              <div class="enc-word-pill" id="enc-word-pill" hidden>
+                <span class="enc-emblem" id="enc-emblem" aria-hidden="true"></span>
+                <span class="enc-word" id="enc-word">대립</span>
+                <button
+                  type="button"
+                  class="icon-btn"
+                  id="enc-dismiss"
+                  aria-label="인카운터 넘기기"
+                  data-tip="이번엔 넘기기"
+                ></button>
+              </div>
+
+              <div class="roll-readout" id="roll-readout" hidden>
+                <span class="roll-num" id="roll-num">5</span>
+                <span class="roll-grade" id="roll-grade">한 끗 실패</span>
+                <span class="roll-pair" id="roll-pair" hidden></span>
+                <span class="roll-ember" id="roll-ember" hidden data-tip="불씨가 남아요">
+                  <svg viewBox="0 0 14 14" width="12" height="12" aria-hidden="true">
+                    <path d="M7 1.5 L8.6 5.4 L12.5 7 L8.6 8.6 L7 12.5 L5.4 8.6 L1.5 7 L5.4 5.4 Z" fill="currentColor" />
+                  </svg>
+                </span>
+              </div>
+            </div>
+
+            <!-- 3D 연타 주사위 판 (글자 0자, 움직임과 색과 고리로 전달) -->
+            <section
+              class="dice-dock"
+              id="dice-dock"
+              data-mode="compact"
+              data-awake="false"
+              data-cursed="false"
+              data-curse-preview="false"
+              aria-label="주사위 판"
+            >
+              <div class="dice-aura" id="dice-aura" aria-hidden="true"></div>
+              <div class="dice-flash" id="dice-flash" aria-hidden="true"></div>
+              <!-- 액운 붉은 고리 SVG (예고: 희미한 점선 / 확정: 감기는 실선) -->
+              <svg
+                class="curse-ring-svg"
+                id="curse-ring-svg"
+                viewBox="0 0 240 240"
+                preserveAspectRatio="none"
+                aria-hidden="true"
+              >
+                <rect class="curse-ring-preview-rect" x="3" y="3" width="234" height="234" rx="22" ry="22" />
+                <rect class="curse-ring-solid-rect" x="3" y="3" width="234" height="234" rx="22" ry="22" pathLength="100" />
+              </svg>
+
+              <div class="dice-stage-shell" id="dice-stage-shell">
+                <div class="dice-stage" id="dice-stage"></div>
+                <button
+                  type="button"
+                  class="dice-pad"
+                  id="dice-pad"
+                  aria-label="주사위 굴리기"
+                  data-tip="눌러서 굴리기"
+                ></button>
+              </div>
+            </section>
+
+            <!-- 맨 처음 한 번만 뜨는 짧은 안내 (누르거나 굴리면 영구 사라짐, 7자) -->
+            <button type="button" class="first-tip" id="first-tip" hidden>
+              <span>눌러서 굴려요</span>
+              <span class="first-tip-x" aria-hidden="true">×</span>
+            </button>
+
+            <!-- 이 방의 여정 기록: 글자 없이 오각형 점들의 줄 -->
+            <div class="journey-strip" id="journey-strip" aria-label="이 방의 여정 기록">
+              <div class="journey-dots" id="journey-dots"></div>
+            </div>
+          </div>
+        </div>
+      </aside>
+    </div>
+
+    <!-- ── 인카운터 등장 연출 레이어 (화면 전체 또는 좁은 창에서 채팅 칸 위) ── -->
+    <div
+      class="fx-stage"
+      id="fx-stage"
+      data-active="false"
+      data-style="novel"
+      data-kind="conflict"
+      data-narrow="false"
+      aria-hidden="true"
+    >
+      <!-- 1. 작전형 (전술 게임 문법) -->
+      <div class="fx-layer fx-tactical">
+        <div class="fx-tac-scrim"></div>
+        <div class="fx-tac-stripe fx-tac-stripe-top"></div>
+        <div class="fx-tac-stripe fx-tac-stripe-bot"></div>
+        <div class="fx-tac-ruler"></div>
+        <div class="fx-tac-band">
+          <div class="fx-tac-inner">
+            <span class="fx-tac-emblem" data-fx-emblem></span>
+            <div class="fx-tac-copy">
+              <span class="fx-tac-en">ENCOUNTER</span>
+              <strong class="fx-tac-ko" data-fx-word>대립</strong>
+            </div>
+          </div>
+        </div>
+        <div class="fx-tac-beam"></div>
+      </div>
+
+      <!-- 2. 컷인형 (학원 수집형 게임 문법) -->
+      <div class="fx-layer fx-cutin">
+        <div class="fx-cut-scrim"></div>
+        <div class="fx-cut-panel fx-cut-panel-back"></div>
+        <div class="fx-cut-panel fx-cut-panel-front"></div>
+        <div class="fx-cut-shards" aria-hidden="true">
+          <span class="shard s1"></span>
+          <span class="shard s2"></span>
+          <span class="shard s3"></span>
+          <span class="shard s4"></span>
+          <span class="shard s5"></span>
+          <span class="shard s6"></span>
+          <span class="shard s7"></span>
+          <span class="shard s8"></span>
+        </div>
+        <div class="fx-cut-core">
+          <span class="fx-cut-emblem" data-fx-emblem></span>
+          <div class="fx-cut-text">
+            <span class="fx-cut-sub" data-fx-en>CLASH</span>
+            <strong class="fx-cut-ko" data-fx-word>대립</strong>
+          </div>
+        </div>
+      </div>
+
+      <!-- 3. 노벨형 (비주얼 노벨 장 전환 문법) -->
+      <div class="fx-layer fx-novel">
+        <div class="fx-nov-dim"></div>
+        <div class="fx-nov-bar fx-nov-bar-top"></div>
+        <div class="fx-nov-bar fx-nov-bar-bot"></div>
+        <div class="fx-nov-center">
+          <div class="fx-nov-rule"></div>
+          <div class="fx-nov-body">
+            <span class="fx-nov-emblem" data-fx-emblem></span>
+            <span class="fx-nov-word" data-fx-word>대립</span>
+          </div>
+          <div class="fx-nov-rule"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── 대화창 재생 오버레이 (노벨 게임식 하단 대화창) ── -->
+    <div class="vn-overlay" id="vn-overlay" hidden role="dialog" aria-label="장면 대화창 재생">
+      <div class="vn-backdrop" id="vn-backdrop"></div>
+      <div class="vn-box" id="vn-box" tabindex="0">
+        <div class="vn-top">
+          <div class="vn-stamp-badge" id="vn-stamp-badge">
+            <span class="vn-stamp-num" id="vn-stamp-num">5</span>
+            <span class="vn-stamp-grade" id="vn-stamp-grade">한 끗 실패</span>
+            <span class="vn-stamp-syms" id="vn-stamp-syms"></span>
+          </div>
+          <div class="vn-top-right">
+            <div class="vn-pips" id="vn-pips" aria-hidden="true"></div>
+            <button
+              type="button"
+              class="vn-skip-btn"
+              id="vn-skip-btn"
+              aria-label="건너뛰기"
+              data-tip="한 번에 보기"
+            ></button>
+          </div>
+        </div>
+
+        <!-- 첫 컷: 굴린 결과 도장 -->
+        <div class="vn-cut-stamp" id="vn-cut-stamp" hidden>
+          <div class="vn-big-seal" id="vn-big-seal">
+            <span class="vn-big-num" id="vn-big-num">5</span>
+            <span class="vn-big-grade" id="vn-big-grade">한 끗 실패</span>
+          </div>
+        </div>
+
+        <!-- 블록 컷: 지문 / 대사 -->
+        <div class="vn-cut-block" id="vn-cut-block">
+          <div class="vn-speaker" id="vn-speaker">다은</div>
+          <p class="vn-text" id="vn-text"></p>
+        </div>
+
+        <div class="vn-foot">
+          <span class="vn-next-arrow" id="vn-next-arrow" aria-hidden="true">▾</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── 시안 바깥: 왼쪽 아래 고정 상태 전환기 ── -->
+    <aside class="switcher" id="switcher" data-collapsed="false" aria-label="시안 C 상태 전환기">
+      <div class="switcher-head">
+        <div>
+          <div class="switcher-title">시안 C 상태 전환기</div>
+          <div class="switcher-sub">제품 바깥 · 연출과 재생을 바꿔 봐요</div>
+        </div>
+        <button type="button" class="switcher-collapse" id="switcher-collapse" aria-expanded="true">
+          접기
+        </button>
+      </div>
+
+      <div class="switcher-body" id="switcher-body">
+        <div class="sw-group">
+          <div class="sw-label">장면과 단계</div>
+          <div class="sw-grid">
+            <button type="button" data-preset="idle">평소</button>
+            <button type="button" data-preset="crisis">등장 · 위기</button>
+            <button type="button" data-preset="conflict" aria-pressed="true">등장 · 대립</button>
+            <button type="button" data-preset="opportunity">등장 · 기회</button>
+            <button type="button" data-preset="drafting">시도 쓰는 중</button>
+            <button type="button" data-preset="rolling">굴리는 중</button>
+            <button type="button" data-preset="replay">답변 재생</button>
+            <button type="button" data-preset="settled">결산</button>
+          </div>
+        </div>
+
+        <div class="sw-group">
+          <div class="sw-label">굴림 결과 (여섯 등급)</div>
+          <div class="sw-grid sw-grid-3">
+            <button type="button" data-face-preset="12">12 대성공</button>
+            <button type="button" data-face-preset="9">9 성공</button>
+            <button type="button" data-face-preset="7">7 겨우 성공</button>
+            <button type="button" data-face-preset="5">5 한 끗 실패</button>
+            <button type="button" data-face-preset="3">3 실패</button>
+            <button type="button" data-face-preset="1">1 대실패</button>
+          </div>
+        </div>
+
+        <div class="sw-group">
+          <div class="sw-label">등장 연출</div>
+          <div class="sw-grid sw-grid-4">
+            <button type="button" data-fx="tactical" aria-pressed="false">작전형</button>
+            <button type="button" data-fx="cutin" aria-pressed="false">컷인형</button>
+            <button type="button" data-fx="novel" aria-pressed="true">노벨형</button>
+            <button type="button" data-fx="none" aria-pressed="false">없음</button>
+          </div>
+        </div>
+
+        <div class="sw-group">
+          <div class="sw-label">장면 재생</div>
+          <div class="sw-grid sw-grid-3">
+            <button type="button" data-replay="inline" aria-pressed="true">제자리</button>
+            <button type="button" data-replay="vn" aria-pressed="false">대화창</button>
+            <button type="button" data-replay="none" aria-pressed="false">없음</button>
+          </div>
+        </div>
+
+        <div class="sw-group">
+          <div class="sw-label">조건</div>
+          <div class="sw-toggles">
+            <button type="button" id="sw-luck" data-toggle="luck" aria-pressed="false">운 건 상태</button>
+            <button type="button" id="sw-curse" data-toggle="curse" aria-pressed="false">액운 붙음</button>
+            <button type="button" id="sw-auto-off" data-toggle="auto-off" aria-pressed="false">자동 감지 꺼짐</button>
+            <button type="button" id="sw-narrow" data-toggle="narrow" aria-pressed="false">좁은 창</button>
+            <button type="button" id="sw-reduced" data-toggle="reduced-motion" aria-pressed="false">연출 줄이기</button>
+            <button type="button" id="sw-sound" data-toggle="sound" aria-pressed="false">소리</button>
+          </div>
+        </div>
+
+        <div class="sw-foot">
+          <a href="./index.html">목록</a>
+          <a href="./a.html">시안 A</a>
+          <button type="button" id="sw-full-turn" data-action="full-turn">한 턴 처음부터</button>
+        </div>
+      </div>
+    </aside>
+
+    <div class="toast" id="toast" hidden role="status" aria-live="polite"></div>
+    <script type="module" src="./c.js"></script>
+  </body>
+</html>
