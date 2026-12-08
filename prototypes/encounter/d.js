@@ -9,8 +9,14 @@ import {
   svgKindEmblem,
   svgPentagonDot,
 } from './shared-d.js';
+import { createClickSound } from '../dice-click/sound.js';
 
 const PLAY_ALL_GAP_MS = 380;
+// 마지막으로 누른 뒤 이만큼 쉬면 눈이 정해지고 멎는다 (연타 시안과 같은 값)
+const SETTLE_AFTER_MS = 300;
+// 결과가 뜬 직후의 클릭은 받지 않는다 (연타하던 손이 결과를 보기도 전에 다시 굴리지 않게)
+const AFTER_RESULT_QUIET_MS = 450;
+const JOURNEY_MAX_DOTS = 8;
 
 const $ = (id) => document.getElementById(id);
 
@@ -34,6 +40,8 @@ const encEmblem = $('enc-emblem');
 const encWord = $('enc-word');
 const diceDock = $('dice-dock');
 const dicePad = $('dice-pad');
+const diceStage3dEl = $('dice-stage-3d');
+const diceLive = $('dice-live');
 const journeyDots = $('journey-dots');
 
 const fxStage = $('fx-stage');
@@ -230,6 +238,8 @@ function renderChat(genreKey) {
 function renderLayout() {
   const narrow = isNarrowLayout();
   shell.dataset.narrow = String(state.narrowSim);
+  // 좁은 창에서 돌아오면 판의 크기를 다시 잰다
+  requestAnimationFrame(() => dice3d?.resize());
   shell.dataset.reduced = String(state.reducedMotion);
   document.body.dataset.reduced = String(state.reducedMotion);
   narrowBar.hidden = !narrow;
@@ -453,6 +463,7 @@ switcher.addEventListener('click', (e) => {
     } else if (key === 'sound') {
       state.soundOn = !state.soundOn;
       sound.setEnabled(state.soundOn);
+      diceSound.setEnabled(state.soundOn);
       syncSwitcher();
       if (state.soundOn) sound.clickTick();
     } else if (key === 'narrow') {
@@ -468,13 +479,139 @@ switcher.addEventListener('click', (e) => {
   }
 });
 
-// 주사위 판 / 주사위 버튼 눌러도 현재 연출 다시 재생 (연출 즉시 종료 직후 중복 재생 방지)
-dicePad.addEventListener('click', () => {
-  if (performance.now() - fxDismissedAt < 250) return;
-  stopPlayAll();
-  playFx();
-});
+// ── 입체 주사위: ../dice-click 의 연타 주사위를 그대로 쓴다 ──
+// 첫 클릭에 떠올라 제자리에서 돌고, 누를 때마다 차르륵 다시 빨라진다. 멈추면 눈이 정해져 떨어진다.
+const diceSound = createClickSound();
+diceSound.setEnabled(state.soundOn);
+let dice3d = null;
+let dicePresses = 0;
+let diceSettleTimer = null;
+let diceResultAt = -Infinity;
+let diceResultShown = true;
 
+function outcomeOf(face) {
+  if (face === 1) return { label: '대실패', tier: 'fumble' };
+  if (face <= 3) return { label: '실패', tier: 'fail' };
+  if (face <= 5) return { label: '한 끗 실패', tier: 'near' };
+  if (face <= 8) return { label: '겨우 성공', tier: 'partial' };
+  if (face <= 11) return { label: '성공', tier: 'success' };
+  return { label: '대성공', tier: 'crit' };
+}
+
+// 1~12 를 치우침 없이 뽑는다
+function randomFace() {
+  const buf = new Uint8Array(1);
+  do {
+    crypto.getRandomValues(buf);
+  } while (buf[0] >= 252);
+  return (buf[0] % 12) + 1;
+}
+
+// 결과는 주사위의 눈으로 읽는다. 여백에 글자를 더하지 않고 여정 줄에 점 하나만 남긴다.
+function showDiceResult(face) {
+  if (diceResultShown) return;
+  diceResultShown = true;
+  const o = outcomeOf(face);
+  diceResultAt = performance.now();
+  diceLive.textContent = '주사위 ' + face + ', ' + o.label;
+  dicePad.dataset.tip = face + ' ' + o.label + ' · 눌러서 다시 굴리기';
+  diceSound.settle(face);
+
+  const dot = document.createElement('span');
+  dot.className = 'journey-pent';
+  dot.innerHTML = svgPentagonDot(o.tier);
+  dot.dataset.tip = face + ' ' + o.label;
+  dot.setAttribute('aria-label', face + ' ' + o.label);
+  journeyDots.appendChild(dot);
+  while (journeyDots.children.length > JOURNEY_MAX_DOTS) journeyDots.firstElementChild.remove();
+
+  diceDock.dataset.result = '';
+  if (!state.reducedMotion && (face === 12 || face === 1)) {
+    void diceDock.offsetWidth;
+    diceDock.dataset.result = face === 12 ? 'crit' : 'fumble';
+  }
+}
+
+function commitDice() {
+  const face = randomFace();
+  const special = face === 1 || face === 12;
+  dice3d
+    .settle(face, { duration: special ? 950 : 850, tossHeight: 0.6, tossScale: 0.16 })
+    .then((res) => {
+      // 솟는 동안 다시 눌러 도는 상태로 돌아갔다. 이 눈은 버려졌다.
+      if (res.cancelled) return;
+      dicePresses = 0;
+      // 움직임 줄이기면 굴림 없이 바로 멎으므로 여기서 결과를 남긴다
+      showDiceResult(res.face);
+    });
+}
+
+function pressDice() {
+  diceSound.unlock();
+  if (!dice3d) {
+    // 입체 주사위를 못 불러왔다. 2D 주사위의 눈만 바꾼다.
+    const face = randomFace();
+    $('dice-num').textContent = String(face);
+    diceResultShown = false;
+    showDiceResult(face);
+    pulseDiceDock();
+    return;
+  }
+  if (performance.now() - diceResultAt < AFTER_RESULT_QUIET_MS) return;
+  // 멎는 중: 솟는 동안이면 다시 도는 상태로 돌아가고, 떨어지는 중이면 바로 결과를 보여 준다.
+  if (!dice3d.kick()) {
+    dice3d.skipToResult();
+    return;
+  }
+  dicePresses += 1;
+  diceResultShown = false;
+  diceDock.dataset.result = '';
+  diceSound.chatter(dicePresses);
+  clearTimeout(diceSettleTimer);
+  diceSettleTimer = setTimeout(commitDice, SETTLE_AFTER_MS);
+}
+
+dicePad.addEventListener('pointerdown', (e) => {
+  if (e.button !== 0) return;
+  pressDice();
+});
+dicePad.addEventListener('keydown', (e) => {
+  if (e.key !== ' ' && e.key !== 'Enter') return;
+  e.preventDefault();
+  if (e.repeat) return;
+  pressDice();
+});
+dicePad.addEventListener('keyup', (e) => {
+  if (e.key === ' ' || e.key === 'Enter') e.preventDefault();
+});
+dicePad.addEventListener('click', (e) => e.preventDefault());
+dicePad.addEventListener('contextmenu', (e) => e.preventDefault());
+
+import('../dice-click/stage-click.js')
+  .then((mod) => {
+    diceDock.dataset['3d'] = 'true';
+    dice3d = mod.createDiceStage(diceStage3dEl, {
+      theme: 'obsidian',
+      callbacks: {
+        // 판에 닿을 때마다 딱. 뒤로 갈수록 작게.
+        onBounce(index) {
+          diceSound.hit([1, 0.5, 0.22][index] ?? 0.2);
+        },
+        // 눈이 읽히기 시작하는 순간에 결과를 남긴다
+        onSettle(face) {
+          showDiceResult(face);
+        },
+      },
+    });
+    dice3d.roll(9, { instant: true });
+    dice3d.resize();
+  })
+  .catch((err) => {
+    diceDock.dataset['3d'] = 'false';
+    console.warn('입체 주사위를 불러오지 못해 2D 주사위로 보여 줘요:', err);
+  });
+
+// 채팅 입력창의 주사위 버튼은 지금 연출을 다시 재생한다 (연출 즉시 종료 직후 중복 재생 방지)
 chatDiceBtn.addEventListener('click', () => {
   if (performance.now() - fxDismissedAt < 250) return;
   stopPlayAll();
@@ -515,6 +652,7 @@ document.addEventListener('keydown', () => {
 
 window.addEventListener('resize', () => {
   renderLayout();
+  dice3d?.resize();
 });
 
 // 초기 화면 설정 (비주얼 노벨 · 기회)

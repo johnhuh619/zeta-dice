@@ -47,7 +47,8 @@ export function createClickSound() {
 
     // 페이지를 열 때 미리 받아 풀어 둔다. 첫 클릭부터 소리가 나게.
     FILES.forEach((name, i) => {
-      fetch('./sounds/' + name + '.ogg')
+      // 이 파일 기준으로 찾는다. 다른 폴더의 시안이 불러 써도 같은 소리가 난다.
+      fetch(new URL('./sounds/' + name + '.ogg', import.meta.url))
         .then((r) => r.arrayBuffer())
         .then((data) => ctx.decodeAudioData(data))
         .then((buf) => {

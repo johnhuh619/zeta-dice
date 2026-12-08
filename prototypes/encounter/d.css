@@ -625,6 +625,62 @@ a {
   place-items: center;
 }
 
+/* 입체 주사위가 올라오면 2D 주사위는 숨긴다 */
+.d3-stage {
+  position: absolute;
+  inset: 0;
+}
+
+.dice-dock[data-3d='true'] .d2-stage {
+  display: none;
+}
+
+.dice-dock[data-3d='false'] .d3-stage {
+  display: none;
+}
+
+/* 12 는 금빛이 한 번 번지고, 1 은 판이 짧게 흔들린다 */
+.dice-dock[data-result='crit'] {
+  animation: dock-crit 900ms ease-out;
+}
+
+.dice-dock[data-result='fumble'] {
+  animation: dock-fumble 300ms cubic-bezier(0.3, 0.1, 0.3, 1);
+}
+
+@keyframes dock-crit {
+  0% {
+    box-shadow: 0 0 0 1px #f0c975, 0 0 0 rgba(240, 201, 117, 0);
+  }
+  30% {
+    box-shadow: 0 0 0 1px #f0c975, 0 0 54px rgba(240, 201, 117, 0.75);
+  }
+  100% {
+    box-shadow: 0 0 0 1px var(--enc-bg), 0 0 26px var(--enc-glow);
+  }
+}
+
+@keyframes dock-fumble {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  25% {
+    transform: translateX(-5px);
+  }
+  60% {
+    transform: translateX(4px);
+  }
+}
+
+.sr-live {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
 .d2-ring {
   position: absolute;
   width: 72%;

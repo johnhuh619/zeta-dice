@@ -4,6 +4,13 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>시안 D · 장르별 등장 연출 갤러리 — 운명의 주사위 인카운터</title>
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "https://unpkg.com/three@0.170.0/build/three.module.js"
+        }
+      }
+    </script>
     <link rel="stylesheet" href="./d.css" />
     <link rel="stylesheet" href="./d-fx-1.css" />
     <link rel="stylesheet" href="./d-fx-2.css" />
@@ -115,14 +122,17 @@
               </div>
             </div>
 
-            <!-- 2D 주사위 판 (연출이 끝나면 종류의 색과 호흡 빛만 남음) -->
+            <!-- 입체 주사위 판 (../dice-click/stage-click.js). 연출이 끝나면 종류의 색과 호흡 빛만 남는다.
+                 three.js 를 못 불러오면 아래 2D 주사위가 대신 보인다. -->
             <section
               class="dice-dock"
               id="dice-dock"
               data-awake="true"
+              data-3d="false"
               aria-label="주사위 판"
             >
               <div class="dice-aura" aria-hidden="true"></div>
+              <div class="d3-stage" id="dice-stage-3d" aria-hidden="true"></div>
               <div class="d2-stage" id="dice-stage">
                 <div class="d2-ring" aria-hidden="true"></div>
                 <div class="d2-die" aria-hidden="true">
@@ -142,9 +152,10 @@
                 type="button"
                 class="dice-pad"
                 id="dice-pad"
-                aria-label="연출 다시 재생"
-                data-tip="눌러서 다시 재생"
+                aria-label="주사위 굴리기. 누를 때마다 다시 돌고, 멈추면 눈이 나와요"
+                data-tip="눌러서 굴리기"
               ></button>
+              <span class="sr-live" id="dice-live" role="status" aria-live="polite"></span>
             </section>
 
             <!-- 이 방의 여정 기록: 글자 없이 오각형 점들의 줄 -->
