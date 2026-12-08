@@ -6,16 +6,34 @@ import {
   createFaceTextures,
   createProceduralEnvMap,
 } from './die-model.js';
-import { FELT_X, FELT_Z, hoverSpot as hoverAt, planPath, restSpot as restAt } from './roll-path';
+import type { DieTheme } from './die-model.js';
+import { fxOf, litOf } from './emphasis';
+import type { TableFx } from './emphasis';
+import {
+  FELT_X,
+  FELT_Z,
+  ROLL_MS,
+  dieSize,
+  hoverSpot as hoverAt,
+  normalizeLineup,
+  planPath,
+  restSpot as restAt,
+  rollDuration,
+} from './roll-path';
+import { DEFAULT_SKIN, SKINS, skinFiles } from './skins';
+import type { DieLook, SkinFile, TraySkin } from './skins';
 import type { AnswerId } from '../core/dice-table';
 import type { DieSide, ThemeId } from '../core/stage-state';
 
 /**
- * 주사위 판입니다. 당구대처럼 넓은 판 하나에 주사위가 하나 또는 둘 올라갑니다.
+ * 주사위 판입니다. 당구대처럼 넓은 판 하나에 주사위가 하나에서 넷까지 올라갑니다.
+ * 맞굴림이면 상대의 주사위는 판의 왼쪽, 내 주사위는 오른쪽에 놓이고, 각자 제 칸(roll-path.ts) 안에서만 굴러갑니다.
  *
  * 누르면 주사위가 떠서 돌고(kick), 눈이 정해지면 판에 떨어져 벽에 한 번 맞고 굴러가 멈춥니다(settle).
- * 주사위 둘은 같은 판에 함께 떨어집니다. 물리 계산을 하지는 않습니다. 멈출 자리와 눈이 먼저 정해져 있고,
+ * 주사위들은 같은 판에 함께 떨어지고, 상대의 주사위가 조금 먼저 멈춥니다. 물리 계산을 하지는 않습니다. 멈출 자리와 눈이 먼저 정해져 있고,
  * 거기에 이르는 길과 회전을 거꾸로 짜 맞춥니다. 그래서 받은 눈으로 정확히 멈춥니다.
+ *
+ * 테마(setTheme)는 판의 재질, 조명, 주사위 숫자색을 바꿉니다(skins.ts). 판의 모양과 굴림의 길은 모든 테마가 같습니다.
  */
 
 export interface TableCallbacks {
@@ -47,12 +65,16 @@ export interface TableRoll {
 export type TableView = 'margin' | 'full';
 
 export interface TableStage {
-  /** 판 위의 주사위 수. 주사위가 놓여 있을 때만 바꿉니다. */
+  /** 판 위의 주사위 수. 예전 호출을 위해 남겨 둔 것으로, 모두 내 주사위인 setLineup과 같습니다. */
   setDice(count: 1 | 2): void;
-  /** 판 위의 주사위와 그 주인. 주사위가 놓여 있을 때만 바꿉니다. setDice의 맞굴림판입니다. */
+  /** 판 위의 주사위와 그 주인(넷까지). 굴러가는 중에 부르면 그 굴림이 끝난 뒤에 바꿉니다. setDice의 맞굴림판입니다. */
   setLineup(sides: DieSide[]): void;
-  /** 판의 재질, 조명, 주사위 숫자색을 테마에 맞춥니다. 그림 파일의 주소는 assetUrl(파일 이름)로 얻습니다. */
+  /**
+   * 판의 재질, 조명, 주사위 숫자색을 테마에 맞춥니다. 그림 파일의 주소는 assetUrl(파일 이름)로 얻습니다.
+   * 그림을 읽는 동안에는 지금 모습을 두었다가 다 읽으면 한꺼번에 바꾸고, 읽지 못하면 지금 모습 그대로 둡니다.
+   */
   setTheme(theme: ThemeId, assetUrl: (file: string) => string): void;
+  /** 판을 보는 자리. 캔버스의 크기는 바깥이 정하고 resize()로 알립니다. */
   setView(view: TableView): void;
   setMark(mark: TableMark): void;
   /** 한 번 누름. 놓여 있으면 떠올라 돌고, 도는 중이면 다시 빨라집니다. */
@@ -85,8 +107,7 @@ const SPIN_IDLE = 7;
 /** 굴러간 거리를 회전각으로 바꾸는 값. 미끄러지지 않고 구를 때보다 조금 더 돌게 했습니다. */
 const SPIN_PER_UNIT = 1.5 / 0.78;
 
-const ROLL_MS = 1250;
-/** 굴림의 구간: 솟았다 떨어짐 → 벽까지 한 번 튐 → 벽에 맞고 한 번 더 튐 → 굴러가 멈춤 */
+/** 굴림의 구간(굴림 길이에 대한 비율): 솟았다 떨어짐 → 벽까지 한 번 튐 → 벽에 맞고 한 번 더 튐 → 굴러가 멈춤. 굴림의 길이는 roll-path.ts에 있습니다. */
 const T_LAND = 0.3;
 const T_WALL = 0.52;
 const T_HOP = 0.74;
@@ -101,15 +122,24 @@ const SKIP_FROM = T_WALL;
 const ROLL_ROUGHNESS = 0.82;
 const ROLL_SHINE = 0.4;
 
-const CAMERA_ELEVATION = THREE.MathUtils.degToRad(64);
+/** 판을 내려다보는 각도. 전체 화면은 각도를 낮춰 판이 가로로 넓게 누워 보이게 합니다. */
+const VIEW_ELEVATION: Record<TableView, number> = {
+  margin: THREE.MathUtils.degToRad(64),
+  full: THREE.MathUtils.degToRad(46),
+};
 const CAMERA_FOV = 22;
 
-const MARK_COLORS: Record<TableMark, number> = { none: 0x7a63d8, bet: 0xf0c975, curse: 0xe05268, off: 0x2a2358 };
+/** 테두리 선의 색. 평소 색(none)과 꺼 둔 색(off)은 테마를 따르고, 운과 액운의 색은 모든 테마가 같습니다. */
+const MARK_COLORS: Record<TableMark, number> = {
+  none: DEFAULT_SKIN.inlay,
+  bet: 0xf0c975,
+  curse: 0xe05268,
+  off: DEFAULT_SKIN.inlayOff,
+};
 const CRIT_COLOR = 0xf0c975;
 const FUMBLE_COLOR = 0xe05268;
 const FX_MS = { crit: 850, fumble: 560 };
-/** 판정에 쓰인 주사위의 결과 면을 채우는 색과 세기. 12와 1의 면은 테마의 색으로 더 밝게 채웁니다. */
-const RESULT_COLOR = 0x5b33f0;
+/** 판정에 쓰인 주사위의 결과 면을 채우는 세기. 색은 테마(TraySkin.glow)를 따르고, 대성공과 대실패의 면은 주사위 재질의 색으로 더 밝게 채웁니다. */
 const RESULT_GLOW = 0.5;
 const CRIT_GLOW = 0.62;
 /** 2~11의 성공과 실패에 주는 짧은 반응. 1과 12의 연출보다 작아야 합니다. */
@@ -119,7 +149,6 @@ const GOOD_COLOR = 0xd4c8ff;
 const BECKON_MS = 340;
 const BECKON_HEIGHT = 0.36;
 
-const THEME = THEME_CONFIGS.obsidian;
 const UP = new THREE.Vector3(0, 1, 0);
 
 const easeOutCubic = (t: number) => 1 - (1 - t) ** 3;
@@ -143,6 +172,10 @@ interface RollPlan {
   target: THREE.Quaternion;
   /** 멈춘 뒤 위를 보는 눈. 결과 없이 내려놓는 길이면 null입니다(어느 눈도 위로 오지 않는 자세로 놓입니다). */
   face: number | null;
+  /** 이 길을 다 가는 데 걸리는 시간(ms) */
+  duration: number;
+  /** 굴러간 거리를 회전각으로 바꾸는 값. 작은 주사위는 같은 거리에 더 많이 돕니다. */
+  spinPerUnit: number;
   toss: number;
   contacts: number;
   settled: boolean;
@@ -155,6 +188,8 @@ interface Die {
   face: number;
   /** 판정에 쓰이지 않아 흐리게 보이는 주사위인지 */
   dimmed: boolean;
+  /** 크기(1이면 원래 크기). 넷을 올리면 칸에 들어가도록 작아집니다. */
+  size: number;
   /** 결과의 눈을 위로 하고 놓여 있는지. 거짓이면 어느 눈도 위로 오지 않는 자세입니다. */
   posed: boolean;
   /** 제자리에서 뛰기 시작한 때 */
@@ -169,11 +204,18 @@ interface Die {
 }
 
 export function createTableStage(container: HTMLElement, callbacks: TableCallbacks = {}): TableStage {
+  /** 지금 판의 겉모습과 주사위 재질. setTheme이 바꿉니다. */
+  let skin: TraySkin = DEFAULT_SKIN;
+  let look: DieTheme = THEME_CONFIGS[skin.die];
+  /** 판마다의 테두리 선 색(평소 색과 꺼 둔 색이 테마를 따릅니다) */
+  const markColors: Record<TableMark, number> = { ...MARK_COLORS };
+  let resultColor = skin.glow;
+
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
   renderer.setClearColor(0x000000, 0);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = THEME.exposure;
+  renderer.toneMappingExposure = look.exposure;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.domElement.style.cssText = 'display:block;width:100%;height:100%';
@@ -183,17 +225,24 @@ export function createTableStage(container: HTMLElement, callbacks: TableCallbac
   const camera = new THREE.PerspectiveCamera(CAMERA_FOV, 1, 0.5, 80);
   const cameraHome = new THREE.Vector3();
   const cameraTarget = new THREE.Vector3();
-  const envMap = createProceduralEnvMap(renderer, 'obsidian');
+  let elevation = VIEW_ELEVATION.margin;
+  /** 반사에 쓰는 환경. 테마가 바뀌면 새로 굽고 예전 것을 풀어 줍니다. */
+  let envLook: DieLook = skin.env;
+  let envMap = createProceduralEnvMap(renderer, envLook);
   scene.environment = envMap.texture;
-  /** 지울 때 한꺼번에 풀어 줄 것들 */
-  const owned: { dispose(): void }[] = [envMap];
+  /** 지울 때 한꺼번에 풀어 줄 것들. 테마마다 바뀌는 그림(환경, 주사위 면, 바닥, 테두리)은 따로 들고 있다가 바꿀 때 풉니다. */
+  const owned: { dispose(): void }[] = [];
   const own = <T extends { dispose(): void }>(thing: T): T => {
     owned.push(thing);
     return thing;
   };
 
-  addLights(scene);
-  const { inlay, felt } = addTable(scene, own, renderer.capabilities.getMaxAnisotropy());
+  const lights = addLights(scene, look.lights);
+  const table = addTable(scene, own, renderer.capabilities.getMaxAnisotropy());
+  const { inlay } = table;
+  const felt = table.felt;
+  let feltTexture = table.feltTexture;
+  let railTexture: THREE.Texture | null = null;
 
   /* ---------- 주사위 ---------- */
 
@@ -205,12 +254,11 @@ export function createTableStage(container: HTMLElement, callbacks: TableCallbac
   const neutral = neutralPose(hull, model.faceTargets);
   const neutralY = groundHeight(neutral);
   const anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
-  const faceTextures = Array.from({ length: 12 }, (_, i) => {
-    const textures = createFaceTextures('obsidian', i + 1, anisotropy);
-    own(textures.colorTex);
-    own(textures.bumpTex);
-    return textures;
-  });
+  /** 면 열두 개의 그림. 주사위 재질(obsidian은 보라 숫자, velvet은 금색 숫자)이 바뀌면 새로 그립니다. */
+  const makeFaceTextures = (die: DieLook) => Array.from({ length: 12 }, (_, i) => createFaceTextures(die, i + 1, anisotropy));
+  let faceLook: DieLook = skin.die;
+  let faceTextures = makeFaceTextures(faceLook);
+  const disposeFaceTextures = () => faceTextures.forEach(({ colorTex, bumpTex }) => (colorTex.dispose(), bumpTex.dispose()));
 
   function makeDie(): Die {
     const materials = faceTextures.map(({ colorTex, bumpTex }) =>
@@ -219,11 +267,11 @@ export function createTableStage(container: HTMLElement, callbacks: TableCallbac
           map: colorTex,
           bumpMap: bumpTex,
           bumpScale: 0.018,
-          roughness: THEME.die.roughness,
-          metalness: THEME.die.metalness,
-          clearcoat: THEME.die.clearcoat,
-          clearcoatRoughness: THEME.die.clearcoatRoughness,
-          envMapIntensity: THEME.die.envIntensity,
+          roughness: look.die.roughness,
+          metalness: look.die.metalness,
+          clearcoat: look.die.clearcoat,
+          clearcoatRoughness: look.die.clearcoatRoughness,
+          envMapIntensity: look.die.envIntensity,
           emissive: new THREE.Color(0x000000),
           emissiveIntensity: 0,
         }),
@@ -233,12 +281,12 @@ export function createTableStage(container: HTMLElement, callbacks: TableCallbac
     materials.push(
       own(
         new THREE.MeshPhysicalMaterial({
-          color: THEME.die.bevelColor,
-          roughness: THEME.die.bevelRoughness,
-          metalness: THEME.die.bevelMetalness,
-          clearcoat: THEME.die.clearcoat * 0.6,
-          clearcoatRoughness: THEME.die.clearcoatRoughness,
-          envMapIntensity: THEME.die.envIntensity * 1.15,
+          color: look.die.bevelColor,
+          roughness: look.die.bevelRoughness,
+          metalness: look.die.bevelMetalness,
+          clearcoat: look.die.clearcoat * 0.6,
+          clearcoatRoughness: look.die.clearcoatRoughness,
+          envMapIntensity: look.die.envIntensity * 1.15,
         }),
       ),
     );
@@ -249,9 +297,10 @@ export function createTableStage(container: HTMLElement, callbacks: TableCallbac
     return {
       mesh,
       materials,
-      bevelColor: new THREE.Color(THEME.die.bevelColor),
+      bevelColor: new THREE.Color(look.die.bevelColor),
       face: 12,
       dimmed: false,
+      size: 1,
       posed: false,
       beckonAt: null,
       mode: 'rest',
@@ -262,13 +311,38 @@ export function createTableStage(container: HTMLElement, callbacks: TableCallbac
     };
   }
 
-  const dice: Die[] = [makeDie()];
-  let count: 1 | 2 = 1;
-  const active = () => dice.slice(0, count);
+  /** 주사위 재질이 바뀌었을 때 주사위의 면 그림과 표면 값을 다시 입힙니다. */
+  function paintDie(die: Die): void {
+    die.materials.forEach((material, i) => {
+      if (i < 12) {
+        const textures = faceTextures[i] as (typeof faceTextures)[number];
+        material.map = textures.colorTex;
+        material.bumpMap = textures.bumpTex;
+        material.metalness = look.die.metalness;
+        material.clearcoat = look.die.clearcoat;
+      } else {
+        material.metalness = look.die.bevelMetalness;
+        material.clearcoat = look.die.clearcoat * 0.6;
+      }
+      material.clearcoatRoughness = look.die.clearcoatRoughness;
+      material.needsUpdate = true;
+    });
+    die.bevelColor.setHex(look.die.bevelColor);
+    // 색, 거칠기, 반사는 지금의 상태(흐림, 구르는 중)에 맞춰 다시 정합니다.
+    if (die.mode === 'rest') setDim(die, die.dimmed);
+    else dull(die);
+  }
 
-  /** 놓여 있을 때의 자리와 떠서 도는 자리. 하나면 가운데, 둘이면 좌우로 나뉩니다. */
-  const restSpot = (i: number, n: 1 | 2) => new THREE.Vector3(restAt(i, n).x, 0, restAt(i, n).z);
-  const hoverSpot = (i: number, n: 1 | 2) => new THREE.Vector3(hoverAt(i, n).x, 0, hoverAt(i, n).z);
+  const dice: Die[] = [makeDie()];
+  /** 판 위의 주사위와 그 주인. 왼쪽부터가 아니라 faces의 순서입니다(상대의 주사위가 앞). */
+  let lineup: DieSide[] = ['me'];
+  /** 굴러가는 중에 받은 배치. 그 굴림이 끝나면 바꿉니다. */
+  let queuedLineup: DieSide[] | null = null;
+  const active = () => dice.slice(0, lineup.length);
+
+  /** 놓여 있을 때의 자리와 떠서 도는 자리. 각자 제 칸의 가운데입니다. */
+  const restSpot = (i: number) => new THREE.Vector3(restAt(i, lineup).x, 0, restAt(i, lineup).z);
+  const hoverSpot = (i: number) => new THREE.Vector3(hoverAt(i, lineup).x, 0, hoverAt(i, lineup).z);
 
   /** 그 자리에 내려놓습니다. face가 null이면 어느 눈도 위로 오지 않는 자세로 놓습니다. */
   function placeAtRest(die: Die, spot: THREE.Vector3, face: number | null): void {
@@ -277,14 +351,14 @@ export function createTableStage(container: HTMLElement, callbacks: TableCallbac
     die.beckonAt = null;
     die.posed = face !== null;
     if (face !== null) die.face = face;
-    die.mesh.scale.setScalar(1);
+    die.mesh.scale.setScalar(die.size);
     die.mesh.quaternion.copy(face === null ? neutral : (model.faceTargets[face - 1] as THREE.Quaternion));
-    die.mesh.position.set(spot.x, face === null ? neutralY : model.restY, spot.z);
+    die.mesh.position.set(spot.x, (face === null ? neutralY : model.restY) * die.size, spot.z);
     // 구르는 동안 무디게 해 둔 표면을 원래의 광택으로 돌려놓습니다.
     setDim(die, die.dimmed);
   }
 
-  placeAtRest(dice[0] as Die, restSpot(0, 1), null);
+  placeAtRest(dice[0] as Die, restSpot(0), null);
   (dice[0] as Die).mesh.visible = true;
 
   /* ---------- 흐리게, 빛나게 ---------- */
@@ -295,37 +369,48 @@ export function createTableStage(container: HTMLElement, callbacks: TableCallbac
     die.materials.forEach((material, i) => {
       if (i < 12) material.color.setScalar(level);
       else material.color.copy(die.bevelColor).multiplyScalar(level);
-      material.envMapIntensity = (i < 12 ? THEME.die.envIntensity : THEME.die.envIntensity * 1.15) * (dim ? 0.35 : 1);
-      material.roughness = i < 12 ? THEME.die.roughness : THEME.die.bevelRoughness;
+      material.envMapIntensity = (i < 12 ? look.die.envIntensity : look.die.envIntensity * 1.15) * (dim ? 0.35 : 1);
+      material.roughness = i < 12 ? look.die.roughness : look.die.bevelRoughness;
     });
   }
 
   /** 떠서 돌거나 굴러가는 동안 표면을 무디게 합니다. 멈추면 setDim이 원래의 광택으로 돌려놓습니다. */
   function dull(die: Die): void {
     die.materials.forEach((material, i) => {
-      material.envMapIntensity = (i < 12 ? THEME.die.envIntensity : THEME.die.envIntensity * 1.15) * ROLL_SHINE;
+      material.envMapIntensity = (i < 12 ? look.die.envIntensity : look.die.envIntensity * 1.15) * ROLL_SHINE;
       material.roughness = ROLL_ROUGHNESS;
     });
   }
 
-  /** 결과 면을 채우는 빛. 12와 1은 테마의 색, 나머지 눈은 보랏빛입니다. strength가 0이면 끕니다. */
-  function setGlow(die: Die, face: number, strength: number): void {
+  /**
+   * 결과 면을 채우는 빛. 대성공(crit)과 대실패(fumble)는 주사위 재질의 색, 나머지는 테마의 빛(TraySkin.glow)입니다.
+   * strength가 0이면 끕니다.
+   */
+  function setGlow(die: Die, face: number, strength: number, kind: TableFx = null): void {
+    const color = kind === 'crit' ? look.die.emissive12 : kind === 'fumble' ? look.die.emissive1 : resultColor;
     die.materials.forEach((material, i) => {
       if (i >= 12) return;
       const lit = strength > 0 && i === face - 1;
-      material.emissive.setHex(lit ? (face === 12 ? THEME.die.emissive12 : face === 1 ? THEME.die.emissive1 : RESULT_COLOR) : 0x000000);
+      material.emissive.setHex(lit ? color : 0x000000);
       material.emissiveIntensity = lit ? strength : 0;
     });
   }
 
-  const glowFor = (face: number) => (face === 12 || face === 1 ? CRIT_GLOW : RESULT_GLOW);
+  /** 지금 결과를 보여 주고 있는 굴림. 테마가 바뀌면 이 굴림으로 결과 면을 다시 칠합니다. */
+  let shown: TableRoll | null = null;
 
-  /** 판정에 쓰인 주사위만 밝게 두고, 그 주사위의 결과 면을 채웁니다. 멈춘 결과가 한눈에 읽히게 합니다. */
+  /**
+   * 판정에 쓰인 주사위(내 쪽과 상대 쪽)만 밝게 두고 그 결과 면을 채웁니다. 쓰이지 않은 여분의 주사위만 흐려집니다.
+   * 멈춘 결과가 한눈에 읽히게 합니다.
+   */
   function markResult(roll: TableRoll): void {
+    shown = roll;
+    const lit = litOf(roll, lineup.length);
+    const kind = fxOf(roll);
     active().forEach((die, i) => {
-      const chosen = i === roll.chosen;
-      setDim(die, !chosen);
-      setGlow(die, die.face, chosen ? glowFor(die.face) : 0);
+      setDim(die, !lit[i]);
+      if (i === roll.chosen) setGlow(die, die.face, kind ? CRIT_GLOW : RESULT_GLOW, kind);
+      else setGlow(die, die.face, lit[i] ? RESULT_GLOW : 0);
     });
   }
 
@@ -354,7 +439,7 @@ export function createTableStage(container: HTMLElement, callbacks: TableCallbac
   let fx: { kind: 'crit' | 'fumble'; die: Die; startedAt: number } | null = null;
   /** 1과 12의 연출이 끝나면 부를 것(굴림이 끝났다고 알림) */
   let fxDone: (() => void) | null = null;
-  const markColor = new THREE.Color(MARK_COLORS.none);
+  const markColor = new THREE.Color(markColors.none);
   const fxColor = new THREE.Color();
 
   function stepFx(now: number): void {
@@ -365,10 +450,10 @@ export function createTableStage(container: HTMLElement, callbacks: TableCallbac
     fxColor.setHex(crit ? CRIT_COLOR : FUMBLE_COLOR);
     inlay.color.copy(markColor).lerp(fxColor, pulse);
     inlay.opacity = 0.6 + pulse * 0.4;
-    setGlow(fx.die, fx.die.face, CRIT_GLOW + pulse * (crit ? 0.9 : 0.6));
+    setGlow(fx.die, fx.die.face, CRIT_GLOW + pulse * (crit ? 0.9 : 0.6), fx.kind);
     ring.visible = true;
     ring.position.set(fx.die.mesh.position.x, 0.02, fx.die.mesh.position.z);
-    ring.scale.setScalar(1 + easeOutCubic(p) * (crit ? 2.4 : 0.9));
+    ring.scale.setScalar((1 + easeOutCubic(p) * (crit ? 2.4 : 0.9)) * fx.die.size);
     ringMaterial.color.copy(fxColor);
     ringMaterial.opacity = (1 - p) * (crit ? 0.85 : 0.6);
     // 대실패는 판이 짧게 흔들립니다.
@@ -379,7 +464,7 @@ export function createTableStage(container: HTMLElement, callbacks: TableCallbac
 
   function endFx(): void {
     if (fx) {
-      setGlow(fx.die, fx.die.face, CRIT_GLOW);
+      setGlow(fx.die, fx.die.face, CRIT_GLOW, fx.kind);
       fx = null;
       ring.visible = false;
       inlay.color.copy(markColor);
@@ -425,11 +510,11 @@ export function createTableStage(container: HTMLElement, callbacks: TableCallbac
   const tmpQ2 = new THREE.Quaternion();
 
   function stepHover(die: Die, i: number, dt: number): void {
-    const spot = hoverSpot(i, count);
+    const spot = hoverSpot(i);
     const position = die.mesh.position;
     // 정해진 자리와 높이로 올라가 머뭅니다(출렁이지 않는 용수철).
     die.velocity.x += ((spot.x - position.x) * 170 - die.velocity.x * 26) * dt;
-    die.velocity.y += ((model.restY + HOVER_HEIGHT - position.y) * 170 - die.velocity.y * 26) * dt;
+    die.velocity.y += ((model.restY * die.size + HOVER_HEIGHT - position.y) * 170 - die.velocity.y * 26) * dt;
     die.velocity.z += ((spot.z - position.z) * 170 - die.velocity.z * 26) * dt;
     position.addScaledVector(die.velocity, dt);
     // 회전은 서서히 느려지되 멈추지는 않습니다.
@@ -437,7 +522,7 @@ export function createTableStage(container: HTMLElement, callbacks: TableCallbac
     if (speed > SPIN_IDLE) die.spin.multiplyScalar(Math.max(SPIN_IDLE / speed, Math.exp(-1.6 * dt)));
     if (speed > 1e-4) die.mesh.quaternion.premultiply(tmpQ.setFromAxisAngle(tmpV.copy(die.spin).divideScalar(speed), speed * dt));
     die.pop *= Math.exp(-14 * dt);
-    die.mesh.scale.setScalar(1 + die.pop * 0.1);
+    die.mesh.scale.setScalar(die.size * (1 + die.pop * 0.1));
   }
 
   /* ---------- 굴러가 멈추기 ---------- */
@@ -458,10 +543,10 @@ export function createTableStage(container: HTMLElement, callbacks: TableCallbac
 
   /**
    * 굴림의 길을 짭니다. 떠 있던 자리(from)에서 벽의 한 점(wall)으로 갔다가 멈출 자리(end)로 갑니다.
-   * 주사위가 둘이면 판을 좌우로 나눠 각자 자기 쪽에서만 움직이게 해서 서로 지나치지 않습니다.
+   * 주사위가 여럿이면 판을 칸으로 나눠 각자 제 칸에서만 움직이게 해서 서로 지나치지 않습니다.
    */
   function planRoll(die: Die, i: number, face: number, now: number): RollPlan {
-    const path = planPath(i, count);
+    const path = planPath(i, lineup);
     const from = die.mesh.position.clone();
     // 벽에 맞는 점과 멈출 자리는 roll-path.ts가 판의 한계 안에서 고릅니다.
     const wall = new THREE.Vector3(path.wall.x, 0, path.wall.z);
@@ -485,6 +570,8 @@ export function createTableStage(container: HTMLElement, callbacks: TableCallbac
       outLength: outward.length(),
       target: (model.faceTargets[face - 1] as THREE.Quaternion).clone(),
       face,
+      duration: rollDuration(i, lineup),
+      spinPerUnit: SPIN_PER_UNIT / die.size,
       toss: die.mode === 'hover' ? 0.6 : 1.1,
       contacts: 0,
       settled: false,
@@ -512,6 +599,8 @@ export function createTableStage(container: HTMLElement, callbacks: TableCallbac
       // 결과를 보여 주던 주사위가 아니면, 내려놓을 때도 어느 눈도 위로 오지 않게 합니다.
       target: (die.posed ? (model.faceTargets[die.face - 1] as THREE.Quaternion) : neutral).clone(),
       face: die.posed ? die.face : null,
+      duration: ROLL_MS,
+      spinPerUnit: SPIN_PER_UNIT / die.size,
       toss: 0.15,
       contacts: 3, // 내려놓을 때는 닿는 소리를 내지 않습니다.
       settled: true,
@@ -544,28 +633,28 @@ export function createTableStage(container: HTMLElement, callbacks: TableCallbac
     // 자세는 멈출 자세에서 거꾸로 셉니다. 남은 거리만큼 구르는 축으로 되감아 두면, 끝에서 정확히 그 눈이 됩니다.
     const q = die.mesh.quaternion;
     if (u < T_WALL) {
-      q.setFromAxisAngle(plan.axisIn, -position.distanceTo(plan.wall) * SPIN_PER_UNIT)
-        .multiply(tmpQ.setFromAxisAngle(plan.axisOut, -plan.outLength * SPIN_PER_UNIT))
+      q.setFromAxisAngle(plan.axisIn, -position.distanceTo(plan.wall) * plan.spinPerUnit)
+        .multiply(tmpQ.setFromAxisAngle(plan.axisOut, -plan.outLength * plan.spinPerUnit))
         .multiply(plan.target);
     } else {
-      q.setFromAxisAngle(plan.axisOut, -position.distanceTo(plan.end) * SPIN_PER_UNIT).multiply(plan.target);
+      q.setFromAxisAngle(plan.axisOut, -position.distanceTo(plan.end) * plan.spinPerUnit).multiply(plan.target);
     }
     // 떠서 돌던 자세에서 튀지 않게, 떨어지는 동안 이어 붙입니다.
     if (u < T_LAND) q.copy(tmpQ2.copy(plan.fromQuat).slerp(q, easeOutCubic(u / T_LAND)));
 
-    const ground = groundHeight(q);
+    const ground = groundHeight(q) * die.size;
     // 처음에는 떠 있던 높이에서 내려오고, 그 뒤로는 바닥에 닿은 채 조금씩 튑니다.
-    position.y = u < T_LAND ? THREE.MathUtils.lerp(plan.from.y, ground, (u / T_LAND) ** 2) + arc : ground + arc;
+    position.y = u < T_LAND ? THREE.MathUtils.lerp(plan.from.y, ground, (u / T_LAND) ** 2) + arc * die.size : ground + arc * die.size;
   }
 
   function stepRoll(die: Die, i: number, now: number): void {
     const plan = die.plan as RollPlan;
-    const u = Math.min(1, (now - plan.startedAt) / ROLL_MS);
+    const u = Math.min(1, (now - plan.startedAt) / plan.duration);
     poseAt(die, plan, u);
     const contacts = u >= T_HOP ? 3 : u >= T_WALL ? 2 : u >= T_LAND ? 1 : 0;
     if (contacts > plan.contacts) {
       plan.contacts = contacts;
-      // 주사위가 둘이면 둘째는 조금 작게 냅니다.
+      // 주사위가 여럿이면 첫째 말고는 조금 작게 냅니다.
       callbacks.onBounce?.(([1, 0.7, 0.35][contacts - 1] ?? 0.3) * (i === 0 ? 1 : 0.7));
     }
     if (u >= SETTLE_MARK && !plan.settled) {
@@ -579,14 +668,18 @@ export function createTableStage(container: HTMLElement, callbacks: TableCallbac
 
   let rolling: { roll: TableRoll; announced: boolean; resolve(): void } | null = null;
 
-  /** 눈이 읽히는 순간: 쓰이지 않는 주사위를 흐리게 하고 바깥에 알립니다. */
+  /** 눈이 읽히는 순간: 쓰이지 않는 여분의 주사위를 흐리게 하고 바깥에 알립니다. */
   function announce(): void {
     if (!rolling || rolling.announced) return;
     rolling.announced = true;
-    active().forEach((die, i) => setDim(die, i !== rolling?.roll.chosen));
-    // 1과 12는 따로 큰 연출이 있으므로 여기서는 나머지 눈에만 짧게 반응합니다.
-    const shown = rolling.roll.faces[rolling.roll.chosen];
-    if (rolling.roll.tone && shown !== 1 && shown !== 12) react = { tone: rolling.roll.tone, startedAt: performance.now() };
+    const lit = litOf(rolling.roll, lineup.length);
+    // 아직 굴러가는 주사위는 멈춘 뒤에 흐려집니다(markResult). 구르는 동안의 무딘 표면을 지우지 않습니다.
+    active().forEach((die, i) => {
+      if (die.mode === 'rest') setDim(die, !lit[i]);
+      else die.dimmed = !lit[i];
+    });
+    // 대성공과 대실패는 따로 큰 연출이 있으므로 여기서는 나머지 등급에만 짧게 반응합니다.
+    if (rolling.roll.tone && !fxOf(rolling.roll)) react = { tone: rolling.roll.tone, startedAt: performance.now() };
     callbacks.onSettle?.();
   }
 
@@ -597,13 +690,18 @@ export function createTableStage(container: HTMLElement, callbacks: TableCallbac
     rolling = null;
     markResult(roll);
     const chosen = dice[roll.chosen];
-    if (chosen && chosen.mesh.visible && (chosen.face === 12 || chosen.face === 1)) {
-      // 1과 12는 연출이 끝난 뒤에 끝난 것으로 칩니다.
-      fx = { kind: chosen.face === 12 ? 'crit' : 'fumble', die: chosen, startedAt: performance.now() };
-      fxDone = resolve;
+    const kind = fxOf(roll);
+    if (chosen && chosen.mesh.visible && kind) {
+      // 대성공과 대실패는 연출이 끝난 뒤에 끝난 것으로 칩니다.
+      fx = { kind, die: chosen, startedAt: performance.now() };
+      fxDone = () => {
+        resolve();
+        applyQueuedLineup();
+      };
       return;
     }
     resolve();
+    applyQueuedLineup();
   }
 
   /* ---------- 그리기 ---------- */
@@ -618,16 +716,16 @@ export function createTableStage(container: HTMLElement, callbacks: TableCallbac
   function stepBeckon(die: Die, now: number): void {
     if (die.beckonAt === null) return;
     const p = (now - die.beckonAt) / BECKON_MS;
-    const floor = die.posed ? model.restY : neutralY;
+    const floor = (die.posed ? model.restY : neutralY) * die.size;
     if (p >= 1) {
       die.beckonAt = null;
       die.mesh.position.y = floor;
-      die.mesh.scale.setScalar(1);
+      die.mesh.scale.setScalar(die.size);
       return;
     }
     const arc = Math.sin(p * Math.PI);
-    die.mesh.position.y = floor + arc * BECKON_HEIGHT;
-    die.mesh.scale.setScalar(1 + arc * 0.05);
+    die.mesh.position.y = floor + arc * BECKON_HEIGHT * die.size;
+    die.mesh.scale.setScalar(die.size * (1 + arc * 0.05));
   }
 
   function tick(now: number): void {
@@ -681,10 +779,12 @@ export function createTableStage(container: HTMLElement, callbacks: TableCallbac
     new THREE.Vector3(Math.min(2.3, FELT_X - 0.9), model.restY + HOVER_HEIGHT + 1.5, 0.1),
   ];
 
+  let viewSize = { width: 480, height: 300 };
+
   function fitCamera(width: number, height: number): void {
     camera.aspect = Math.max(1, width) / Math.max(1, height);
     camera.updateProjectionMatrix();
-    const direction = new THREE.Vector3(0, Math.sin(CAMERA_ELEVATION), Math.cos(CAMERA_ELEVATION));
+    const direction = new THREE.Vector3(0, Math.sin(elevation), Math.cos(elevation));
     const halfV = Math.tan(THREE.MathUtils.degToRad(CAMERA_FOV) / 2);
     let distance = 22;
     cameraTarget.set(0, 0.2, 0);
@@ -704,7 +804,7 @@ export function createTableStage(container: HTMLElement, callbacks: TableCallbac
         minY = Math.min(minY, tmpV.y);
         maxY = Math.max(maxY, tmpV.y);
       }
-      cameraTarget.z -= (((minY + maxY) / 2) * distance * halfV) / Math.sin(CAMERA_ELEVATION);
+      cameraTarget.z -= (((minY + maxY) / 2) * distance * halfV) / Math.sin(elevation);
       distance *= Math.max((maxX - minX) / 2, (maxY - minY) / 2) / 0.97;
     }
     camera.position.copy(cameraTarget).addScaledVector(direction, distance);
@@ -716,6 +816,7 @@ export function createTableStage(container: HTMLElement, callbacks: TableCallbac
     if (disposed) return;
     const width = container.clientWidth || 480;
     const height = container.clientHeight || 300;
+    viewSize = { width, height };
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.setSize(width, height, false);
     fitCamera(width, height);
@@ -724,34 +825,182 @@ export function createTableStage(container: HTMLElement, callbacks: TableCallbac
 
   resize();
 
+  /* ---------- 배치: 판 위의 주사위와 그 주인 ---------- */
+
+  const sameLineup = (a: readonly DieSide[], b: readonly DieSide[]) => a.length === b.length && a.every((side, i) => side === b[i]);
+
+  /**
+   * 판 위의 주사위를 그 배치로 바꿉니다. 놓여 있던 주사위는 제 칸의 자리로 옮기고, 떠서 돌던 주사위는 돌면서 제 칸 위로 옮겨 갑니다.
+   * 주사위가 둘 이하이면 칸이 주인과 관계없이 같으므로 놓인 자리를 그대로 둡니다.
+   */
+  function applyLineup(next: readonly DieSide[]): void {
+    const sides = normalizeLineup(next);
+    if (sameLineup(sides, lineup)) return;
+    const keep = sides.length === lineup.length && sides.length <= 2;
+    const hovering = active().some((die) => die.mode === 'hover');
+    while (dice.length < sides.length) dice.push(makeDie());
+    lineup = sides;
+    if (keep) return;
+    const scale = dieSize(sides);
+    dice.forEach((die, i) => {
+      const shownBefore = die.mesh.visible;
+      die.mesh.visible = i < sides.length;
+      if (!die.mesh.visible) return;
+      die.size = scale;
+      if (die.mode === 'hover' && shownBefore) {
+        // 떠서 돌던 주사위는 공중에서 제 칸 위로 옮깁니다. 칸 밖에서 떨어지기 시작하면 이웃과 부딪칠 수 있기 때문입니다.
+        const spot = hoverSpot(i);
+        die.mesh.position.x = spot.x;
+        die.mesh.position.z = spot.z;
+        return;
+      }
+      if (hovering) {
+        // 다른 주사위가 떠서 도는 중에 새로 올라온 주사위는 제 칸 위에서 바로 돕니다.
+        die.mode = 'hover';
+        die.plan = null;
+        die.beckonAt = null;
+        die.mesh.position.copy(hoverSpot(i)).setY(model.restY * scale + HOVER_HEIGHT);
+        die.velocity.set(0, 0, 0);
+        die.spin.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize().multiplyScalar(SPIN_IDLE);
+        setDim(die, false);
+        setGlow(die, die.face, 0);
+        dull(die);
+        return;
+      }
+      // 새로 올라온 주사위가 예전 굴림의 눈을 보여 주지 않게, 그대로 있던 주사위만 결과 자세를 지킵니다.
+      placeAtRest(die, restSpot(i), die.posed && shownBefore ? die.face : null);
+    });
+  }
+
+  function applyQueuedLineup(): void {
+    const next = queuedLineup;
+    queuedLineup = null;
+    if (next && !disposed) {
+      applyLineup(next);
+      draw();
+    }
+  }
+
+  /** 굴림에 적힌 주인. 없으면 모두 나입니다(예전 굴림). */
+  const sidesOf = (roll: TableRoll): DieSide[] => roll.sides ?? roll.faces.map(() => 'me');
+
+  /* ---------- 테마: 판의 재질, 조명, 주사위 숫자색 ---------- */
+
+  /** 마지막으로 고른 테마와 지금 보이는 테마. 그림을 읽는 동안에는 둘이 다릅니다. */
+  let wantedTheme: ThemeId = 'default';
+  let shownTheme: ThemeId = 'default';
+  /** 늦게 읽힌 그림이 그 뒤에 고른 테마를 덮지 않게 셉니다. */
+  let themeTicket = 0;
+
+  /** 읽어 둔 그림으로 판의 겉모습을 한꺼번에 바꿉니다. 예전 그림과 환경은 풀어 줍니다. */
+  function applySkin(next: TraySkin, images: Map<SkinFile, ImageBitmap>): void {
+    skin = next;
+    look = THEME_CONFIGS[next.die];
+    renderer.toneMappingExposure = look.exposure;
+    if (next.env !== envLook) {
+      const old = envMap;
+      envLook = next.env;
+      envMap = createProceduralEnvMap(renderer, envLook);
+      scene.environment = envMap.texture;
+      old.dispose();
+    }
+    if (next.die !== faceLook) {
+      const old = faceTextures;
+      faceLook = next.die;
+      faceTextures = makeFaceTextures(faceLook);
+      old.forEach(({ colorTex, bumpTex }) => (colorTex.dispose(), bumpTex.dispose()));
+    }
+    dice.forEach(paintDie);
+    setLights(lights, next.lights ?? look.lights);
+
+    markColors.none = next.inlay;
+    markColors.off = next.inlayOff;
+    markColor.setHex(markColors[mark]);
+    if (!fx && !react) inlay.color.copy(markColor);
+    resultColor = next.glow;
+
+    const oldFelt = feltTexture;
+    feltTexture = floorTexture(next, next.floor.image ? (images.get(next.floor.image) ?? null) : null);
+    feltTexture.anisotropy = anisotropy;
+    felt.map = feltTexture;
+    felt.roughness = next.floor.roughness;
+    felt.needsUpdate = true;
+    oldFelt.dispose();
+
+    const rail = table.rail;
+    const oldRail = railTexture;
+    const railImage = next.rail.map ? images.get(next.rail.map) : undefined;
+    railTexture = railImage ? railMap(railImage, next.rail.repeat ?? 0.3, anisotropy) : null;
+    rail.color.setHex(next.rail.color);
+    rail.roughness = next.rail.roughness;
+    rail.metalness = next.rail.metalness;
+    rail.envMapIntensity = next.rail.env;
+    rail.map = railTexture;
+    rail.needsUpdate = true;
+    oldRail?.dispose();
+
+    table.dotMaterial.color.setHex(next.dots ?? DEFAULT_SKIN.dots ?? 0xcfc8ee);
+    table.dots.visible = next.dots !== null;
+
+    images.forEach((image) => image.close());
+    // 결과를 보여 주던 중이면 새 테마의 색으로 결과 면을 다시 칠합니다.
+    if (shown && !rolling && !fx) markResult(shown);
+    draw();
+  }
+
   return {
     setDice(next) {
-      if (next === count) return;
-      if (next === 2 && dice.length < 2) dice.push(makeDie());
-      count = next;
-      dice.forEach((die, i) => {
-        die.mesh.visible = i < count;
-        if (i < count) placeAtRest(die, restSpot(i, count), die.posed ? die.face : null);
-      });
-      draw();
+      this.setLineup(next === 2 ? ['me', 'me'] : ['me']);
     },
 
     setLineup(sides) {
-      // 맞굴림을 그리기 전의 자리입니다. 지금은 주사위 수만 맞춥니다.
-      this.setDice(sides.length >= 2 ? 2 : 1);
+      if (disposed) return;
+      if (rolling) {
+        // 굴러가는 중에는 칸을 바꾸지 않습니다. 그 굴림이 끝난 뒤에 바꿉니다.
+        queuedLineup = sameLineup(normalizeLineup(sides), lineup) ? null : normalizeLineup(sides);
+        return;
+      }
+      applyLineup(sides);
+      draw();
     },
 
-    setTheme(_theme, _assetUrl) {
-      // 테마별 재질은 아직 없습니다. 지금 판의 재질을 그대로 씁니다.
+    setTheme(theme, assetUrl) {
+      if (disposed || theme === wantedTheme) return;
+      wantedTheme = theme;
+      const next = SKINS[theme] ?? DEFAULT_SKIN;
+      const ticket = ++themeTicket;
+      const files = skinFiles(next);
+      const done = (images: Map<SkinFile, ImageBitmap>) => {
+        if (disposed || ticket !== themeTicket) {
+          images.forEach((image) => image.close());
+          return;
+        }
+        shownTheme = theme;
+        applySkin(next, images);
+      };
+      if (files.length === 0) {
+        done(new Map());
+        return;
+      }
+      // 그림을 다 읽을 때까지는 지금 모습을 둡니다. 하나라도 읽지 못하면 바꾸지 않고, 다음에 다시 고르면 다시 읽습니다.
+      Promise.all(files.map(async (file) => [file, await loadImage(assetUrl(file))] as const))
+        .then((entries) => done(new Map(entries)))
+        .catch(() => {
+          if (ticket === themeTicket) wantedTheme = shownTheme;
+        });
     },
 
-    setView(_view) {
-      // 전체 화면의 시점은 아직 없습니다. 지금 시점을 그대로 씁니다.
+    setView(view) {
+      const next = VIEW_ELEVATION[view] ?? VIEW_ELEVATION.margin;
+      if (disposed || next === elevation) return;
+      elevation = next;
+      fitCamera(viewSize.width, viewSize.height);
+      draw();
     },
 
     setMark(next) {
       mark = next;
-      markColor.setHex(MARK_COLORS[mark]);
+      markColor.setHex(markColors[mark]);
       if (!fx) inlay.color.copy(markColor);
       draw();
     },
@@ -760,6 +1009,7 @@ export function createTableStage(container: HTMLElement, callbacks: TableCallbac
       if (rolling) return;
       endFx();
       endReact();
+      shown = null;
       for (const die of active()) {
         if (die.mode === 'rest') {
           die.mode = 'hover';
@@ -796,12 +1046,14 @@ export function createTableStage(container: HTMLElement, callbacks: TableCallbac
       endFx();
       endReact();
       const now = performance.now();
+      applyLineup(sidesOf(roll));
+      queuedLineup = null;
       return new Promise<void>((resolve) => {
         rolling = { roll, announced: false, resolve };
         active().forEach((die, i) => {
           die.plan = planRoll(die, i, roll.faces[i] ?? die.face, now);
           die.mode = 'roll';
-          die.mesh.scale.setScalar(1);
+          die.mesh.scale.setScalar(die.size);
           setGlow(die, die.face, 0);
           dull(die);
         });
@@ -811,10 +1063,12 @@ export function createTableStage(container: HTMLElement, callbacks: TableCallbac
 
     skip() {
       if (!rolling) return false;
-      const chosen = rolling.roll.faces[rolling.roll.chosen];
-      if (chosen === 1 || chosen === 12) return false;
+      // 대성공과 대실패는 끝까지 봅니다.
+      if (fxOf(rolling.roll)) return false;
       const rollers = active().filter((die) => die.mode === 'roll' && die.plan);
-      if (rollers.some((die) => (performance.now() - (die.plan as RollPlan).startedAt) / ROLL_MS < SKIP_FROM)) return false;
+      if (rollers.some((die) => (performance.now() - (die.plan as RollPlan).startedAt) / (die.plan as RollPlan).duration < SKIP_FROM)) {
+        return false;
+      }
       for (const die of rollers) placeAtRest(die, (die.plan as RollPlan).end, (die.plan as RollPlan).face);
       finishRolling();
       draw();
@@ -826,8 +1080,10 @@ export function createTableStage(container: HTMLElement, callbacks: TableCallbac
       endReact();
       rolling?.resolve();
       rolling = null;
+      queuedLineup = null;
+      applyLineup(sidesOf(roll));
       active().forEach((die, i) => {
-        const spot = die.mode === 'rest' ? die.mesh.position : restSpot(i, count);
+        const spot = die.mode === 'rest' ? die.mesh.position : restSpot(i);
         placeAtRest(die, spot.clone(), roll.faces[i] ?? die.face);
       });
       markResult(roll);
@@ -837,6 +1093,7 @@ export function createTableStage(container: HTMLElement, callbacks: TableCallbac
     clear() {
       endFx();
       endReact();
+      shown = null;
       for (const die of dice) {
         setDim(die, false);
         setGlow(die, die.face, 0);
@@ -852,7 +1109,7 @@ export function createTableStage(container: HTMLElement, callbacks: TableCallbac
         if (die.mode !== 'hover') continue;
         die.plan = planPutDown(die, now);
         die.mode = 'roll';
-        die.mesh.scale.setScalar(1);
+        die.mesh.scale.setScalar(die.size);
       }
       draw();
     },
@@ -867,7 +1124,12 @@ export function createTableStage(container: HTMLElement, callbacks: TableCallbac
       rolling = null;
       endFx();
       endReact();
+      themeTicket += 1;
       for (const thing of owned) thing.dispose();
+      envMap.dispose();
+      disposeFaceTextures();
+      feltTexture.dispose();
+      railTexture?.dispose();
       renderer.dispose();
       renderer.domElement.remove();
     },
@@ -876,10 +1138,16 @@ export function createTableStage(container: HTMLElement, callbacks: TableCallbac
 
 /* ---------- 판 만들기 ---------- */
 
-function addLights(scene: THREE.Scene): void {
-  const { ambient, hemi, key, rim, accent } = THEME.lights;
-  const keyLight = new THREE.DirectionalLight(key[0], key[1]);
-  keyLight.position.set(...key[2]);
+interface TableLights {
+  ambient: THREE.AmbientLight;
+  hemi: THREE.HemisphereLight;
+  key: THREE.DirectionalLight;
+  rim: THREE.DirectionalLight;
+  accent: THREE.PointLight;
+}
+
+function addLights(scene: THREE.Scene, config: DieTheme['lights']): TableLights {
+  const keyLight = new THREE.DirectionalLight();
   keyLight.castShadow = true;
   keyLight.shadow.mapSize.set(1024, 1024);
   keyLight.shadow.camera.near = 1;
@@ -891,18 +1159,37 @@ function addLights(scene: THREE.Scene): void {
   keyLight.shadow.camera.bottom = -4.2;
   keyLight.shadow.bias = -0.0005;
   keyLight.shadow.radius = 4;
-  const rimLight = new THREE.DirectionalLight(rim[0], rim[1]);
-  rimLight.position.set(...rim[2]);
   // 판 가운데를 은은하게 밝히는 빛. 천이 파랗게 물들지 않게 약하게 둡니다.
-  const accentLight = new THREE.PointLight(accent[0], accent[1] * 0.5, 12, 1.6);
+  const accentLight = new THREE.PointLight(0xffffff, 0, 12, 1.6);
   accentLight.position.set(0, 1.4, 0);
-  scene.add(
-    new THREE.AmbientLight(ambient[0], ambient[1]),
-    new THREE.HemisphereLight(hemi[0], hemi[1], hemi[2]),
-    keyLight,
-    rimLight,
-    accentLight,
-  );
+  const lights: TableLights = {
+    ambient: new THREE.AmbientLight(),
+    hemi: new THREE.HemisphereLight(),
+    key: keyLight,
+    rim: new THREE.DirectionalLight(),
+    accent: accentLight,
+  };
+  setLights(lights, config);
+  scene.add(lights.ambient, lights.hemi, lights.key, lights.rim, lights.accent);
+  return lights;
+}
+
+/** 조명의 색, 세기, 자리를 테마에 맞춥니다. 가운데를 밝히는 빛은 자리를 바꾸지 않고 세기를 절반으로 둡니다. */
+function setLights(lights: TableLights, config: DieTheme['lights']): void {
+  const { ambient, hemi, key, rim, accent } = config;
+  lights.ambient.color.setHex(ambient[0]);
+  lights.ambient.intensity = ambient[1];
+  lights.hemi.color.setHex(hemi[0]);
+  lights.hemi.groundColor.setHex(hemi[1]);
+  lights.hemi.intensity = hemi[2];
+  lights.key.color.setHex(key[0]);
+  lights.key.intensity = key[1];
+  lights.key.position.set(...key[2]);
+  lights.rim.color.setHex(rim[0]);
+  lights.rim.intensity = rim[1];
+  lights.rim.position.set(...rim[2]);
+  lights.accent.color.setHex(accent[0]);
+  lights.accent.intensity = accent[1] * 0.5;
 }
 
 /** 모서리가 둥근 네모를 그립니다. 반 너비 hx, 반 깊이 hz, 모서리 반지름 r. */
@@ -928,13 +1215,21 @@ function frameShape(outerX: number, outerZ: number, outerR: number, innerX: numb
 
 /**
  * 천, 둘레의 벽(쿠션), 벽 위의 선과 점을 장면에 올립니다.
- * 벽 위의 선(inlay)은 운과 액운, 1과 12의 연출에서 색이 바뀌고, 천(felt)은 실패했을 때 잠깐 어두워지므로 두 재질을 돌려줍니다.
+ * 벽 위의 선(inlay)은 운과 액운, 1과 12의 연출에서 색이 바뀌고, 천(felt)은 실패했을 때 잠깐 어두워집니다.
+ * 테마가 바뀌면 천의 그림, 벽의 재질, 점의 색도 바뀌므로 그 재질들을 돌려줍니다. 처음 모습은 기본 테마입니다.
  */
 function addTable(
   scene: THREE.Scene,
   own: <T extends { dispose(): void }>(thing: T) => T,
   maxAnisotropy: number,
-): { inlay: THREE.MeshBasicMaterial; felt: THREE.MeshStandardMaterial } {
+): {
+  inlay: THREE.MeshBasicMaterial;
+  felt: THREE.MeshStandardMaterial;
+  feltTexture: THREE.CanvasTexture;
+  rail: THREE.MeshStandardMaterial;
+  dotMaterial: THREE.MeshBasicMaterial;
+  dots: THREE.Group;
+} {
   const flat = (mesh: THREE.Mesh, y: number) => {
     mesh.rotation.x = -Math.PI / 2;
     mesh.position.y = y;
@@ -942,10 +1237,10 @@ function addTable(
     return mesh;
   };
 
-  // 천: 가운데가 조금 밝고 가장자리가 어두운 남보랏빛. 벽이 가장자리를 덮습니다.
-  const feltTexture = own(feltCanvasTexture());
+  // 천: 가운데가 조금 밝고 가장자리가 어두운 남보랏빛. 벽이 가장자리를 덮습니다. 천의 그림은 테마마다 바뀌므로 판이 따로 풉니다.
+  const feltTexture = floorTexture(DEFAULT_SKIN, null);
   feltTexture.anisotropy = Math.min(4, maxAnisotropy);
-  const feltMaterial = own(new THREE.MeshStandardMaterial({ map: feltTexture, roughness: 0.96, metalness: 0 }));
+  const feltMaterial = own(new THREE.MeshStandardMaterial({ map: feltTexture, roughness: DEFAULT_SKIN.floor.roughness, metalness: 0 }));
   const felt = flat(
     new THREE.Mesh(own(new THREE.PlaneGeometry((FELT_X + 0.1) * 2, (FELT_Z + 0.1) * 2)), feltMaterial),
     0,
@@ -956,7 +1251,11 @@ function addTable(
   const outerX = FELT_X + RAIL_WIDTH;
   const outerZ = FELT_Z + RAIL_WIDTH;
   const bevel = 0.04;
-  const rail = flat(
+  const rail = DEFAULT_SKIN.rail;
+  const railMaterial = own(
+    new THREE.MeshStandardMaterial({ color: rail.color, roughness: rail.roughness, metalness: rail.metalness, envMapIntensity: rail.env }),
+  );
+  const railMesh = flat(
     new THREE.Mesh(
       own(
         new THREE.ExtrudeGeometry(frameShape(outerX - bevel, outerZ - bevel, 0.5, FELT_X + bevel, FELT_Z + bevel, 0.26), {
@@ -968,15 +1267,15 @@ function addTable(
           curveSegments: 10,
         }),
       ),
-      own(new THREE.MeshStandardMaterial({ color: 0x1a1922, roughness: 0.42, metalness: 0.55, envMapIntensity: 0.9 })),
+      railMaterial,
     ),
     0,
   );
-  rail.receiveShadow = true;
-  rail.castShadow = true;
+  railMesh.receiveShadow = true;
+  railMesh.castShadow = true;
 
   // 벽 위의 가는 선
-  const inlay = own(new THREE.MeshBasicMaterial({ color: MARK_COLORS.none, transparent: true, opacity: 0.6 }));
+  const inlay = own(new THREE.MeshBasicMaterial({ color: DEFAULT_SKIN.inlay, transparent: true, opacity: 0.6 }));
   const lineAt = RAIL_WIDTH * 0.3;
   flat(
     new THREE.Mesh(
@@ -986,9 +1285,11 @@ function addTable(
     RAIL_TOP + 0.004,
   );
 
-  // 벽 위의 점들(당구대의 조준점)
+  // 벽 위의 점들(당구대의 조준점). 점이 없는 테마는 묶음째 숨깁니다.
   const dot = own(new THREE.CircleGeometry(0.038, 14));
-  const dotMaterial = own(new THREE.MeshBasicMaterial({ color: 0xcfc8ee, transparent: true, opacity: 0.55 }));
+  const dotMaterial = own(new THREE.MeshBasicMaterial({ color: DEFAULT_SKIN.dots ?? 0xcfc8ee, transparent: true, opacity: 0.55 }));
+  const dots = new THREE.Group();
+  scene.add(dots);
   const dotAt = RAIL_WIDTH * 0.68;
   const spots: [number, number][] = [];
   for (let k = -3; k <= 3; k++) {
@@ -997,48 +1298,117 @@ function addTable(
   for (let k = -1; k <= 1; k++) {
     spots.push([-(FELT_X + dotAt), (k * FELT_Z) / 2], [FELT_X + dotAt, (k * FELT_Z) / 2]);
   }
-  for (const [x, z] of spots) flat(new THREE.Mesh(dot, dotMaterial), RAIL_TOP + 0.005).position.set(x, RAIL_TOP + 0.005, z);
+  for (const [x, z] of spots) {
+    const mesh = new THREE.Mesh(dot, dotMaterial);
+    mesh.rotation.x = -Math.PI / 2;
+    mesh.position.set(x, RAIL_TOP + 0.005, z);
+    dots.add(mesh);
+  }
 
-  return { inlay, felt: feltMaterial };
+  return { inlay, felt: feltMaterial, feltTexture, rail: railMaterial, dotMaterial, dots };
 }
 
-function feltCanvasTexture(): THREE.CanvasTexture {
+/**
+ * 판 바닥의 그림. 재질 그림이 있으면 판의 비율에 맞게 늘이지 않고 뒤집어 가며 깔고, 없으면 색으로 천을 그립니다.
+ * 기본 테마는 지금까지의 천과 똑같이 그립니다(같은 색, 같은 올, 같은 오각형).
+ */
+function floorTexture(skin: TraySkin, image: CanvasImageSource | null): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = 1024;
   canvas.height = 640;
   const ctx = canvas.getContext('2d') as CanvasRenderingContext2D;
-  const glow = ctx.createRadialGradient(512, 300, 40, 512, 320, 620);
-  glow.addColorStop(0, '#2e2259');
-  glow.addColorStop(0.6, '#211a42');
-  glow.addColorStop(1, '#15102b');
-  ctx.fillStyle = glow;
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
-  // 천의 결: 밝고 어두운 짧은 올을 흩뿌립니다. 씨앗을 정해 두어 늘 같은 무늬가 나옵니다.
-  let seed = 4211;
-  const random = () => {
-    seed = (seed * 1664525 + 1013904223) >>> 0;
-    return seed / 4294967296;
-  };
-  for (let i = 0; i < 9000; i++) {
-    ctx.fillStyle = random() > 0.5 ? 'rgba(190, 175, 255, 0.045)' : 'rgba(0, 0, 0, 0.09)';
-    ctx.fillRect(random() * canvas.width, random() * canvas.height, 1 + random() * 2, 1);
+  const floor = skin.floor;
+  if (image) {
+    const rows = floor.rows ?? 1;
+    const tile = canvas.height / rows;
+    for (let j = 0; j < rows; j++) {
+      for (let i = 0; i * tile < canvas.width; i++) {
+        ctx.save();
+        ctx.translate(i * tile + (i % 2 ? tile : 0), j * tile + (j % 2 ? tile : 0));
+        ctx.scale(i % 2 ? -1 : 1, j % 2 ? -1 : 1);
+        ctx.drawImage(image, 0, 0, tile, tile);
+        ctx.restore();
+      }
+    }
+    if (floor.tint) {
+      ctx.globalCompositeOperation = 'multiply';
+      ctx.fillStyle = floor.tint;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.globalCompositeOperation = 'source-over';
+    }
+  } else {
+    const glow = ctx.createRadialGradient(512, 300, 40, 512, 320, 620);
+    glow.addColorStop(0, floor.colors[0]);
+    glow.addColorStop(0.6, floor.colors[1]);
+    glow.addColorStop(1, floor.colors[2]);
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    // 천의 결: 밝고 어두운 짧은 올을 흩뿌립니다. 씨앗을 정해 두어 늘 같은 무늬가 나옵니다.
+    const [light, dark] = floor.fiber ?? ['rgba(255, 255, 255, 0.04)', 'rgba(0, 0, 0, 0.09)'];
+    let seed = 4211;
+    const random = () => {
+      seed = (seed * 1664525 + 1013904223) >>> 0;
+      return seed / 4294967296;
+    };
+    for (let i = 0; i < 9000; i++) {
+      ctx.fillStyle = random() > 0.5 ? light : dark;
+      ctx.fillRect(random() * canvas.width, random() * canvas.height, 1 + random() * 2, 1);
+    }
+  }
+  // 가장자리를 어둡게 눌러 판이 오목해 보이게 합니다.
+  if (floor.vignette > 0) {
+    const shade = ctx.createRadialGradient(512, 320, 180, 512, 320, 640);
+    shade.addColorStop(0, 'rgba(0, 0, 0, 0)');
+    shade.addColorStop(1, 'rgba(0, 0, 0, ' + floor.vignette + ')');
+    ctx.fillStyle = shade;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
   }
   // 가운데에 희미한 오각형 표시
-  ctx.strokeStyle = 'rgba(205, 195, 255, 0.07)';
-  ctx.lineWidth = 3;
-  ctx.beginPath();
-  for (let i = 0; i < 5; i++) {
-    const angle = -Math.PI / 2 + (i * Math.PI * 2) / 5;
-    const x = 512 + Math.cos(angle) * 150;
-    const y = 320 + Math.sin(angle) * 150;
-    if (i === 0) ctx.moveTo(x, y);
-    else ctx.lineTo(x, y);
+  if (floor.mark) {
+    ctx.strokeStyle = floor.mark;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    for (let i = 0; i < 5; i++) {
+      const angle = -Math.PI / 2 + (i * Math.PI * 2) / 5;
+      const x = 512 + Math.cos(angle) * 150;
+      const y = 320 + Math.sin(angle) * 150;
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.closePath();
+    ctx.stroke();
   }
-  ctx.closePath();
-  ctx.stroke();
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   return texture;
+}
+
+/** 테두리의 재질 그림. 테두리 윗면의 좌표가 판의 길이 단위라서 repeat로 결의 크기를 정하고, 이음매가 보이지 않게 뒤집어 가며 깝니다. */
+function railMap(image: ImageBitmap, repeat: number, anisotropy: number): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = image.width;
+  canvas.height = image.height;
+  (canvas.getContext('2d') as CanvasRenderingContext2D).drawImage(image, 0, 0);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.wrapS = THREE.MirroredRepeatWrapping;
+  texture.wrapT = THREE.MirroredRepeatWrapping;
+  texture.repeat.setScalar(repeat);
+  texture.anisotropy = anisotropy;
+  return texture;
+}
+
+/**
+ * 익스텐션 안의 그림 파일을 읽습니다. 익스텐션의 파일이라 바깥으로 나가는 요청은 생기지 않습니다.
+ * 바깥 페이지와 출처가 달라서 crossOrigin을 켜 둡니다. 그래야 그림을 그린 캔버스를 판의 재질로 쓸 수 있습니다.
+ */
+async function loadImage(url: string): Promise<ImageBitmap> {
+  const image = new Image();
+  image.crossOrigin = 'anonymous';
+  image.decoding = 'async';
+  image.src = url;
+  await image.decode();
+  return createImageBitmap(image);
 }
 
 /** 모양의 꼭짓점을 겹치지 않게 모읍니다(x, y, z가 이어진 배열). */
