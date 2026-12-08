@@ -22,6 +22,7 @@ import { insertVerdict, removeVerdicts } from './insert-verdict';
 import { announceText, type PanelView, type ResultStatus } from './panel-view';
 import { ResultStrip, type StripAction } from './result-strip';
 import { RollPanel, type PanelAction } from './roll-panel';
+import { SceneWatch } from './scene-watch';
 import { watchAnySend, watchSends, type PendingVerdict } from './send-watch';
 import { NO_STAGE, type StageLink } from './stage-link';
 import { loadRoom, loadValue, roomKey, saveRoom, saveValue } from './storage';
@@ -73,6 +74,8 @@ export class DiceApp {
   private readonly encounter: EncounterWatch;
   private shownEncounterId: string | null = null;
   private fxUntil = 0;
+  /** 여백의 장면에 넘길 것(상대의 그림과 말, 내 시도, 테마와 설정) */
+  private readonly scene: SceneWatch;
 
   constructor(
     private readonly doc: Document,
@@ -89,6 +92,14 @@ export class DiceApp {
       load: (roomId) => loadValue(encounterKey(roomId)),
       save: (roomId, state) => saveValue(encounterKey(roomId), state),
     });
+    this.scene = new SceneWatch({
+      doc,
+      load: async (keys) => {
+        const values = await Promise.all(keys.map((key) => loadValue(key)));
+        return Object.fromEntries(keys.map((key, i) => [key, values[i]]));
+      },
+      changed: () => this.publish(),
+    });
     watchSends(doc, () => this.pendingVerdict(), (rollId) => void this.markSent(rollId, null));
     watchAnySend(doc, (text) => this.encounter.userSent(text));
     doc.addEventListener('pointerdown', (event) => {
@@ -102,8 +113,12 @@ export class DiceApp {
     doc.addEventListener('input', () => {
       this.refreshPanel();
       this.syncStrip();
+      this.scene.typed();
       this.publish();
     }, true);
+    // 입력창에서 손을 떼면(판이나 굴리기 버튼을 누르면) 써 둔 시도를 기다리지 않고 판에 보냅니다.
+    doc.addEventListener('focusout', () => this.scene.flush(), true);
+    doc.defaultView?.addEventListener('blur', () => this.scene.flush());
   }
 
   /* ---------- 바깥에서 부르는 것 ---------- */
@@ -135,12 +150,14 @@ export class DiceApp {
     this.maxSeenIndex = -1;
     this.sentAwaitingKey = null;
     await this.encounter.setRoom(roomId);
+    await this.scene.setRoom(roomId);
     this.sync();
   }
 
   /** 다른 탭이나 팝업에서 저장소가 바뀌었을 때 */
   onStoredRoom(key: string, value: unknown): void {
     this.encounter.onStored(key, value);
+    this.scene.onStored(key, value);
     if (!this.roomId || key !== roomKey(this.roomId)) return;
     const json = JSON.stringify(value);
     if (this.ownWrites.delete(json)) return;
@@ -165,6 +182,7 @@ export class DiceApp {
     const found = scanBadges(this.doc, (key) => recordForMessage(this.room, key));
     this.followMessages(found);
     this.encounter.observe();
+    this.scene.observe();
     this.syncStrip();
     this.publish();
   }
@@ -175,7 +193,14 @@ export class DiceApp {
   publish(): void {
     const on = this.enabled && this.roomId !== null;
     this.stage.publish(
-      on ? toStageState(this.room, { bet: this.bet, can: this.canRoll(), encounter: this.encounter.current() }) : null,
+      on
+        ? toStageState(this.room, {
+            bet: this.bet,
+            can: this.canRoll(),
+            encounter: this.encounter.current(),
+            scene: this.scene.current(),
+          })
+        : null,
     );
   }
 

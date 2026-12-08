@@ -87,8 +87,9 @@ export function readTail(doc: ParentNode): Tail {
  *   - 받는 동안에는 전송 버튼이 비활성입니다. 다 받으면 입력창이 비어 있어도 다시 활성이 됩니다.
  *   - 받는 동안에는 방금 보낸 내 메시지의 data-key가 pending-...이고, 다 받으면 message-...로 바뀝니다.
  * 둘 가운데 하나라도 받는 중이라고 하면 기다립니다. 잘못 기다리면 묻지 않을 뿐이고, 덜 나온 글로 묻는 것보다 낫습니다.
+ * 장면(scene-watch.ts)도 같은 신호로, 받는 중인 답변의 글을 판에 보내지 않습니다.
  */
-function isGenerating(doc: ParentNode, asked: Element | null): boolean {
+export function isGenerating(doc: ParentNode, asked: Element | null): boolean {
   if (findSendButton(doc)?.disabled) return true;
   return asked !== null && !isSavedMessageKey(messageKey(asked));
 }
