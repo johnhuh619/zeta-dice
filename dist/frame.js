@@ -278,7 +278,7 @@
       can: room.pending ? "pending" : view.can,
       pending: room.pending ? toStageRoll(room.pending) : null,
       journey: room.history.filter((record) => record.outcome === "sent").slice(-JOURNEY_DOTS).map((record) => ({ final: record.final, answerId: record.answerId })),
-      encounter: encounter ? { id: encounter.id, kind: encounter.kind, raisedAt: encounter.raisedAt } : null
+      encounter: encounter ? { id: encounter.id, kind: encounter.kind, level: encounter.level, fx: encounter.fx, raisedAt: encounter.raisedAt } : null
     };
   }
 
@@ -574,88 +574,87 @@ b { font-weight: 600; font-variant-numeric: tabular-nums; color: rgba(255, 255, 
       prompt: "지금 어떤 말이나 행동을 할지 적어 보세요"
     }
   };
-  var GATE_AT = 0.8;
-  var KIND_AT = 0.5;
-  function decideKind(scores, gateAt = GATE_AT, kindAt = KIND_AT) {
-    if (!(scores.q1 >= gateAt)) return null;
-    if (scores.q2 >= kindAt) return "crisis";
-    if (scores.q3 >= kindAt) return "clash";
-    if (scores.q4 >= kindAt) return "chance";
+  var YES_AT = 0.5;
+  function judgeReply(s, yes = YES_AT) {
+    const on = (id) => s[id] >= yes;
+    if (on("closed")) return null;
+    if (on("threat") && on("danger")) return { kind: "crisis", level: "strong" };
+    if (!on("demand") || !on("stakes")) return null;
+    const kind = on("account") || on("sanction") ? "clash" : "chance";
+    if (on("force") || on("account") || on("sanction")) return { kind, level: "strong" };
+    if (on("inner")) return { kind, level: "weak" };
     return null;
   }
   var RECENT_TURNS = 6;
-  var MAX_IN_WINDOW = 2;
-  var REST_AFTER_RAISE = 1;
-  var REST_AFTER_WINDOW = 2;
-  var REST_AFTER_IGNORE = 3;
-  var REST_AFTER_IGNORE_TWICE = 5;
+  var MAX_FX_IN_WINDOW = 2;
+  var IGNORED_FX_LIMIT = 2;
   function emptyEncounter() {
-    return { recent: [], rest: 0, ignored: 0, active: null, lastTurn: null };
+    return { recentFx: [], ignoredFx: 0, active: null, lastTurn: null };
   }
   var KINDS = ["crisis", "clash", "chance"];
+  var LEVELS = ["strong", "weak"];
   var isCount = (value) => typeof value === "number" && Number.isInteger(value) && value >= 0;
   function normalizeEncounter(value) {
     if (!value || typeof value !== "object") return emptyEncounter();
     const raw = value;
     const state = emptyEncounter();
-    if (Array.isArray(raw.recent)) state.recent = raw.recent.filter((v) => typeof v === "boolean").slice(-RECENT_TURNS);
-    if (isCount(raw.rest)) state.rest = Math.min(raw.rest, REST_AFTER_IGNORE_TWICE);
-    if (isCount(raw.ignored)) state.ignored = raw.ignored;
+    if (Array.isArray(raw.recentFx)) state.recentFx = raw.recentFx.filter((v) => typeof v === "boolean").slice(-RECENT_TURNS);
+    if (isCount(raw.ignoredFx)) state.ignoredFx = raw.ignoredFx;
     const active = raw.active;
     if (active && typeof active.id === "string" && KINDS.includes(active.kind) && typeof active.turnId === "string" && typeof active.tailKey === "string" && typeof active.raisedAt === "number") {
-      state.active = { id: active.id, kind: active.kind, turnId: active.turnId, tailKey: active.tailKey, raisedAt: active.raisedAt };
+      state.active = {
+        id: active.id,
+        kind: active.kind,
+        level: LEVELS.includes(active.level) ? active.level : "strong",
+        fx: active.fx === true,
+        turnId: active.turnId,
+        tailKey: active.tailKey,
+        raisedAt: active.raisedAt
+      };
     }
     const last = raw.lastTurn;
-    if (last && typeof last.id === "string" && typeof last.tailKey === "string") {
-      state.lastTurn = { id: last.id, tailKey: last.tailKey, rested: last.rested === true };
-    }
+    if (last && typeof last.id === "string" && typeof last.tailKey === "string") state.lastTurn = { id: last.id, tailKey: last.tailKey };
     return state;
   }
   function beginTurn(state, turn) {
     const last = state.lastTurn;
     if (last && last.id === turn.id) {
       if (last.tailKey === turn.tailKey) return { state, ask: false };
-      if (last.rested) return { state: { ...state, lastTurn: { ...turn, rested: true } }, ask: false };
-      const recent = state.active?.turnId === turn.id ? [...state.recent.slice(0, -1), false] : state.recent;
-      const active = state.active?.turnId === turn.id ? null : state.active;
-      return { state: { ...state, recent, active, lastTurn: { ...turn, rested: false } }, ask: true };
+      const own = state.active?.turnId === turn.id;
+      return {
+        state: {
+          ...state,
+          recentFx: own ? [...state.recentFx.slice(0, -1), false] : state.recentFx,
+          active: own ? null : state.active,
+          lastTurn: { ...turn }
+        },
+        ask: true
+      };
     }
-    const rested = state.rest > 0;
     return {
-      state: {
-        ...state,
-        // 새 턴이 왔는데 지난 인카운터가 남아 있으면 그 답변은 이미 지나갔습니다.
-        active: null,
-        recent: [...state.recent, false].slice(-RECENT_TURNS),
-        rest: rested ? state.rest - 1 : 0,
-        lastTurn: { ...turn, rested }
-      },
-      ask: !rested
+      state: { ...state, active: null, recentFx: [...state.recentFx, false].slice(-RECENT_TURNS), lastTurn: { ...turn } },
+      ask: true
     };
+  }
+  function fxAllowed(state) {
+    const before = state.recentFx.slice(0, -1);
+    const previous = before[before.length - 1] === true;
+    const inWindow = before.slice(-(RECENT_TURNS - 1)).filter(Boolean).length;
+    return !previous && inWindow < MAX_FX_IN_WINDOW && state.ignoredFx < IGNORED_FX_LIMIT;
   }
   function raiseEncounter(state, raised) {
     const turn = state.lastTurn;
-    if (!turn || turn.rested) return state;
-    const recent = [...state.recent.slice(0, -1), true];
-    const crowded = recent.filter(Boolean).length >= MAX_IN_WINDOW;
-    return {
-      ...state,
-      recent,
-      rest: Math.max(state.rest, crowded ? REST_AFTER_WINDOW : REST_AFTER_RAISE),
-      active: { ...raised, turnId: turn.id, tailKey: turn.tailKey }
-    };
+    if (!turn) return state;
+    const fx = raised.level === "strong" && fxAllowed(state);
+    const recentFx = state.recentFx.length ? [...state.recentFx.slice(0, -1), fx] : [fx];
+    return { ...state, recentFx, active: { ...raised, fx, turnId: turn.id, tailKey: turn.tailKey } };
   }
   function endEncounter(state, how) {
-    if (!state.active) return state;
-    if (how === "rolled") return { ...state, active: null, ignored: 0 };
-    if (how === "gone") return { ...state, active: null };
-    const ignored = state.ignored + 1;
-    return {
-      ...state,
-      active: null,
-      ignored,
-      rest: Math.max(state.rest, ignored >= 2 ? REST_AFTER_IGNORE_TWICE : REST_AFTER_IGNORE)
-    };
+    const active = state.active;
+    if (!active) return state;
+    if (how === "rolled") return { ...state, active: null, ignoredFx: 0 };
+    if (how === "ignored" && active.fx) return { ...state, active: null, ignoredFx: state.ignoredFx + 1 };
+    return { ...state, active: null };
   }
 
   // src/frame/theme.ts
@@ -709,6 +708,8 @@ button[data-encounter]::after {
 button[data-encounter="crisis"] { --enc: #e05268; }
 button[data-encounter="clash"] { --enc: #e2a445; }
 button[data-encounter="chance"] { --enc: #987dff; }
+/* 약한 인카운터는 속이 빈 점입니다. */
+button[data-level="weak"]::after { background: #1c1c1e; box-shadow: 0 0 0 2px #1c1c1e, inset 0 0 0 1.5px var(--enc); }
 `;
   var BUTTON_LABEL = "주사위 굴리기";
   function ensureDiceButton(doc, onPress, expanded, encounter = null) {
@@ -731,14 +732,18 @@ button[data-encounter="chance"] { --enc: #987dff; }
     if (button && button.getAttribute("aria-expanded") !== String(expanded)) {
       button.setAttribute("aria-expanded", String(expanded));
     }
-    if (button && (button.dataset.encounter ?? null) !== encounter) {
+    const wanted = encounter ? encounter.kind + ":" + encounter.level : null;
+    const shown = button?.dataset.encounter ? button.dataset.encounter + ":" + button.dataset.level : null;
+    if (button && shown !== wanted) {
       if (encounter) {
-        const copy = ENCOUNTER_COPY[encounter];
-        button.dataset.encounter = encounter;
+        const copy = ENCOUNTER_COPY[encounter.kind];
+        button.dataset.encounter = encounter.kind;
+        button.dataset.level = encounter.level;
         button.title = copy.title + " " + copy.invite;
         button.setAttribute("aria-label", BUTTON_LABEL + ". " + copy.word + ": " + copy.title);
       } else {
         delete button.dataset.encounter;
+        delete button.dataset.level;
         button.removeAttribute("title");
         button.setAttribute("aria-label", BUTTON_LABEL);
       }
@@ -890,7 +895,7 @@ button[data-encounter="chance"] { --enc: #987dff; }
       if (!this.state.active) return;
       this.finish(findVerdicts(text).length > 0 ? "rolled" : "ignored");
     }
-    /** 넘기기를 눌렀습니다. 그냥 보낸 것과 같이 셉니다. */
+    /** 넘기기를 눌렀습니다. 굴리지 않고 보낸 것과 같이 셉니다. */
     dismiss() {
       if (this.state.active) this.finish("ignored");
     }
@@ -942,12 +947,12 @@ button[data-encounter="chance"] { --enc: #987dff; }
       const scores = await this.host.judge(turn.text);
       if (this.asking !== turn.tailKey || this.roomId !== roomId) return;
       this.asking = null;
-      const kind = scores ? decideKind(scores) : null;
-      if (!kind || !this.enabled) return;
+      const judged = scores ? judgeReply(scores) : null;
+      if (!judged || !this.enabled) return;
       const now = readTail(this.host.doc);
       if (now.kind !== "character" || now.turn.tailKey !== turn.tailKey || !this.host.quiet()) return;
       const at = (this.host.now ?? Date.now)();
-      this.state = raiseEncounter(this.state, { id: at.toString(36) + "-" + turn.id, kind, raisedAt: at });
+      this.state = raiseEncounter(this.state, { id: at.toString(36) + "-" + turn.id, ...judged, raisedAt: at });
       this.onScreen = this.state.active !== null;
       void this.save();
       this.host.changed();
@@ -1931,7 +1936,7 @@ button:disabled { cursor: default; opacity: 0.4; }
     /** 보여 줄 인카운터가 생겼거나 사라졌습니다. 버튼의 점과 판을 맞춥니다. */
     onEncounterChanged() {
       const now = this.encounter.current();
-      if (now && now.id !== this.shownEncounterId) this.fxUntil = now.raisedAt + FX_WINDOW_MS;
+      if (now && now.id !== this.shownEncounterId && now.fx) this.fxUntil = now.raisedAt + FX_WINDOW_MS;
       this.shownEncounterId = now?.id ?? null;
       if (this.enabled && this.roomId) this.syncButton();
       this.publish();
@@ -1943,7 +1948,8 @@ button:disabled { cursor: default; opacity: 0.4; }
       this.stage.skipFx();
     }
     syncButton() {
-      ensureDiceButton(this.doc, () => this.onPress(), this.mode !== "closed", this.encounter.current()?.kind ?? null);
+      const encounter = this.encounter.current();
+      ensureDiceButton(this.doc, () => this.onPress(), this.mode !== "closed", encounter ? { kind: encounter.kind, level: encounter.level } : null);
     }
     /**
      * 유저가 판을 눌러 굴렸습니다. 눈을 뽑아 돌려주고, 판의 연출이 끝나면 지문을 붙입니다.

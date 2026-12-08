@@ -1,4 +1,4 @@
-import { ENCOUNTER_COPY, type EncounterKind } from '../core/encounter';
+import { ENCOUNTER_COPY, type EncounterKind, type EncounterLevel } from '../core/encounter';
 import { diceIcon } from './icons';
 import { createShadowHost } from './shadow';
 import { applyTheme } from './theme';
@@ -25,6 +25,8 @@ button[data-encounter]::after {
 button[data-encounter="crisis"] { --enc: #e05268; }
 button[data-encounter="clash"] { --enc: #e2a445; }
 button[data-encounter="chance"] { --enc: #987dff; }
+/* 약한 인카운터는 속이 빈 점입니다. */
+button[data-level="weak"]::after { background: #1c1c1e; box-shadow: 0 0 0 2px #1c1c1e, inset 0 0 0 1.5px var(--enc); }
 `;
 
 const BUTTON_LABEL = '주사위 굴리기';
@@ -33,13 +35,13 @@ const BUTTON_LABEL = '주사위 굴리기';
  * 전송 버튼이 든 오른쪽 버튼 묶음에서, 전송 버튼 바로 앞에 주사위 버튼을 둡니다.
  * 제타가 입력 영역을 다시 그리면 다시 넣고, 둘 이상 생기면 하나만 남깁니다.
  * 입력 상자나 전송 버튼을 찾지 못하면 아무것도 넣지 않습니다.
- * encounter가 있으면 버튼에 그 종류의 점을 켜고, 설명에 왜 지금인지를 한 줄 덧붙입니다.
+ * encounter가 있으면 버튼에 그 종류의 점을 켜고(약하면 속이 빈 점), 설명에 왜 지금인지를 한 줄 덧붙입니다.
  */
 export function ensureDiceButton(
   doc: Document,
   onPress: () => void,
   expanded: boolean,
-  encounter: EncounterKind | null = null,
+  encounter: { kind: EncounterKind; level: EncounterLevel } | null = null,
 ): void {
   const composer = findComposer(doc);
   const send = composer ? findSendButton(composer) : null;
@@ -60,14 +62,18 @@ export function ensureDiceButton(
   if (button && button.getAttribute('aria-expanded') !== String(expanded)) {
     button.setAttribute('aria-expanded', String(expanded));
   }
-  if (button && (button.dataset.encounter ?? null) !== encounter) {
+  const wanted = encounter ? encounter.kind + ':' + encounter.level : null;
+  const shown = button?.dataset.encounter ? button.dataset.encounter + ':' + button.dataset.level : null;
+  if (button && shown !== wanted) {
     if (encounter) {
-      const copy = ENCOUNTER_COPY[encounter];
-      button.dataset.encounter = encounter;
+      const copy = ENCOUNTER_COPY[encounter.kind];
+      button.dataset.encounter = encounter.kind;
+      button.dataset.level = encounter.level;
       button.title = copy.title + ' ' + copy.invite;
       button.setAttribute('aria-label', BUTTON_LABEL + '. ' + copy.word + ': ' + copy.title);
     } else {
       delete button.dataset.encounter;
+      delete button.dataset.level;
       button.removeAttribute('title');
       button.setAttribute('aria-label', BUTTON_LABEL);
     }

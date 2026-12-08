@@ -65,8 +65,8 @@ export function startStage(doc: Document = document): StageHandle {
     if (!encounter) return fx.stop();
     if (encounter.id === playedEncounter) return;
     playedEncounter = encounter.id;
-    // 새로고침 뒤에 되살린 인카운터는 조용히 판에만 보여 줍니다.
-    if (Date.now() - encounter.raisedAt <= ENCOUNTER_FRESH_MS) fx.play(encounter.kind);
+    // 연출은 강한 인카운터 가운데 연출 제한을 통과한 것만 씁니다(core/encounter.ts). 새로고침 뒤에 되살린 것은 조용히 판에만 보여 줍니다.
+    if (encounter.fx && Date.now() - encounter.raisedAt <= ENCOUNTER_FRESH_MS) fx.play(encounter.kind);
   }
 
   function measure(): StageLayout | null {

@@ -1,11 +1,17 @@
 /**
  * 인카운터: 캐릭터의 답변이 승부처일 때 굴리기를 권하는 장치의 규칙입니다.
- * 판단 자체는 바깥의 판단 모델(jev)이 하고, 여기서는 그 답을 종류로 바꾸고 얼마나 자주 띄울지를 정합니다.
- * 화면도 저장소도 모르는 순수 함수만 둡니다. 근거는 prototypes/encounter/CONCEPT.md 1~3장입니다.
+ * 판단 자체는 바깥의 판단 모델(jev)이 하고, 여기서는 그 답을 종류와 세기로 바꾸고 화면 연출을 얼마나 자주 쓸지를 정합니다.
+ * 화면도 저장소도 모르는 순수 함수만 둡니다.
+ *
+ * 규칙의 근거와 시험 기록은 docs/research/2026-12-09-인카운터-판단-규칙-문헌.md에 있습니다.
+ * 처음 규칙("긴장된 순간인가")은 긴장이 이어지는 장면에서 거의 모든 답변을 통과시켰습니다. 그래서 장면의 분위기 대신
+ * 답변의 마지막 말이 유저에게 무엇을 하게 하는지(대화 분석의 응답 의무)와, 잘못 대응했을 때 잃는 것(TRPG의 판정 조건)을 묻습니다.
  */
 
-/** 위기: 당장 벗어나야 하는 위협 · 대립: 상대가 밀어붙임 · 기회: 한 발 내딛으면 크게 움직임 */
+/** 위기: 당장 벗어나야 하는 위협 · 대립: 상대가 따지거나 몰아붙임 · 기회: 한마디가 관계를 움직일 수 있음 */
 export type EncounterKind = 'crisis' | 'clash' | 'chance';
+/** strong: 판 둘레의 빛과 낱말, 경우에 따라 화면 연출 · weak: 판 위의 낱말만 작게 */
+export type EncounterLevel = 'strong' | 'weak';
 
 export interface EncounterCopy {
   /** 여백에 두는 낱말 하나 */
@@ -39,28 +45,40 @@ export const ENCOUNTER_COPY: Record<EncounterKind, EncounterCopy> = {
   },
 };
 
-/** 판단 모델이 네 질문에 "예"라고 본 정도(0~1)입니다. q1 무게, q2 위기, q3 대립, q4 기회 */
-export interface JudgeScores {
-  q1: number;
-  q2: number;
-  q3: number;
-  q4: number;
+/** 판단 모델에 묻는 질문의 이름. 질문 글은 src/core/jev-questions.json에 있습니다. */
+export const JUDGE_IDS = ['closed', 'demand', 'force', 'account', 'sanction', 'stakes', 'inner', 'threat', 'danger'] as const;
+export type JudgeId = (typeof JUDGE_IDS)[number];
+/** 판단 모델이 각 질문에 "예"라고 본 정도(0~1) */
+export type JudgeScores = Record<JudgeId, number>;
+
+/** 이 값 이상이면 "예"로 봅니다. 모델이 예 쪽으로 기운 것을 그대로 따르고, 문턱을 맞추지 않았습니다. */
+export const YES_AT = 0.5;
+
+export interface Judgement {
+  kind: EncounterKind;
+  level: EncounterLevel;
 }
 
 /**
- * 무게 질문(q1)이 이 값을 넘어야 인카운터로 봅니다. 놓치는 편이 잘못 띄우는 것보다 덜 거슬리므로 높게 잡습니다.
- * 2026-12-08에 잰 답변 56개에서, 이 값이면 가벼운 실랑이 34개 가운데 3개만 뜨고 추격 장면 22개는 모두 떴습니다.
+ * 판단 모델의 답을 인카운터의 종류와 세기로 바꿉니다. 띄우지 않을 답변이면 null입니다.
+ *
+ * 1. 이 답변 안에서 긴장이 풀리고 매듭지어졌으면 띄우지 않습니다. (Barthes의 "닫는" 기능)
+ * 2. 불리한 일이 새로 벌어졌고 신체적 위험이 있으면 위기입니다. 위기는 누가 요구해서가 아니라 사건이 벌어져서 생기므로 요구를 묻지 않습니다.
+ * 3. 그 밖에는 마지막 말이 유저에게 대답이나 행동을 직접 요구하고(인접쌍의 첫 부분),
+ *    잘못 대응하면 되돌리기 어려운 결과가 걸려 있어야 합니다(D&D DMG: 실패에 의미 있는 결과가 있을 때만 굴린다).
+ * 4. 그중 거절하거나 흘려들을 수 없게 몰아붙이거나(DAMSL의 Action-directive, 문미의 "-든가", 양자택일, 시한),
+ *    해명할 길이 없다는 투로 따지거나(Clayman & Heritage의 how-could-you형), 조건부 불이익을 밝혔으면 강하게 알립니다.
+ * 5. 몰아붙이지는 않지만 유저만 답할 수 있는 속마음이나 결정을 묻는 답변은 약하게 알립니다(Heritage의 인식 영역).
+ * 따지거나 불이익을 밝혔으면 대립, 그렇지 않으면 기회입니다.
  */
-export const GATE_AT = 0.8;
-/** 종류 질문(q2~q4)은 이 값을 넘으면 "예"로 봅니다. */
-export const KIND_AT = 0.5;
-
-/** 기획서의 결정표. 위기, 대립, 기회의 순서로 먼저 걸리는 것을 고릅니다. */
-export function decideKind(scores: JudgeScores, gateAt = GATE_AT, kindAt = KIND_AT): EncounterKind | null {
-  if (!(scores.q1 >= gateAt)) return null;
-  if (scores.q2 >= kindAt) return 'crisis';
-  if (scores.q3 >= kindAt) return 'clash';
-  if (scores.q4 >= kindAt) return 'chance';
+export function judgeReply(s: JudgeScores, yes = YES_AT): Judgement | null {
+  const on = (id: JudgeId) => s[id] >= yes;
+  if (on('closed')) return null;
+  if (on('threat') && on('danger')) return { kind: 'crisis', level: 'strong' };
+  if (!on('demand') || !on('stakes')) return null;
+  const kind: EncounterKind = on('account') || on('sanction') ? 'clash' : 'chance';
+  if (on('force') || on('account') || on('sanction')) return { kind, level: 'strong' };
+  if (on('inner')) return { kind, level: 'weak' };
   return null;
 }
 
@@ -68,6 +86,9 @@ export function decideKind(scores: JudgeScores, gateAt = GATE_AT, kindAt = KIND_
 export interface ActiveEncounter {
   id: string;
   kind: EncounterKind;
+  level: EncounterLevel;
+  /** 화면을 지나가는 등장 연출을 쓰는지. 강한 인카운터라도 연출이 잦으면 쓰지 않습니다. */
+  fx: boolean;
   /** 이 인카운터를 부른 캐릭터 턴 */
   turnId: string;
   /** 그 답변을 가리키는 값(마지막 말풍선의 번호와 글의 해시). 새로고침 뒤에 같은 답변인지 볼 때 씁니다. */
@@ -77,43 +98,42 @@ export interface ActiveEncounter {
 
 /** 방마다 저장하는 인카운터의 상태 */
 export interface EncounterState {
-  /** 최근 캐릭터 턴마다 인카운터가 떴는지. 오래된 것부터이고 RECENT_TURNS개까지 둡니다. */
-  recent: boolean[];
-  /** 앞으로 묻지 않고 쉬어 갈 캐릭터 턴의 수 */
-  rest: number;
-  /** 뜬 인카운터를 연달아 그냥 넘긴 횟수 */
-  ignored: number;
+  /** 최근 캐릭터 턴마다 등장 연출을 썼는지. 오래된 것부터이고 RECENT_TURNS개까지 둡니다. */
+  recentFx: boolean[];
+  /** 연출까지 쓴 인카운터를 굴리지 않고 연달아 넘긴 횟수 */
+  ignoredFx: number;
   active: ActiveEncounter | null;
-  /** 마지막으로 다룬 캐릭터 턴. rested는 쉬어 가는 턴이라 묻지 않았다는 뜻입니다. */
-  lastTurn: { id: string; tailKey: string; rested: boolean } | null;
+  /** 마지막으로 다룬 캐릭터 턴 */
+  lastTurn: { id: string; tailKey: string } | null;
 }
 
-/** 이 턴 수 안에 MAX_IN_WINDOW번 떴으면 더 쉽니다. */
+/**
+ * 연출 제한. 판단은 매 턴 하고 낱말은 조건이 맞을 때마다 띄우지만, 화면을 지나가는 연출은 아껴 씁니다.
+ *   - 직전 턴에 연출을 썼으면 쓰지 않습니다. 연달아 지나가면 대화가 끊깁니다.
+ *   - 최근 여섯 턴에 두 번 썼으면 쓰지 않습니다.
+ *   - 연출한 인카운터를 굴리지 않고 두 번 연달아 넘겼으면, 다음에 굴려서 보낼 때까지 쓰지 않습니다.
+ * 처음 규칙은 넘긴 뒤 세 턴에서 다섯 턴을 아예 묻지 않았습니다. 그 사이에 캐릭터가 같은 요구를 더 세게 되풀이하면
+ * 그때가 응답 의무가 가장 큰 자리인데(Pomerantz의 응답 추구) 놓쳤습니다. 그래서 묻기는 멈추지 않고 표시만 줄입니다.
+ */
 export const RECENT_TURNS = 6;
-export const MAX_IN_WINDOW = 2;
-/** 뜬 뒤 바로 다음 턴은 쉽니다. 두 턴 연달아 뜨면 대화가 설문지처럼 느껴집니다. */
-export const REST_AFTER_RAISE = 1;
-/** 최근 여섯 턴에 두 번 떴으면 다음 두 턴을 쉽니다. */
-export const REST_AFTER_WINDOW = 2;
-/** 굴리지 않고 그냥 보냈으면 세 턴, 두 번 연달아 그랬으면 다섯 턴을 쉽니다. */
-export const REST_AFTER_IGNORE = 3;
-export const REST_AFTER_IGNORE_TWICE = 5;
+export const MAX_FX_IN_WINDOW = 2;
+export const IGNORED_FX_LIMIT = 2;
 
 export function emptyEncounter(): EncounterState {
-  return { recent: [], rest: 0, ignored: 0, active: null, lastTurn: null };
+  return { recentFx: [], ignoredFx: 0, active: null, lastTurn: null };
 }
 
 const KINDS: readonly EncounterKind[] = ['crisis', 'clash', 'chance'];
+const LEVELS: readonly EncounterLevel[] = ['strong', 'weak'];
 const isCount = (value: unknown): value is number => typeof value === 'number' && Number.isInteger(value) && value >= 0;
 
-/** 저장소에서 읽은 값을 믿을 수 있는 모양으로 고칩니다. 모양이 다르면 빈 상태로 봅니다. */
+/** 저장소에서 읽은 값을 믿을 수 있는 모양으로 고칩니다. 모양이 다르거나 예전 모양이면 빈 상태로 봅니다. */
 export function normalizeEncounter(value: unknown): EncounterState {
   if (!value || typeof value !== 'object') return emptyEncounter();
-  const raw = value as Partial<Record<keyof EncounterState, unknown>>;
+  const raw = value as Record<string, unknown>;
   const state = emptyEncounter();
-  if (Array.isArray(raw.recent)) state.recent = raw.recent.filter((v) => typeof v === 'boolean').slice(-RECENT_TURNS);
-  if (isCount(raw.rest)) state.rest = Math.min(raw.rest, REST_AFTER_IGNORE_TWICE);
-  if (isCount(raw.ignored)) state.ignored = raw.ignored;
+  if (Array.isArray(raw.recentFx)) state.recentFx = raw.recentFx.filter((v) => typeof v === 'boolean').slice(-RECENT_TURNS);
+  if (isCount(raw.ignoredFx)) state.ignoredFx = raw.ignoredFx;
   const active = raw.active as Partial<ActiveEncounter> | null | undefined;
   if (
     active &&
@@ -123,70 +143,76 @@ export function normalizeEncounter(value: unknown): EncounterState {
     typeof active.tailKey === 'string' &&
     typeof active.raisedAt === 'number'
   ) {
-    state.active = { id: active.id, kind: active.kind as EncounterKind, turnId: active.turnId, tailKey: active.tailKey, raisedAt: active.raisedAt };
+    state.active = {
+      id: active.id,
+      kind: active.kind as EncounterKind,
+      level: LEVELS.includes(active.level as EncounterLevel) ? (active.level as EncounterLevel) : 'strong',
+      fx: active.fx === true,
+      turnId: active.turnId,
+      tailKey: active.tailKey,
+      raisedAt: active.raisedAt,
+    };
   }
   const last = raw.lastTurn as Partial<NonNullable<EncounterState['lastTurn']>> | null | undefined;
-  if (last && typeof last.id === 'string' && typeof last.tailKey === 'string') {
-    state.lastTurn = { id: last.id, tailKey: last.tailKey, rested: last.rested === true };
-  }
+  if (last && typeof last.id === 'string' && typeof last.tailKey === 'string') state.lastTurn = { id: last.id, tailKey: last.tailKey };
   return state;
 }
 
 /**
  * 캐릭터의 턴 하나가 끝났습니다. 판단 모델에 물어볼지 정합니다.
- * 같은 턴을 두 번 알려 와도 한 번만 셉니다. 같은 턴인데 마지막 말풍선이 달라졌으면(다시 생성했거나 말이 이어졌으면)
- * 턴 수는 그대로 두고 다시 묻습니다. 떠 있던 인카운터는 지난 답변의 것이므로 거둡니다.
+ * 같은 답변을 두 번 알려 와도 한 번만 묻습니다. 같은 턴인데 답변이 달라졌으면(다시 생성) 턴 수는 그대로 두고 다시 묻습니다.
+ * 떠 있던 인카운터는 지난 답변의 것이므로 거둡니다.
  */
 export function beginTurn(state: EncounterState, turn: { id: string; tailKey: string }): { state: EncounterState; ask: boolean } {
   const last = state.lastTurn;
   if (last && last.id === turn.id) {
     if (last.tailKey === turn.tailKey) return { state, ask: false };
-    if (last.rested) return { state: { ...state, lastTurn: { ...turn, rested: true } }, ask: false };
-    const recent = state.active?.turnId === turn.id ? [...state.recent.slice(0, -1), false] : state.recent;
-    const active = state.active?.turnId === turn.id ? null : state.active;
-    return { state: { ...state, recent, active, lastTurn: { ...turn, rested: false } }, ask: true };
+    const own = state.active?.turnId === turn.id;
+    return {
+      state: {
+        ...state,
+        recentFx: own ? [...state.recentFx.slice(0, -1), false] : state.recentFx,
+        active: own ? null : state.active,
+        lastTurn: { ...turn },
+      },
+      ask: true,
+    };
   }
-  const rested = state.rest > 0;
   return {
-    state: {
-      ...state,
-      // 새 턴이 왔는데 지난 인카운터가 남아 있으면 그 답변은 이미 지나갔습니다.
-      active: null,
-      recent: [...state.recent, false].slice(-RECENT_TURNS),
-      rest: rested ? state.rest - 1 : 0,
-      lastTurn: { ...turn, rested },
-    },
-    ask: !rested,
+    state: { ...state, active: null, recentFx: [...state.recentFx, false].slice(-RECENT_TURNS), lastTurn: { ...turn } },
+    ask: true,
   };
 }
 
-/** 방금 물어본 턴이 승부처였습니다. 인카운터를 띄우고, 다음에 쉬어 갈 턴 수를 정합니다. */
-export function raiseEncounter(state: EncounterState, raised: Omit<ActiveEncounter, 'turnId' | 'tailKey'>): EncounterState {
+/** 등장 연출을 써도 되는지. 지금 턴의 자리(recentFx의 마지막)는 아직 false입니다. */
+export function fxAllowed(state: EncounterState): boolean {
+  const before = state.recentFx.slice(0, -1);
+  const previous = before[before.length - 1] === true;
+  const inWindow = before.slice(-(RECENT_TURNS - 1)).filter(Boolean).length;
+  return !previous && inWindow < MAX_FX_IN_WINDOW && state.ignoredFx < IGNORED_FX_LIMIT;
+}
+
+/** 방금 물어본 턴이 승부처였습니다. 인카운터를 띄우고, 강한 인카운터면 연출을 쓸지 정합니다. */
+export function raiseEncounter(
+  state: EncounterState,
+  raised: { id: string; kind: EncounterKind; level: EncounterLevel; raisedAt: number },
+): EncounterState {
   const turn = state.lastTurn;
-  if (!turn || turn.rested) return state;
-  const recent = [...state.recent.slice(0, -1), true];
-  const crowded = recent.filter(Boolean).length >= MAX_IN_WINDOW;
-  return {
-    ...state,
-    recent,
-    rest: Math.max(state.rest, crowded ? REST_AFTER_WINDOW : REST_AFTER_RAISE),
-    active: { ...raised, turnId: turn.id, tailKey: turn.tailKey },
-  };
+  if (!turn) return state;
+  const fx = raised.level === 'strong' && fxAllowed(state);
+  const recentFx = state.recentFx.length ? [...state.recentFx.slice(0, -1), fx] : [fx];
+  return { ...state, recentFx, active: { ...raised, fx, turnId: turn.id, tailKey: turn.tailKey } };
 }
 
 /**
  * 떠 있던 인카운터가 끝났습니다.
  * rolled: 굴린 판정을 담아 보냄 · ignored: 굴리지 않고 그냥 보냈거나 넘기기를 누름 · gone: 그 답변이 화면에서 사라짐
+ * 연출을 쓴 인카운터를 넘긴 것만 셉니다. 약한 표시는 지나쳐도 아무것도 줄이지 않습니다.
  */
 export function endEncounter(state: EncounterState, how: 'rolled' | 'ignored' | 'gone'): EncounterState {
-  if (!state.active) return state;
-  if (how === 'rolled') return { ...state, active: null, ignored: 0 };
-  if (how === 'gone') return { ...state, active: null };
-  const ignored = state.ignored + 1;
-  return {
-    ...state,
-    active: null,
-    ignored,
-    rest: Math.max(state.rest, ignored >= 2 ? REST_AFTER_IGNORE_TWICE : REST_AFTER_IGNORE),
-  };
+  const active = state.active;
+  if (!active) return state;
+  if (how === 'rolled') return { ...state, active: null, ignoredFx: 0 };
+  if (how === 'ignored' && active.fx) return { ...state, active: null, ignoredFx: state.ignoredFx + 1 };
+  return { ...state, active: null };
 }

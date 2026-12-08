@@ -96,7 +96,7 @@ button:focus-visible { outline: 2px solid var(--violet); outline-offset: 2px; }
   opacity: 0; background: radial-gradient(ellipse at 50% 52%, rgba(var(--enc, 152, 125, 255), 0.3), rgba(var(--enc, 152, 125, 255), 0) 70%);
   transition: opacity 320ms ease-out, width 260ms var(--ease), height 260ms var(--ease);
 }
-.root[data-enc] .aura { opacity: 1; animation: aura 3600ms ease-in-out infinite; }
+.root[data-enc-level="strong"] .aura { opacity: 1; animation: aura 3600ms ease-in-out infinite; }
 @keyframes aura { 0%, 100% { opacity: 0.55; } 50% { opacity: 1; } }
 
 /* 판 위의 낱말 하나(위기, 대립, 기회). 누른 자리의 안내가 뜨는 동안에는 자리를 내줍니다. */
@@ -109,6 +109,9 @@ button:focus-visible { outline: 2px solid var(--violet); outline-offset: 2px; }
   transition: bottom 260ms var(--ease);
 }
 .enc[hidden] { display: none; }
+/* 약한 인카운터: 채우지 않은 테두리와 옅은 글자. 판 둘레의 빛은 켜지 않습니다. */
+.root[data-enc-level="weak"] .enc { background: transparent; color: rgba(var(--enc), 0.82); box-shadow: inset 0 0 0 1px rgba(var(--enc), 0.32); }
+.root[data-enc-level="weak"] .enc i { opacity: 0.6; }
 .enc[data-fresh="true"] { animation: caption-in 220ms var(--ease) 620ms backwards; }
 .enc i { width: 6px; height: 6px; transform: rotate(45deg); background: rgb(var(--enc)); }
 .enc-skip {
@@ -162,7 +165,7 @@ button:focus-visible { outline: 2px solid var(--violet); outline-offset: 2px; }
   .board, .stage, .caption { transition: none; }
   .flash[data-kind], .board[data-nudge], .caption[data-fresh], .hint[data-fresh] { animation: none; }
   .aura, .enc { transition: none; }
-  .root[data-enc] .aura { animation: none; opacity: 0.8; }
+  .root[data-enc-level="strong"] .aura { animation: none; opacity: 0.8; }
   .enc[data-fresh] { animation: none; }
 }
 `;

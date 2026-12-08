@@ -25,10 +25,11 @@ const check = (ok, label, detail = '') => {
 };
 
 const blocked = [];
-/** 인카운터 판단 요청. 실제 판단 모델로 내보내지 않고 여기서 "대립"이라고 답합니다. */
+/** 인카운터 판단 요청. 실제 판단 모델로 내보내지 않고 여기서 "따지며 몰아붙이는 답변"(강한 대립)이라고 답합니다. */
 const JEV_URL = 'https://api.typesafe.ai/v1/systemone';
 const jevCalls = [];
-const jevAnswer = { model: 'jev-test', answers: { q1: { noul: 0.93 }, q2: { noul: 0.1 }, q3: { noul: 0.8 }, q4: { noul: 0.2 } } };
+const jevScores = { closed: 0.05, demand: 0.95, force: 0.9, account: 0.8, sanction: 0.2, stakes: 0.7, inner: 0.9, threat: 0.1, danger: 0.05 };
+const jevAnswer = { model: 'jev-test', answers: Object.fromEntries(Object.entries(jevScores).map(([id, noul]) => [id, { noul }])) };
 /**
  * dist를 익스텐션으로 올린 Chromium을 그 창 크기로 띄웁니다.
  * 화면 없는 Chromium은 창 크기를 바꾼 뒤에 다른 출처 프레임 안의 마우스 클릭을 전하지 못할 때가 있어서,
@@ -267,15 +268,16 @@ try {
   await chip.waitFor({ state: 'visible', timeout: 3000 }).catch(() => {});
   check(((await chip.textContent().catch(() => '')) ?? '').includes('대립'), '판 위에 낱말 하나(대립)가 놓여요', await chip.textContent().catch(() => ''));
   check((await stage.locator('.root').getAttribute('data-enc')) === 'clash', '판 둘레에 그 종류의 색이 남아요');
+  check((await stage.locator('.root').getAttribute('data-enc-level')) === 'strong', '강한 인카운터라 판 둘레의 빛이 켜져요');
   check((await wideFrame.locator('zeta-dice-button button').getAttribute('data-encounter')) === 'clash', '주사위 버튼에도 점이 켜져요');
   await wide.waitForTimeout(1500);
   check((await wide.locator('zeta-dice-fx').count()) === 0, '등장 연출은 스스로 걷혀요');
   await wide.screenshot({ path: 'artifacts/stage-encounter.png' });
-  // 넘기기를 누르면 조용히 닫히고 세 턴을 쉽니다.
+  // 넘기기를 누르면 조용히 닫히고, 연출한 인카운터를 넘긴 것으로 셉니다.
   await stage.locator('.enc-skip').click();
   await wide.waitForTimeout(400);
   const dismissed = await encounterOf('wide-room');
-  check((await chip.isHidden()) && dismissed?.active === null && dismissed?.rest === 3, '넘기기를 누르면 닫히고 세 턴을 쉬어요', JSON.stringify(dismissed));
+  check((await chip.isHidden()) && dismissed?.active === null && dismissed?.ignoredFx === 1, '넘기기를 누르면 닫히고 넘긴 것으로 세요', JSON.stringify(dismissed));
   await worker.evaluate(() => chrome.storage.local.set({ 'encounter-enabled': false }));
 
   // 팝업의 "여백의 주사위 판" 스위치를 끄면 판만 걷히고, 다시 켜면 돌아옵니다.

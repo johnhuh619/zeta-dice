@@ -1,4 +1,4 @@
-import { decideKind } from './core/encounter';
+import { judgeReply } from './core/encounter';
 import { JEV_ENDPOINT, JEV_TIMEOUT_MS, buildJudgeBody, parseJudgeReply } from './core/jev';
 import type { ExtMessage, JudgeReply, RoomReply } from './messages';
 
@@ -48,7 +48,8 @@ async function judge(text: string): Promise<JudgeReply> {
     clearTimeout(timer);
   }
   // 팝업이 "마지막 판단"을 보여 줄 수 있게 결과만 적어 둡니다. 보낸 글은 어디에도 남기지 않습니다.
-  const status = reply.ok ? { result: 'ok', verdict: decideKind(reply.scores) ?? 'none' } : { result: reply.reason };
+  const judged = reply.ok ? judgeReply(reply.scores) : null;
+  const status = reply.ok ? { result: 'ok', verdict: judged?.kind ?? 'none', level: judged?.level } : { result: reply.reason };
   void chrome.storage.local.set({ [ENCOUNTER_STATUS_KEY]: { at: Date.now(), ...status } });
   return reply;
 }

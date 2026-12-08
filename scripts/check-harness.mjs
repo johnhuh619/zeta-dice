@@ -432,13 +432,25 @@ check(
 );
 
 section('인카운터: 기본은 꺼짐, 켜면 도착한 답변 하나만 물어봐요');
-// 판단 모델은 부르지 않습니다. 연습용 대역이 "대립"이라고 답하게 해 둡니다.
+// 판단 모델은 부르지 않습니다. 연습용 대역이 정해 둔 점수를 돌려주게 합니다.
+const SCORES = {
+  // 따지며 몰아붙임: 강한 대립
+  clash: { closed: 0.05, demand: 0.95, force: 0.9, account: 0.8, sanction: 0.2, stakes: 0.7, inner: 0.9, threat: 0.1, danger: 0.05 },
+  // 몰아붙이지 않고 속마음만 물음: 약한 기회
+  chance: { closed: 0.05, demand: 0.95, force: 0.2, account: 0.1, sanction: 0.05, stakes: 0.7, inner: 0.95, threat: 0.05, danger: 0.03 },
+  // 숨 고르기
+  calm: { closed: 0.4, demand: 0.2, force: 0.1, account: 0.1, sanction: 0.05, stakes: 0.3, inner: 0.3, threat: 0.05, danger: 0.03 },
+};
+const setJudge = (scores) => page.evaluate((scores) => window.__harnessChrome.setJudge({ ok: true, scores }), scores);
 const judged = () => page.evaluate(() => window.__harnessChrome.judged());
 const encounterStored = () => page.evaluate(() => window.__harnessChrome.dump()['enc:' + window.__harnessChrome.currentRoom()]);
-const buttonEncounter = () => diceButton.getAttribute('data-encounter');
-// 가짜 제타는 보낸 지 0.5초 뒤에 답변을 쓰기 시작해 0.6초 뒤에 저장합니다. 그 뒤 0.6초 그대로면 묻습니다.
+const buttonEncounter = async () => {
+  const kind = await diceButton.getAttribute('data-encounter');
+  return kind ? kind + ':' + (await diceButton.getAttribute('data-level')) : null;
+};
+// 가짜 제타는 보낸 지 0.5초 뒤에 답변을 쓰기 시작해 0.6초 뒤에 다 씁니다. 그 뒤 0.6초 그대로면 묻습니다.
 const replySettles = () => page.waitForTimeout(1900);
-await page.evaluate(() => window.__harnessChrome.setJudge({ ok: true, scores: { q1: 0.93, q2: 0.1, q3: 0.8, q4: 0.2 } }));
+await setJudge(SCORES.clash);
 await textarea.fill('그냥 인사한다');
 await send();
 await replySettles();
@@ -452,45 +464,39 @@ await send();
 await replySettles();
 let asked = await judged();
 check(asked.length === 1 && asked[0].includes('알았어') && !asked[0].includes('택시'), '켜면 방금 도착한 캐릭터의 답변만 보내요', JSON.stringify(asked));
-check((await buttonEncounter()) === 'clash', '승부처면 주사위 버튼에 그 종류의 점이 켜져요');
+check((await buttonEncounter()) === 'clash:strong', '몰아붙이는 답변이면 주사위 버튼에 대립의 점이 켜져요', await buttonEncounter());
 check(/대립/.test((await diceButton.getAttribute('aria-label')) ?? ''), '버튼의 설명에 종류가 들어가요', await diceButton.getAttribute('aria-label'));
+let encounter = await encounterStored();
+check(encounter.active?.fx === true, '처음 뜬 강한 인카운터는 등장 연출을 써요', JSON.stringify(encounter.active));
 await page.screenshot({ path: 'artifacts/10-encounter.png' });
 
 await textarea.fill('그냥 웃어넘긴다');
 await send();
 check((await buttonEncounter()) === null, '굴리지 않고 그냥 보내면 조용히 닫혀요');
-let encounter = await encounterStored();
-check(encounter.active === null && encounter.rest === 3 && encounter.ignored === 1, '그냥 보낸 뒤에는 세 턴을 쉬어요', JSON.stringify(encounter));
+encounter = await encounterStored();
+check(encounter.active === null && encounter.ignoredFx === 1, '연출한 인카운터를 넘긴 것으로 세요', JSON.stringify(encounter));
 await replySettles();
-check((await judged()).length === 1, '쉬는 턴에는 묻지 않아요');
+check((await judged()).length === 2, '넘긴 바로 다음 답변도 물어요');
+encounter = await encounterStored();
+check((await buttonEncounter()) === 'clash:strong' && encounter.active?.fx === false, '연달아 승부처면 낱말과 점은 띄우되 연출은 하지 않아요', JSON.stringify(encounter.active));
 
-// 남은 쉬는 턴을 지우고 다시 띄운 뒤, 이번에는 굴려서 보냅니다. 마지막으로 다룬 턴은 그대로 둡니다.
-await page.evaluate(() => {
-  const key = 'enc:' + window.__harnessChrome.currentRoom();
-  const state = window.__harnessChrome.dump()[key];
-  return chrome.storage.local.set({ [key]: { ...state, recent: [], rest: 0, ignored: 0 } });
-});
-await page.waitForTimeout(200);
-await textarea.fill('다시 말을 건다');
-await send();
-await replySettles();
-check((await buttonEncounter()) === 'clash' && (await judged()).length === 2, '다음 답변이 승부처면 다시 떠요');
 await textarea.fill('*급여 명세서를 내민다.*');
 await rollWith(9);
 await page.keyboard.press('Escape');
-check((await buttonEncounter()) === 'clash', '굴린 뒤에도 보낼 때까지 남아 있어요');
+check((await buttonEncounter()) === 'clash:strong', '굴린 뒤에도 보낼 때까지 남아 있어요');
+await setJudge(SCORES.chance);
 await send();
 encounter = await encounterStored();
-check(encounter.active === null && encounter.ignored === 0 && encounter.rest === 1, '굴려서 보내면 끝나고, 다음 한 턴만 쉬어요', JSON.stringify(encounter));
+check(encounter.active === null && encounter.ignoredFx === 0, '굴려서 보내면 끝나고, 넘긴 횟수를 지워요', JSON.stringify(encounter));
 await replySettles();
-check((await judged()).length === 2, '바로 다음 답변은 묻지 않아요');
+check((await buttonEncounter()) === 'chance:weak', '속마음만 묻는 답변이면 속이 빈 기회의 점이 켜져요', await buttonEncounter());
+check((await encounterStored()).active?.fx === false, '약한 인카운터는 연출하지 않아요');
 
-// 승부처가 아니라는 답이면 아무것도 띄우지 않습니다.
-await page.evaluate(() => window.__harnessChrome.setJudge({ ok: true, scores: { q1: 0.2, q2: 0.05, q3: 0.1, q4: 0.1 } }));
+await setJudge(SCORES.calm);
 await textarea.fill('저녁 뭐 먹을래');
 await send();
 await replySettles();
-check((await judged()).length === 3 && (await buttonEncounter()) === null, '승부처가 아니면 띄우지 않아요');
+check((await judged()).length === 4 && (await buttonEncounter()) === null, '승부처가 아니면 띄우지 않아요');
 await page.evaluate(() => chrome.storage.local.set({ 'encounter-enabled': false }));
 
 section('콘솔');

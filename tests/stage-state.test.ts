@@ -87,10 +87,10 @@ describe('판에 보내는 방 상태', () => {
 });
 
 describe('판에 알리는 인카운터', () => {
-  it('떠 있는 인카운터의 종류와 뜬 시각만 보내요', () => {
-    const encounter = { id: 'e1', kind: 'crisis' as const, turnId: '25', tailKey: 'message-x', raisedAt: 1234 };
+  it('떠 있는 인카운터의 종류, 세기, 연출 여부, 뜬 시각만 보내요', () => {
+    const encounter = { id: 'e1', kind: 'crisis' as const, level: 'weak' as const, fx: false, turnId: '25', tailKey: 'message-x', raisedAt: 1234 };
     const state = toStageState(emptyRoom(), { bet: false, can: 'blank', encounter });
-    expect(state.encounter).toEqual({ id: 'e1', kind: 'crisis', raisedAt: 1234 });
+    expect(state.encounter).toEqual({ id: 'e1', kind: 'crisis', level: 'weak', fx: false, raisedAt: 1234 });
   });
 
   it('없으면 null이에요', () => {

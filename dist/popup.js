@@ -169,7 +169,7 @@
     if (!on || status?.result !== "ok" || !status.verdict) return "";
     const minutes = Math.floor((Date.now() - status.at) / 6e4);
     const when = minutes < 1 ? "방금" : minutes < 60 ? minutes + "분 전" : Math.floor(minutes / 60) + "시간 전";
-    const what = status.verdict === "none" ? "승부처가 아니라고 봤어요" : withRo(ENCOUNTER_COPY[status.verdict].word) + " 봤어요";
+    const what = status.verdict === "none" ? "승부처가 아니라고 봤어요" : withRo(ENCOUNTER_COPY[status.verdict].word) + " 봤어요" + (status.level === "weak" ? "(작게 알림)" : "");
     return "마지막 판단: " + when + " 답변을 " + what + ".";
   }
   function encounterLine(on, hasKey, status) {

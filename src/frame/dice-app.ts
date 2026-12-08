@@ -187,7 +187,7 @@ export class DiceApp {
   /** 보여 줄 인카운터가 생겼거나 사라졌습니다. 버튼의 점과 판을 맞춥니다. */
   private onEncounterChanged(): void {
     const now = this.encounter.current();
-    if (now && now.id !== this.shownEncounterId) this.fxUntil = now.raisedAt + FX_WINDOW_MS;
+    if (now && now.id !== this.shownEncounterId && now.fx) this.fxUntil = now.raisedAt + FX_WINDOW_MS;
     this.shownEncounterId = now?.id ?? null;
     if (this.enabled && this.roomId) this.syncButton();
     this.publish();
@@ -201,7 +201,8 @@ export class DiceApp {
   }
 
   private syncButton(): void {
-    ensureDiceButton(this.doc, () => this.onPress(), this.mode !== 'closed', this.encounter.current()?.kind ?? null);
+    const encounter = this.encounter.current();
+    ensureDiceButton(this.doc, () => this.onPress(), this.mode !== 'closed', encounter ? { kind: encounter.kind, level: encounter.level } : null);
   }
 
   /**

@@ -13,8 +13,24 @@ const fakeZeta = readFileSync('harness/build/fake-zeta.js', 'utf8');
 const harnessCss = readFileSync('harness/harness.css', 'utf8');
 const outerPage = '<!doctype html><html><head><meta charset="utf-8"><style>html,body{margin:0;height:100%;background:#000}iframe{border:0;display:block;margin:0 auto;width:min(100%,480px);height:100%}</style></head><body><iframe src="https://frame.pingpong.ai/v1/index.html#run=1&host=zeta-ai.io"></iframe></body></html>';
 const framePage = '<!doctype html><html lang="ko"><head><meta charset="utf-8"><style>' + harnessCss + '</style></head><body><script>window.__harnessChrome = { currentRoom: () => "", setRoom() {}, resetStorage() {}, dump: () => ({}) };</script><script>' + fakeZeta.replace(/<\/script/g, '<\\/script') + '</script></body></html>';
-/** 가짜 제타 페이지에 처음부터 있는 마지막 답변의 data-key와 번호 */
-const LAST_REPLY = { key: 'message-MESSAGE-8203426865881-dA40', index: '25' };
+/**
+ * 프레임에 지금 있는 마지막 캐릭터 답변을 가리키는 값을 읽습니다. src/frame/encounter-watch.ts의 readTail과 같은 방식입니다.
+ * 가짜 제타 페이지의 마지막 답변은 말풍선 하나(25번)라서, 그 말풍선의 문단 글로 해시를 만듭니다.
+ */
+async function lastReply(page) {
+  const frame = page.frames().find((f) => f.url().startsWith('https://frame.pingpong.ai/'));
+  return frame.evaluate(() => {
+    const items = [...document.querySelectorAll('[data-index][data-key]')].sort((a, b) => Number(a.dataset.index) - Number(b.dataset.index));
+    const last = items[items.length - 1];
+    const text = [...last.querySelectorAll('p')].map((p) => (p.textContent ?? '').trim()).filter(Boolean).join('\n');
+    let hash = 2166136261;
+    for (let i = 0; i < text.length; i++) {
+      hash ^= text.charCodeAt(i);
+      hash = Math.imul(hash, 16777619);
+    }
+    return { index: last.dataset.index, key: last.dataset.index + ':' + (hash >>> 0).toString(36) };
+  });
+}
 
 async function open(viewport) {
   const dir = mkdtempSync(join(tmpdir(), 'zeta-dice-enc-'));
@@ -40,20 +56,21 @@ async function open(viewport) {
  * 열려 있는 방에 "방금 뜬 인카운터"를 저장합니다. 프레임이 저장소의 변화를 보고 판과 바깥 페이지에 알립니다.
  * 판단 모델이 승부처라고 답했을 때와 같은 길입니다.
  */
-const plant = (worker, room, kind) =>
-  worker.evaluate(
-    ([room, kind, last]) =>
+const plant = async (page, worker, room, kind, level = 'strong') => {
+  const last = await lastReply(page);
+  return worker.evaluate(
+    ([room, kind, level, last]) =>
       chrome.storage.local.set({
         ['enc:' + room]: {
-          recent: [true],
-          rest: 1,
-          ignored: 0,
-          active: { id: 'shot-' + kind + '-' + Date.now(), kind, turnId: last.index, tailKey: last.key, raisedAt: Date.now() },
-          lastTurn: { id: last.index, tailKey: last.key, rested: false },
+          recentFx: [level === 'strong'],
+          ignoredFx: 0,
+          active: { id: 'shot-' + kind + '-' + Date.now(), kind, level, fx: level === 'strong', turnId: last.index, tailKey: last.key, raisedAt: Date.now() },
+          lastTurn: { id: last.index, tailKey: last.key },
         },
       }),
-    [room, kind, LAST_REPLY],
+    [room, kind, level, last],
   );
+};
 
 /**
  * 등장 연출은 1.25초 만에 지나가고 스스로 걷힙니다. 화면 없는 Chromium은 한 장을 찍는 데도 그만큼 걸려서,
@@ -90,7 +107,7 @@ try {
     await page.goto('https://zeta-ai.io/ko/rooms/enc-' + kind);
     await page.locator('zeta-dice-stage[data-on="true"]').waitFor({ timeout: 10000 });
     await page.waitForTimeout(800);
-    await plant(wide.worker, 'enc-' + kind, kind);
+    await plant(page, wide.worker, 'enc-' + kind, kind);
     // 등장 연출: 띠가 내려오고 낱말이 뜬 순간(0.3초), 채팅이 다시 보이고 띠만 남은 순간(0.7초), 끝난 뒤를 찍습니다.
     await copyFx(page);
     await freezeFx(page, 300);
@@ -111,6 +128,16 @@ try {
   await page.waitForTimeout(900);
   await page.screenshot({ path: out + '/chance-5-ready.png' });
 
+  // 약한 인카운터: 연출 없이 판 위에 옅은 낱말만 놓이고, 버튼에는 속이 빈 점이 켜집니다.
+  await page.goto('https://zeta-ai.io/ko/rooms/enc-weak');
+  await page.locator('zeta-dice-stage[data-on="true"]').waitFor({ timeout: 10000 });
+  await page.waitForTimeout(800);
+  await plant(page, wide.worker, 'enc-weak', 'chance', 'weak');
+  await page.waitForTimeout(1200);
+  const weakFx = await page.locator('zeta-dice-fx').count();
+  await page.screenshot({ path: out + '/weak-1-rest.png' });
+  if (weakFx !== 0) throw new Error('약한 인카운터인데 등장 연출이 지나갔어요');
+
   // 좁은 창: 판이 없어도 등장 연출은 지나가고, 주사위 버튼에 점이 남습니다.
   const narrow = await open({ width: 760, height: 820 });
   opened.push(narrow);
@@ -119,7 +146,7 @@ try {
   await small.goto('https://zeta-ai.io/ko/rooms/enc-narrow');
   await small.frameLocator('iframe').locator('zeta-dice-button button').waitFor({ timeout: 10000 });
   await small.waitForTimeout(500);
-  await plant(narrow.worker, 'enc-narrow', 'clash');
+  await plant(small, narrow.worker, 'enc-narrow', 'clash');
   await copyFx(small);
   await freezeFx(small, 300);
   await small.screenshot({ path: out + '/narrow-1-fx.png' });

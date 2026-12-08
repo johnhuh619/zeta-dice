@@ -1,5 +1,5 @@
 import { ANSWERS, MAX_LUCK } from '../core/dice-table';
-import { ENCOUNTER_COPY, type EncounterKind } from '../core/encounter';
+import { ENCOUNTER_COPY, type EncounterKind, type EncounterLevel } from '../core/encounter';
 
 /** 익스텐션 아이콘을 누르면 열리는 팝업입니다. 켜고 끄기와 규칙 요약을 보여 줍니다. */
 
@@ -61,6 +61,8 @@ interface EncounterStatus {
   result: 'ok' | 'off' | 'key' | 'timeout' | 'error';
   /** 판단 모델이 마지막 답변을 무엇으로 봤는지. 승부처가 아니면 none입니다. */
   verdict?: EncounterKind | 'none';
+  /** 승부처로 봤을 때 그 세기 */
+  level?: EncounterLevel;
 }
 
 /** 낱말 뒤에 "로"나 "으로"를 붙입니다. 받침이 없거나 ㄹ 받침이면 "로"입니다(위기로, 대립으로). */
@@ -75,7 +77,10 @@ function lastVerdictLine(on: boolean, status: EncounterStatus | undefined): stri
   if (!on || status?.result !== 'ok' || !status.verdict) return '';
   const minutes = Math.floor((Date.now() - status.at) / 60000);
   const when = minutes < 1 ? '방금' : minutes < 60 ? minutes + '분 전' : Math.floor(minutes / 60) + '시간 전';
-  const what = status.verdict === 'none' ? '승부처가 아니라고 봤어요' : withRo(ENCOUNTER_COPY[status.verdict].word) + ' 봤어요';
+  const what =
+    status.verdict === 'none'
+      ? '승부처가 아니라고 봤어요'
+      : withRo(ENCOUNTER_COPY[status.verdict].word) + ' 봤어요' + (status.level === 'weak' ? '(작게 알림)' : '');
   return '마지막 판단: ' + when + ' 답변을 ' + what + '.';
 }
 

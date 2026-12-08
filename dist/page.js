@@ -562,7 +562,7 @@ button:focus-visible { outline: 2px solid var(--violet); outline-offset: 2px; }
   opacity: 0; background: radial-gradient(ellipse at 50% 52%, rgba(var(--enc, 152, 125, 255), 0.3), rgba(var(--enc, 152, 125, 255), 0) 70%);
   transition: opacity 320ms ease-out, width 260ms var(--ease), height 260ms var(--ease);
 }
-.root[data-enc] .aura { opacity: 1; animation: aura 3600ms ease-in-out infinite; }
+.root[data-enc-level="strong"] .aura { opacity: 1; animation: aura 3600ms ease-in-out infinite; }
 @keyframes aura { 0%, 100% { opacity: 0.55; } 50% { opacity: 1; } }
 
 /* 판 위의 낱말 하나(위기, 대립, 기회). 누른 자리의 안내가 뜨는 동안에는 자리를 내줍니다. */
@@ -575,6 +575,9 @@ button:focus-visible { outline: 2px solid var(--violet); outline-offset: 2px; }
   transition: bottom 260ms var(--ease);
 }
 .enc[hidden] { display: none; }
+/* 약한 인카운터: 채우지 않은 테두리와 옅은 글자. 판 둘레의 빛은 켜지 않습니다. */
+.root[data-enc-level="weak"] .enc { background: transparent; color: rgba(var(--enc), 0.82); box-shadow: inset 0 0 0 1px rgba(var(--enc), 0.32); }
+.root[data-enc-level="weak"] .enc i { opacity: 0.6; }
 .enc[data-fresh="true"] { animation: caption-in 220ms var(--ease) 620ms backwards; }
 .enc i { width: 6px; height: 6px; transform: rotate(45deg); background: rgb(var(--enc)); }
 .enc-skip {
@@ -628,7 +631,7 @@ button:focus-visible { outline: 2px solid var(--violet); outline-offset: 2px; }
   .board, .stage, .caption { transition: none; }
   .flash[data-kind], .board[data-nudge], .caption[data-fresh], .hint[data-fresh] { animation: none; }
   .aura, .enc { transition: none; }
-  .root[data-enc] .aura { animation: none; opacity: 0.8; }
+  .root[data-enc-level="strong"] .aura { animation: none; opacity: 0.8; }
   .enc[data-fresh] { animation: none; }
 }
 `;
@@ -863,7 +866,8 @@ button:focus-visible { outline: 2px solid var(--violet); outline-offset: 2px; }
       this.coachLine.hidden = !(this.coach && this.state?.can === "ok" && !this.grown && this.hintLine.hidden && !encounter);
     }
     /**
-     * 인카운터가 떠 있는 동안 판 둘레에 그 종류의 색이 은은하게 남고, 판 위에 낱말 하나가 놓입니다.
+     * 인카운터가 떠 있는 동안 판 위에 낱말 하나가 놓입니다. 강한 인카운터면 판 둘레에 그 종류의 색이 은은하게 남고,
+     * 약한 인카운터면 낱말만 옅게 놓입니다.
      * 여백의 글자는 이 낱말 하나뿐이고, 풀어 쓴 설명은 마우스를 올렸을 때와 화면 낭독기에만 줍니다.
      */
     renderEncounter(state) {
@@ -872,11 +876,13 @@ button:focus-visible { outline: 2px solid var(--violet); outline-offset: 2px; }
       this.encounterId = encounter?.id ?? null;
       if (!encounter) {
         delete this.root.dataset.enc;
+        delete this.root.dataset.encLevel;
         this.syncCoach();
         return;
       }
       const copy = ENCOUNTER_COPY[encounter.kind];
       this.root.dataset.enc = encounter.kind;
+      this.root.dataset.encLevel = encounter.level;
       this.encounterChip.querySelector("span").textContent = copy.word;
       this.encounterChip.title = copy.title + " " + copy.invite;
       this.syncCoach();
@@ -981,7 +987,7 @@ button:focus-visible { outline: 2px solid var(--violet); outline-offset: 2px; }
       if (!encounter) return fx.stop();
       if (encounter.id === playedEncounter) return;
       playedEncounter = encounter.id;
-      if (Date.now() - encounter.raisedAt <= ENCOUNTER_FRESH_MS) fx.play(encounter.kind);
+      if (encounter.fx && Date.now() - encounter.raisedAt <= ENCOUNTER_FRESH_MS) fx.play(encounter.kind);
     }
     function measure() {
       if (!settingsLoaded || !stageOn) return null;

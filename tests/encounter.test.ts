@@ -1,100 +1,108 @@
 import { describe, expect, it } from 'vitest';
 import {
-  GATE_AT,
+  IGNORED_FX_LIMIT,
   beginTurn,
-  decideKind,
   emptyEncounter,
   endEncounter,
+  judgeReply,
   normalizeEncounter,
   raiseEncounter,
+  type EncounterLevel,
   type EncounterState,
+  type JudgeScores,
 } from '../src/core/encounter';
 
-const turn = (n: number, tail = 'message-' + n) => ({ id: String(n), tailKey: tail });
-const raised = (n: number) => ({ id: 'enc-' + n, kind: 'clash' as const, raisedAt: 1000 + n });
+/** 모든 질문에 "아니오"인 답. 여기서 필요한 질문만 "예"로 바꿔 씁니다. */
+const NO: JudgeScores = { closed: 0.1, demand: 0.1, force: 0.1, account: 0.1, sanction: 0.1, stakes: 0.1, inner: 0.1, threat: 0.1, danger: 0.1 };
+const yes = (...ids: (keyof JudgeScores)[]): JudgeScores => ({ ...NO, ...Object.fromEntries(ids.map((id) => [id, 0.9])) });
 
-/** 턴 하나를 돌립니다. hit이면 승부처로 판단됐다고 보고 인카운터를 띄웁니다. */
-function play(state: EncounterState, n: number, hit: boolean): { state: EncounterState; asked: boolean } {
-  const begun = beginTurn(state, turn(n));
-  if (!begun.ask || !hit) return { state: begun.state, asked: begun.ask };
-  return { state: raiseEncounter(begun.state, raised(n)), asked: true };
-}
-
-describe('판단 결과를 종류로 바꾸기', () => {
-  const base = { q1: 0.9, q2: 0.1, q3: 0.1, q4: 0.1 };
-
-  it('무게 질문이 문턱보다 낮으면 띄우지 않아요', () => {
-    expect(decideKind({ q1: GATE_AT - 0.01, q2: 0.9, q3: 0.9, q4: 0.9 })).toBeNull();
+describe('판단 결과를 종류와 세기로 바꾸기', () => {
+  it('요구가 없거나 걸린 것이 없으면 띄우지 않아요', () => {
+    expect(judgeReply(NO)).toBeNull();
+    expect(judgeReply(yes('demand', 'force', 'inner'))).toBeNull(); // 잘못 대응해도 잃을 것이 없음
+    expect(judgeReply(yes('stakes', 'account', 'sanction'))).toBeNull(); // 마지막 말이 아무것도 요구하지 않음
   });
 
-  it('위기, 대립, 기회의 순서로 먼저 걸리는 것을 골라요', () => {
-    expect(decideKind({ ...base, q2: 0.6, q3: 0.9, q4: 0.9 })).toBe('crisis');
-    expect(decideKind({ ...base, q3: 0.6, q4: 0.9 })).toBe('clash');
-    expect(decideKind({ ...base, q4: 0.6 })).toBe('chance');
+  it('답변 안에서 매듭지어졌으면 무엇이 걸려 있어도 띄우지 않아요', () => {
+    expect(judgeReply(yes('closed', 'demand', 'stakes', 'force', 'threat', 'danger'))).toBeNull();
   });
 
-  it('무게만 있고 어느 종류도 아니면 띄우지 않아요', () => {
-    expect(decideKind(base)).toBeNull();
+  it('몰아붙이거나 따지거나 불이익을 밝혔으면 강하게 알려요', () => {
+    expect(judgeReply(yes('demand', 'stakes', 'force'))).toEqual({ kind: 'chance', level: 'strong' });
+    expect(judgeReply(yes('demand', 'stakes', 'account'))).toEqual({ kind: 'clash', level: 'strong' });
+    expect(judgeReply(yes('demand', 'stakes', 'sanction'))).toEqual({ kind: 'clash', level: 'strong' });
   });
 
-  it('값이 수가 아니면 띄우지 않아요', () => {
-    expect(decideKind({ ...base, q1: Number.NaN, q2: 0.9 })).toBeNull();
+  it('몰아붙이지 않고 속마음만 물으면 약하게 알려요', () => {
+    expect(judgeReply(yes('demand', 'stakes', 'inner'))).toEqual({ kind: 'chance', level: 'weak' });
+    expect(judgeReply(yes('demand', 'stakes'))).toBeNull();
+  });
+
+  it('새 위협과 신체적 위험이 있으면 요구가 없어도 위기예요', () => {
+    expect(judgeReply(yes('threat', 'danger'))).toEqual({ kind: 'crisis', level: 'strong' });
+    expect(judgeReply(yes('threat'))).toBeNull();
+  });
+
+  it('값이 수가 아니면 "예"로 보지 않아요', () => {
+    expect(judgeReply({ ...yes('demand', 'stakes', 'force'), demand: Number.NaN })).toBeNull();
   });
 });
 
-describe('얼마나 자주 띄울지', () => {
-  it('뜬 뒤 바로 다음 턴은 묻지 않고, 그다음 턴부터 다시 물어요', () => {
-    let s = play(emptyEncounter(), 1, true).state;
-    expect(s.active?.kind).toBe('clash');
-    s = endEncounter(s, 'rolled');
-    const next = play(s, 2, true);
-    expect(next.asked).toBe(false);
-    expect(next.state.active).toBeNull();
-    expect(play(next.state, 3, true).asked).toBe(true);
+const turn = (n: number, tail = 't' + n) => ({ id: String(n), tailKey: tail });
+
+/** 턴 하나를 돌립니다. level이 있으면 그 세기로 판단됐다고 보고 띄웁니다. */
+function play(state: EncounterState, n: number, level: EncounterLevel | null) {
+  const begun = beginTurn(state, turn(n));
+  if (!begun.ask || !level) return { state: begun.state, asked: begun.ask };
+  return { state: raiseEncounter(begun.state, { id: 'e' + n, kind: 'clash', level, raisedAt: n }), asked: true };
+}
+/** 강한 턴을 차례로 돌리고, 연출을 썼는지 모읍니다. how로 매번 어떻게 끝냈는지 정합니다. */
+function run(levels: (EncounterLevel | null)[], how: 'rolled' | 'ignored' = 'rolled') {
+  let state = emptyEncounter();
+  const fx: string[] = [];
+  levels.forEach((level, i) => {
+    state = play(state, i + 1, level).state;
+    fx.push(state.active ? (state.active.fx ? '연출' : state.active.level === 'strong' ? '강' : '약') : '-');
+    state = endEncounter(state, how);
+  });
+  return { fx, state };
+}
+
+describe('얼마나 자주 연출할지', () => {
+  it('판단은 매 턴 해요. 뜬 바로 다음 턴도 물어요', () => {
+    const first = play(emptyEncounter(), 1, 'strong').state;
+    expect(play(endEncounter(first, 'ignored'), 2, null).asked).toBe(true);
   });
 
-  it('최근 여섯 턴에 두 번 떴으면 다음 두 턴을 쉬어요', () => {
-    let s = endEncounter(play(emptyEncounter(), 1, true).state, 'rolled');
-    s = play(s, 2, false).state; // 쉬는 턴
-    s = endEncounter(play(s, 3, true).state, 'rolled'); // 두 번째
-    expect(s.rest).toBe(2);
-    expect(play(s, 4, true).asked).toBe(false);
-    s = play(s, 4, true).state;
-    expect(play(s, 5, true).asked).toBe(false);
-    s = play(s, 5, true).state;
-    expect(play(s, 6, true).asked).toBe(true);
+  it('직전 턴에 연출했으면 연출하지 않고 낱말만 남겨요', () => {
+    expect(run(['strong', 'strong', 'strong']).fx).toEqual(['연출', '강', '연출']);
   });
 
-  it('굴리지 않고 그냥 보내면 세 턴을 쉬어요', () => {
-    let s = endEncounter(play(emptyEncounter(), 1, true).state, 'ignored');
-    expect(s.rest).toBe(3);
-    for (const n of [2, 3, 4]) {
-      const r = play(s, n, true);
-      expect(r.asked).toBe(false);
-      s = r.state;
-    }
-    expect(play(s, 5, true).asked).toBe(true);
+  it('최근 여섯 턴에 두 번 연출했으면 더 연출하지 않아요', () => {
+    expect(run(['strong', null, 'strong', null, 'strong', null, 'strong']).fx).toEqual(['연출', '-', '연출', '-', '강', '-', '연출']);
   });
 
-  it('두 번 연달아 그냥 보내면 다섯 턴을 쉬고, 굴려서 보내면 그 셈이 지워져요', () => {
-    let s = endEncounter(play(emptyEncounter(), 1, true).state, 'ignored');
-    for (const n of [2, 3, 4]) s = play(s, n, false).state;
-    s = endEncounter(play(s, 5, true).state, 'ignored');
-    expect(s.rest).toBe(5);
-    expect(s.ignored).toBe(2);
-
-    let t = endEncounter(play(emptyEncounter(), 1, true).state, 'ignored');
-    for (const n of [2, 3, 4]) t = play(t, n, false).state;
-    t = endEncounter(play(t, 5, true).state, 'rolled');
-    expect(t.ignored).toBe(0);
+  it('약한 인카운터는 연출하지 않아요', () => {
+    expect(run(['weak', 'weak']).fx).toEqual(['약', '약']);
   });
 
-  it('답변이 화면에서 사라져 거둔 인카운터는 쉬는 턴을 늘리지 않아요', () => {
-    const s = play(emptyEncounter(), 1, true).state;
-    const gone = endEncounter(s, 'gone');
-    expect(gone.active).toBeNull();
-    expect(gone.rest).toBe(s.rest);
-    expect(gone.ignored).toBe(0);
+  it('연출한 인카운터를 두 번 연달아 넘기면, 굴려서 보낼 때까지 연출하지 않아요', () => {
+    const ignored = run(['strong', null, 'strong', null, null, null, 'strong'], 'ignored');
+    expect(ignored.fx).toEqual(['연출', '-', '연출', '-', '-', '-', '강']);
+    expect(ignored.state.ignoredFx).toBe(IGNORED_FX_LIMIT);
+    let state = play(ignored.state, 8, 'weak').state;
+    state = endEncounter(state, 'rolled');
+    expect(state.ignoredFx).toBe(0);
+    expect(play(play(state, 9, null).state, 10, 'strong').state.active?.fx).toBe(true);
+  });
+
+  it('약한 인카운터나 연출하지 않은 인카운터를 넘긴 것은 세지 않아요', () => {
+    expect(run(['weak', null, 'weak'], 'ignored').state.ignoredFx).toBe(0);
+  });
+
+  it('답변이 화면에서 사라져 거둔 인카운터는 넘긴 것으로 세지 않아요', () => {
+    const s = play(emptyEncounter(), 1, 'strong').state;
+    expect(endEncounter(s, 'gone')).toMatchObject({ active: null, ignoredFx: 0 });
   });
 });
 
@@ -104,25 +112,19 @@ describe('같은 턴을 다시 알려 올 때', () => {
     const again = beginTurn(first.state, turn(1));
     expect(first.ask).toBe(true);
     expect(again.ask).toBe(false);
-    expect(again.state.recent).toEqual([false]);
+    expect(again.state.recentFx).toEqual([false]);
   });
 
   it('같은 턴의 답변이 달라지면(다시 생성) 턴 수는 그대로 두고 다시 물어요', () => {
-    const s = play(emptyEncounter(), 1, true).state;
-    const again = beginTurn(s, turn(1, 'message-other'));
+    const s = play(emptyEncounter(), 1, 'strong').state;
+    const again = beginTurn(s, turn(1, 'other'));
     expect(again.ask).toBe(true);
     expect(again.state.active).toBeNull();
-    expect(again.state.recent).toEqual([false]);
-  });
-
-  it('쉬어 가는 턴은 답변이 달라져도 묻지 않아요', () => {
-    let s = endEncounter(play(emptyEncounter(), 1, true).state, 'rolled');
-    s = play(s, 2, false).state;
-    expect(beginTurn(s, turn(2, 'message-other')).ask).toBe(false);
+    expect(again.state.recentFx).toEqual([false]);
   });
 
   it('새 턴이 오면 남아 있던 지난 인카운터를 거둬요', () => {
-    const s = play(emptyEncounter(), 1, true).state;
+    const s = play(emptyEncounter(), 1, 'strong').state;
     expect(beginTurn(s, turn(2)).state.active).toBeNull();
   });
 });
@@ -131,11 +133,21 @@ describe('저장소에서 읽은 값', () => {
   it('모양이 다르면 빈 상태로 봐요', () => {
     expect(normalizeEncounter(null)).toEqual(emptyEncounter());
     expect(normalizeEncounter('x')).toEqual(emptyEncounter());
-    expect(normalizeEncounter({ recent: 'no', rest: -1, active: { kind: 'boss' } })).toEqual(emptyEncounter());
+    expect(normalizeEncounter({ recentFx: 'no', ignoredFx: -1, active: { kind: 'boss' } })).toEqual(emptyEncounter());
+  });
+
+  it('예전 모양(쉬는 턴)으로 저장된 값은 떠 있던 인카운터만 살리고, 세기는 강으로 봐요', () => {
+    const old = { recent: [true], rest: 3, ignored: 1, active: { id: 'e1', kind: 'clash', turnId: '1', tailKey: 't1', raisedAt: 5 }, lastTurn: { id: '1', tailKey: 't1', rested: false } };
+    expect(normalizeEncounter(old)).toEqual({
+      recentFx: [],
+      ignoredFx: 0,
+      active: { id: 'e1', kind: 'clash', level: 'strong', fx: false, turnId: '1', tailKey: 't1', raisedAt: 5 },
+      lastTurn: { id: '1', tailKey: 't1' },
+    });
   });
 
   it('저장했던 상태를 그대로 되읽어요', () => {
-    const s = play(emptyEncounter(), 1, true).state;
+    const s = play(emptyEncounter(), 1, 'weak').state;
     expect(normalizeEncounter(JSON.parse(JSON.stringify(s)))).toEqual(s);
   });
 });

@@ -1,6 +1,6 @@
 import { pickFor } from './dice';
 import type { AnswerId } from './dice-table';
-import type { ActiveEncounter, EncounterKind } from './encounter';
+import type { ActiveEncounter, EncounterKind, EncounterLevel } from './encounter';
 import type { PendingRoll, RoomState } from './room-state';
 
 /**
@@ -31,10 +31,12 @@ export interface JourneyDot {
   answerId: AnswerId;
 }
 
-/** 판과 바깥 페이지에 알리는 인카운터. raisedAt이 방금이면 등장 연출을 한 번 보여 줍니다. */
+/** 판과 바깥 페이지에 알리는 인카운터. fx가 참이고 raisedAt이 방금이면 등장 연출을 한 번 보여 줍니다. */
 export interface StageEncounter {
   id: string;
   kind: EncounterKind;
+  level: EncounterLevel;
+  fx: boolean;
   raisedAt: number;
 }
 
@@ -90,6 +92,8 @@ export function toStageState(
       .filter((record) => record.outcome === 'sent')
       .slice(-JOURNEY_DOTS)
       .map((record) => ({ final: record.final, answerId: record.answerId })),
-    encounter: encounter ? { id: encounter.id, kind: encounter.kind, raisedAt: encounter.raisedAt } : null,
+    encounter: encounter
+      ? { id: encounter.id, kind: encounter.kind, level: encounter.level, fx: encounter.fx, raisedAt: encounter.raisedAt }
+      : null,
   };
 }

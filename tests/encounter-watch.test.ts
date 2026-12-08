@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { REST_AFTER_IGNORE, emptyEncounter, type EncounterState, type JudgeScores } from '../src/core/encounter';
+import { emptyEncounter, type EncounterState, type JudgeScores } from '../src/core/encounter';
 import { VERDICT_FAIL } from '../src/core/dice-table';
 import { EncounterWatch, SETTLE_MS, readTail } from '../src/frame/encounter-watch';
 import { isUserMessage } from '../src/zeta/selectors';
@@ -32,8 +32,9 @@ const tailKey = () => {
   return tail.kind === 'character' ? tail.turn.tailKey : '';
 };
 
-const CLASH: JudgeScores = { q1: 0.92, q2: 0.1, q3: 0.8, q4: 0.2 };
-const CALM: JudgeScores = { q1: 0.2, q2: 0.05, q3: 0.1, q4: 0.1 };
+/** 따지며 몰아붙이는 답변(강한 대립)과 숨 고르는 답변의 점수 */
+const CLASH: JudgeScores = { closed: 0.05, demand: 0.95, force: 0.9, account: 0.8, sanction: 0.2, stakes: 0.7, inner: 0.9, threat: 0.1, danger: 0.05 };
+const CALM: JudgeScores = { closed: 0.4, demand: 0.2, force: 0.1, account: 0.1, sanction: 0.05, stakes: 0.3, inner: 0.3, threat: 0.05, danger: 0.03 };
 
 function setup(options: { scores?: JudgeScores | null; stored?: EncounterState } = {}) {
   const store = new Map<string, unknown>();
@@ -176,7 +177,7 @@ describe('답변이 도착했을 때', () => {
     add(userItem(12, '택시에서 내리자고 한다'));
     await replyArrives(watch, 13, '다은이 눈을 가늘게 뜬다.', '사기꾼 패턴 아니야? 택시 세워달라고 할까?');
     expect(asked).toEqual(['다은이 눈을 가늘게 뜬다.\n사기꾼 패턴 아니야? 택시 세워달라고 할까?']);
-    expect(watch.current()).toMatchObject({ kind: 'clash', tailKey: tailKey(), raisedAt: 5000 });
+    expect(watch.current()).toMatchObject({ kind: 'clash', level: 'strong', fx: true, tailKey: tailKey(), raisedAt: 5000 });
     expect(saved()?.active?.kind).toBe('clash');
   });
 
@@ -289,24 +290,24 @@ describe('인카운터가 떠 있을 때', () => {
     return ctx;
   }
 
-  it('굴린 판정을 담아 보내면 끝나고, 쉬는 턴은 하나뿐이에요', async () => {
+  it('굴린 판정을 담아 보내면 끝나고, 넘긴 횟수를 지워요', async () => {
     const { watch, saved } = await raised();
     watch.userSent('급여 명세서를 내민다 ' + VERDICT_FAIL);
     expect(watch.current()).toBeNull();
-    expect(saved()).toMatchObject({ active: null, ignored: 0, rest: 1 });
+    expect(saved()).toMatchObject({ active: null, ignoredFx: 0 });
   });
 
-  it('굴리지 않고 그냥 보내면 세 턴을 쉬어요', async () => {
+  it('굴리지 않고 그냥 보내면 닫히고, 연출한 인카운터를 넘긴 것으로 세요', async () => {
     const { watch, saved } = await raised();
     watch.userSent('그냥 웃어넘긴다');
     expect(watch.current()).toBeNull();
-    expect(saved()).toMatchObject({ active: null, ignored: 1, rest: REST_AFTER_IGNORE });
+    expect(saved()).toMatchObject({ active: null, ignoredFx: 1 });
   });
 
   it('넘기기를 누르면 그냥 보낸 것과 같이 세요', async () => {
     const { watch, saved } = await raised();
     watch.dismiss();
-    expect(saved()).toMatchObject({ active: null, ignored: 1, rest: REST_AFTER_IGNORE });
+    expect(saved()).toMatchObject({ active: null, ignoredFx: 1 });
   });
 
   it('보내는 순간을 놓쳐도 내 말풍선이 생기면 끝내요', async () => {
@@ -314,25 +315,23 @@ describe('인카운터가 떠 있을 때', () => {
     add(userItem(14, '급여 명세서를 내민다 ' + VERDICT_FAIL));
     watch.observe();
     expect(watch.current()).toBeNull();
-    expect(saved()).toMatchObject({ active: null, ignored: 0 });
+    expect(saved()).toMatchObject({ active: null, ignoredFx: 0 });
   });
 
-  it('바로 다음 답변은 묻지 않아요', async () => {
+  it('다음 답변도 묻고, 연달아 승부처면 낱말은 띄우되 연출은 하지 않아요', async () => {
     const { watch, asked } = await raised();
-    watch.userSent('급여 명세서를 내민다 ' + VERDICT_FAIL);
-    add(userItem(14, '급여 명세서를 내민다'));
-    await replyArrives(watch, 15, '다은이 명세서를 훑어본다.', '이게 뭔데.');
-    expect(asked).toHaveLength(1);
-    add(userItem(16, '설명한다'));
-    await replyArrives(watch, 17, '다은이 한숨을 쉰다.', '알았어.');
+    watch.userSent('그냥 웃어넘긴다');
+    add(userItem(14, '그냥 웃어넘긴다'));
+    await replyArrives(watch, 15, '다은이 웃음기를 지운다.', '웃지 말고 대답해. 지금.');
     expect(asked).toHaveLength(2);
+    expect(watch.current()).toMatchObject({ kind: 'clash', level: 'strong', fx: false });
   });
 
-  it('끄면 거두고, 쉬는 턴은 늘리지 않아요', async () => {
+  it('끄면 거두고, 넘긴 것으로 세지 않아요', async () => {
     const { watch, saved } = await raised();
     watch.setEnabled(false);
     expect(watch.current()).toBeNull();
-    expect(saved()).toMatchObject({ active: null, ignored: 0, rest: 1 });
+    expect(saved()).toMatchObject({ active: null, ignoredFx: 0 });
   });
 });
 
@@ -340,10 +339,9 @@ describe('새로고침 뒤', () => {
   /** 마지막 답변(11번)에 떠 있던 인카운터가 저장돼 있는 상태 */
   const stored = (key: string): EncounterState => ({
     ...emptyEncounter(),
-    recent: [true],
-    rest: 1,
-    active: { id: 'e1', kind: 'crisis', turnId: '11', tailKey: key, raisedAt: 100 },
-    lastTurn: { id: '11', tailKey: key, rested: false },
+    recentFx: [true],
+    active: { id: 'e1', kind: 'crisis', level: 'strong', fx: true, turnId: '11', tailKey: key, raisedAt: 100 },
+    lastTurn: { id: '11', tailKey: key },
   });
 
   it('같은 답변이 마지막에 있으면 인카운터를 되살려요', async () => {
@@ -357,6 +355,6 @@ describe('새로고침 뒤', () => {
     const { watch, saved } = setup({ stored: stored('11:old') });
     await enter(watch);
     expect(watch.current()).toBeNull();
-    expect(saved()).toMatchObject({ active: null, ignored: 0, rest: 1 });
+    expect(saved()).toMatchObject({ active: null, ignoredFx: 0, recentFx: [true] });
   });
 });

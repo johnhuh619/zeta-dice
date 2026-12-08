@@ -319,7 +319,8 @@ export class MarginStageView implements StageView {
   }
 
   /**
-   * 인카운터가 떠 있는 동안 판 둘레에 그 종류의 색이 은은하게 남고, 판 위에 낱말 하나가 놓입니다.
+   * 인카운터가 떠 있는 동안 판 위에 낱말 하나가 놓입니다. 강한 인카운터면 판 둘레에 그 종류의 색이 은은하게 남고,
+   * 약한 인카운터면 낱말만 옅게 놓입니다.
    * 여백의 글자는 이 낱말 하나뿐이고, 풀어 쓴 설명은 마우스를 올렸을 때와 화면 낭독기에만 줍니다.
    */
   private renderEncounter(state: StageState | null): void {
@@ -328,11 +329,13 @@ export class MarginStageView implements StageView {
     this.encounterId = encounter?.id ?? null;
     if (!encounter) {
       delete this.root.dataset.enc;
+      delete this.root.dataset.encLevel;
       this.syncCoach();
       return;
     }
     const copy = ENCOUNTER_COPY[encounter.kind];
     this.root.dataset.enc = encounter.kind;
+    this.root.dataset.encLevel = encounter.level;
     (this.encounterChip.querySelector('span') as HTMLElement).textContent = copy.word;
     this.encounterChip.title = copy.title + ' ' + copy.invite;
     this.syncCoach();

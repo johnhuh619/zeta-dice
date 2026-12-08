@@ -1,9 +1,9 @@
 import {
   beginTurn,
-  decideKind,
   emptyEncounter,
   endEncounter,
   normalizeEncounter,
+  judgeReply,
   raiseEncounter,
   type ActiveEncounter,
   type EncounterState,
@@ -144,7 +144,7 @@ export class EncounterWatch {
     if (on === this.enabled) return;
     this.enabled = on;
     this.cancelWaiting();
-    // 끄면 떠 있던 것을 거둡니다. 쉬는 턴 수는 건드리지 않습니다.
+    // 끄면 떠 있던 것을 거둡니다. 넘긴 것으로 세지 않습니다.
     if (!on && this.state.active) this.finish('gone');
     else this.host.changed();
     if (on) this.observe();
@@ -198,7 +198,7 @@ export class EncounterWatch {
     this.finish(findVerdicts(text).length > 0 ? 'rolled' : 'ignored');
   }
 
-  /** 넘기기를 눌렀습니다. 그냥 보낸 것과 같이 셉니다. */
+  /** 넘기기를 눌렀습니다. 굴리지 않고 보낸 것과 같이 셉니다. */
   dismiss(): void {
     if (this.state.active) this.finish('ignored');
   }
@@ -257,13 +257,13 @@ export class EncounterWatch {
     const scores = await this.host.judge(turn.text);
     if (this.asking !== turn.tailKey || this.roomId !== roomId) return;
     this.asking = null;
-    const kind = scores ? decideKind(scores) : null;
-    if (!kind || !this.enabled) return;
+    const judged = scores ? judgeReply(scores) : null;
+    if (!judged || !this.enabled) return;
     // 답을 기다리는 사이에 유저가 쓰기 시작했거나 답변이 바뀌었으면 띄우지 않습니다.
     const now = readTail(this.host.doc);
     if (now.kind !== 'character' || now.turn.tailKey !== turn.tailKey || !this.host.quiet()) return;
     const at = (this.host.now ?? Date.now)();
-    this.state = raiseEncounter(this.state, { id: at.toString(36) + '-' + turn.id, kind, raisedAt: at });
+    this.state = raiseEncounter(this.state, { id: at.toString(36) + '-' + turn.id, ...judged, raisedAt: at });
     this.onScreen = this.state.active !== null;
     void this.save();
     this.host.changed();
