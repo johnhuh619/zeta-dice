@@ -253,15 +253,29 @@
   }
 
   // src/core/stage-state.ts
+  var DEFAULT_SCENE = {
+    theme: "default",
+    full: "big",
+    foe: { portrait: null, line: null },
+    me: { portrait: "f", attempt: null }
+  };
   var JOURNEY_DOTS = 8;
   function toStageRoll(pending) {
-    const base = { id: pending.id, final: pending.final, answerId: pending.answerId };
-    if (pending.second === void 0) return { ...base, faces: [pending.final], chosen: 0, mark: "none" };
+    const base = {
+      id: pending.id,
+      final: pending.final,
+      answerId: pending.answerId,
+      foeChosen: null,
+      foeFinal: null,
+      big: pending.luckUsed || pending.cursed === true
+    };
+    if (pending.second === void 0) return { ...base, faces: [pending.final], sides: ["me"], chosen: 0, mark: "none" };
     const low = pending.cursed === true && !pending.luckUsed;
     const firstWins = low ? pending.face <= pending.second : pending.face >= pending.second;
     return {
       ...base,
       faces: [pending.face, pending.second],
+      sides: ["me", "me"],
       chosen: firstWins ? 0 : 1,
       mark: pending.luckUsed ? "bet" : low ? "curse" : "none"
     };
@@ -270,15 +284,18 @@
     const bet = view.bet && room.luck > 0;
     const cursed = room.curse === true;
     const encounter = view.encounter ?? null;
+    const dice = pickFor(bet, cursed) === "one" ? 1 : 2;
     return {
       luck: room.luck,
       bet,
       cursed,
-      dice: pickFor(bet, cursed) === "one" ? 1 : 2,
+      dice,
+      lineup: dice === 1 ? ["me"] : ["me", "me"],
       can: room.pending ? "pending" : view.can,
       pending: room.pending ? toStageRoll(room.pending) : null,
       journey: room.history.filter((record) => record.outcome === "sent").slice(-JOURNEY_DOTS).map((record) => ({ final: record.final, answerId: record.answerId })),
-      encounter: encounter ? { id: encounter.id, kind: encounter.kind, level: encounter.level, fx: encounter.fx, raisedAt: encounter.raisedAt } : null
+      encounter: encounter ? { id: encounter.id, kind: encounter.kind, level: encounter.level, fx: encounter.fx, raisedAt: encounter.raisedAt } : null,
+      scene: view.scene ?? DEFAULT_SCENE
     };
   }
 

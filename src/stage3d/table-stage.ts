@@ -7,6 +7,8 @@ import {
   createProceduralEnvMap,
 } from './die-model.js';
 import { FELT_X, FELT_Z, hoverSpot as hoverAt, planPath, restSpot as restAt } from './roll-path';
+import type { AnswerId } from '../core/dice-table';
+import type { DieSide, ThemeId } from '../core/stage-state';
 
 /**
  * 주사위 판입니다. 당구대처럼 넓은 판 하나에 주사위가 하나 또는 둘 올라갑니다.
@@ -29,15 +31,29 @@ export type TableMark = 'none' | 'bet' | 'curse' | 'off';
 export interface TableRoll {
   /** 주사위마다 멈출 눈. 판 위의 주사위 수와 같아야 합니다. */
   faces: number[];
-  /** 판정에 쓰이는 주사위. 나머지는 흐리게 보이고, 12나 1이어도 터뜨리지 않습니다. */
+  /** 내 쪽에서 판정에 쓰이는 주사위. 나머지는 흐리게 보이고, 12나 1이어도 터뜨리지 않습니다. */
   chosen: number;
+  /** 주사위마다의 주인(faces와 같은 길이). 없으면 모두 나입니다. 상대의 주사위는 판의 왼쪽, 내 주사위는 오른쪽에 놓입니다. */
+  sides?: DieSide[];
+  /** 상대 쪽에서 쓰이는 주사위. 맞굴림에서는 이 주사위도 밝게 둡니다. */
+  foeChosen?: number | null;
+  /** 판정의 등급. 대성공(yes-and)과 대실패(no-and)의 연출은 눈이 아니라 이 값으로 정합니다. 없으면 예전처럼 내 눈의 12와 1로 정합니다. */
+  grade?: AnswerId;
   /** 성공 쪽이면 good, 실패 쪽이면 bad. 눈이 읽히는 순간 판이 짧게 반응합니다(성공은 선이 밝아지고, 실패는 천이 어두워집니다). */
   tone?: 'good' | 'bad';
 }
 
+/** 판을 보는 자리. margin은 여백의 판, full은 전체 화면의 넓은 판(내려다보는 각도가 낮음)입니다. */
+export type TableView = 'margin' | 'full';
+
 export interface TableStage {
   /** 판 위의 주사위 수. 주사위가 놓여 있을 때만 바꿉니다. */
   setDice(count: 1 | 2): void;
+  /** 판 위의 주사위와 그 주인. 주사위가 놓여 있을 때만 바꿉니다. setDice의 맞굴림판입니다. */
+  setLineup(sides: DieSide[]): void;
+  /** 판의 재질, 조명, 주사위 숫자색을 테마에 맞춥니다. 그림 파일의 주소는 assetUrl(파일 이름)로 얻습니다. */
+  setTheme(theme: ThemeId, assetUrl: (file: string) => string): void;
+  setView(view: TableView): void;
   setMark(mark: TableMark): void;
   /** 한 번 누름. 놓여 있으면 떠올라 돌고, 도는 중이면 다시 빨라집니다. */
   kick(): void;
@@ -718,6 +734,19 @@ export function createTableStage(container: HTMLElement, callbacks: TableCallbac
         if (i < count) placeAtRest(die, restSpot(i, count), die.posed ? die.face : null);
       });
       draw();
+    },
+
+    setLineup(sides) {
+      // 맞굴림을 그리기 전의 자리입니다. 지금은 주사위 수만 맞춥니다.
+      this.setDice(sides.length >= 2 ? 2 : 1);
+    },
+
+    setTheme(_theme, _assetUrl) {
+      // 테마별 재질은 아직 없습니다. 지금 판의 재질을 그대로 씁니다.
+    },
+
+    setView(_view) {
+      // 전체 화면의 시점은 아직 없습니다. 지금 시점을 그대로 씁니다.
     },
 
     setMark(next) {

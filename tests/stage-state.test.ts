@@ -18,7 +18,18 @@ function rolled(state: RoomState, face: number, opts: { luckUsed?: boolean; seco
 describe('판에 보내는 굴림', () => {
   it('주사위 하나면 눈 하나를 보내요', () => {
     const room = rolled(emptyRoom(), 9);
-    expect(toStageRoll(room.pending!)).toEqual({ id: 'r1', faces: [9], chosen: 0, final: 9, answerId: 'yes', mark: 'none' });
+    expect(toStageRoll(room.pending!)).toEqual({
+      id: 'r1',
+      faces: [9],
+      sides: ['me'],
+      chosen: 0,
+      foeChosen: null,
+      final: 9,
+      foeFinal: null,
+      answerId: 'yes',
+      mark: 'none',
+      big: false,
+    });
   });
 
   it('운을 건 굴림은 높은 눈의 주사위가 쓰여요', () => {

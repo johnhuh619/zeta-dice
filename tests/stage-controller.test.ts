@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { StageRoll, StageState } from '../src/core/stage-state';
+import { DEFAULT_SCENE, type StageRoll, type StageState } from '../src/core/stage-state';
 import type { ExtMessage, RollReply } from '../src/messages';
 import {
   AFTER_RESULT_QUIET_MS,
@@ -11,8 +11,30 @@ import {
   type StageView,
 } from '../src/page/stage-controller';
 
-const READY: StageState = { luck: 1, bet: false, cursed: false, dice: 1, can: 'ok', pending: null, journey: [], encounter: null };
-const ROLL: StageRoll = { id: 'r1', faces: [9], chosen: 0, final: 9, answerId: 'yes', mark: 'none' };
+const READY: StageState = {
+  luck: 1,
+  bet: false,
+  cursed: false,
+  dice: 1,
+  lineup: ['me'],
+  can: 'ok',
+  pending: null,
+  journey: [],
+  encounter: null,
+  scene: DEFAULT_SCENE,
+};
+const ROLL: StageRoll = {
+  id: 'r1',
+  faces: [9],
+  sides: ['me'],
+  chosen: 0,
+  foeChosen: null,
+  final: 9,
+  foeFinal: null,
+  answerId: 'yes',
+  mark: 'none',
+  big: false,
+};
 
 /** 부른 순서를 적어 두는 가짜 판. settle은 finishSettle을 부를 때 끝납니다. */
 function fakeView() {
