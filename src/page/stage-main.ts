@@ -156,6 +156,7 @@ export function startStage(doc: Document = document): StageHandle {
         followEncounter();
         sendResponse({ ready: controller !== null } satisfies StageReady);
       } else if (message?.type === 'dice-rolled') {
+        view?.unlockSound();
         sendResponse({ accepted: controller?.playFromPanel(message.roll) ?? false } satisfies PlayReply);
       } else if (message?.type === 'dice-fx-skip') {
         fx.stop();

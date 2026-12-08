@@ -243,6 +243,15 @@ export class MarginStageView implements StageView {
     this.soundButton.setAttribute('aria-label', this.soundButton.title);
   }
 
+  /**
+   * 소리 장치를 깨웁니다. 판을 누를 때는 판이 스스로 깨우지만, 입력창 옆 주사위 버튼(패널의 굴리기)으로 굴리면
+   * 판은 눌리지 않으므로 여기서 깨웁니다. 채팅 프레임 안을 누른 것도 바깥 페이지의 사용자 활성화로 쳐 주므로 소리가 납니다.
+   * 처음에는 판을 누를 때만 깨워서, 패널로 굴린 굴림은 소리가 하나도 나지 않았습니다(2026-12-09).
+   */
+  unlockSound(): void {
+    this.sound.unlock();
+  }
+
   /** 처음 굴리기 전까지 "눌러서 굴리기"를 보여 줄지 */
   setCoach(on: boolean): void {
     this.coach = on;
