@@ -2021,7 +2021,7 @@ button:disabled { cursor: default; opacity: 0.4; }
     skipFx() {
     }
   };
-  var PLAYED_TIMEOUT_MS = 4e3;
+  var PLAYED_TIMEOUT_MS = 8e3;
   function connectStage(requests, republish, readyChanged = () => {
   }) {
     let ready = false;

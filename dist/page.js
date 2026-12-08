@@ -156,7 +156,7 @@
   var SETTLE_AFTER_MS = 380;
   var AFTER_RESULT_QUIET_MS = 450;
   var SHRINK_AFTER_MS = 1400;
-  var FULL_HOLD_MS = 1500;
+  var FULL_HOLD_MS = 2100;
   var MASH_GRACE_MS = 800;
   var PANEL_SPIN_MS = 460;
   var BECKON_QUIET_MS = 1200;
@@ -196,6 +196,10 @@
     settleTimer;
     shrinkTimer;
     fullTimer;
+    introTimer;
+    /** 도입이 끝나면 부를 것. 도입 중이 아니면 null입니다. */
+    introEnd = null;
+    introDone = Promise.resolve();
     /** 프레임이 방의 상태를 알려 왔습니다. null이면 판을 걷습니다. */
     setState(state) {
       const was = this.state;
@@ -222,6 +226,12 @@
       const state = this.state;
       if (!state || this.phase === "asking") return;
       const now = this.now();
+      if (this.phase === "holding") {
+        this.presses += 1;
+        this.pressedAt = now;
+        this.view.kick(this.presses);
+        return;
+      }
       if (this.phase === "settling") {
         this.view.skip();
         if (this.full && now - this.pressedAt >= MASH_GRACE_MS) this.closeWhenDone = true;
@@ -253,10 +263,15 @@
     /**
      * 판 바깥에서 키를 눌렀습니다(전체 화면일 때만 불립니다). 멎는 중이면 남은 연출을 건너뛰고 결과가 나오면 닫고,
      * 결과를 띄워 둔 채면 바로 닫습니다. 도는 중에는 아무 일도 하지 않습니다. 눈은 아직 정해지지 않았습니다.
+     * 도입 중이면 도입을 끊고, 결과가 나오자마자 닫습니다.
      */
     dismiss() {
       if (!this.full) return;
-      if (this.phase === "settling") {
+      if (this.introEnd && this.phase !== "idle") {
+        this.view.endIntro();
+        this.finishIntro();
+        this.closeWhenDone = true;
+      } else if (this.phase === "settling") {
         this.view.skip();
         this.closeWhenDone = true;
       } else if (this.phase === "idle") {
@@ -268,11 +283,11 @@
      * 판이 맡을 수 없으면 false를 돌려주고, 프레임이 패널 안에서 굴립니다.
      */
     playFromPanel(roll) {
-      if (!this.state || this.phase === "asking" || this.phase === "settling") return false;
+      if (!this.state || this.phase === "asking" || this.phase === "holding" || this.phase === "settling") return false;
       clearTimeout(this.settleTimer);
       const spinning = this.phase === "spinning";
       if (!spinning) this.begin();
-      this.phase = "settling";
+      this.phase = "holding";
       this.view.clearResult();
       this.view.setLineup(roll.sides);
       this.view.setGrown(true);
@@ -282,8 +297,13 @@
       } else {
         const turn = this.turn;
         this.view.kick(1);
-        setTimeout(() => turn === this.turn && this.phase === "settling" && this.view.kick(2), PANEL_SPIN_MS / 2);
-        setTimeout(() => turn === this.turn && this.phase === "settling" && void this.play(roll), PANEL_SPIN_MS);
+        this.presses = 1;
+        setTimeout(() => {
+          if (turn !== this.turn || this.phase !== "holding") return;
+          this.presses += 1;
+          this.view.kick(this.presses);
+        }, PANEL_SPIN_MS / 2);
+        setTimeout(() => turn === this.turn && this.phase === "holding" && void this.play(roll), PANEL_SPIN_MS);
       }
       return true;
     }
@@ -293,6 +313,7 @@
       this.closeWhenDone = false;
       clearTimeout(this.shrinkTimer);
       clearTimeout(this.fullTimer);
+      this.finishIntro();
       if (this.full) {
         this.full = false;
         this.view.setFull(false);
@@ -313,10 +334,15 @@
       await this.play(reply.roll);
     }
     async play(roll) {
-      this.phase = "settling";
+      this.phase = "holding";
       const turn = this.turn;
       this.view.setLineup(roll.sides);
       if (this.state) this.openFull(wantsFull(this.state.scene.full, roll.big, this.reducedMotion()));
+      if (this.introEnd) {
+        await this.introDone;
+        if (this.phase !== "holding" || turn !== this.turn) return;
+      }
+      this.phase = "settling";
       await this.view.settle(roll);
       if (this.phase !== "settling" || turn !== this.turn) return;
       this.resultAt = this.now();
@@ -341,10 +367,24 @@
       if (!on || this.full) return;
       this.full = true;
       this.view.setFull(true);
+      const ms = this.view.intro();
+      if (ms <= 0) return;
+      this.introDone = new Promise((resolve) => {
+        this.introEnd = resolve;
+      });
+      this.introTimer = setTimeout(() => this.finishIntro(), ms);
+    }
+    /** 도입을 끝냅니다. 기다리던 굴림이 있으면 이제 던집니다. */
+    finishIntro() {
+      clearTimeout(this.introTimer);
+      const end = this.introEnd;
+      this.introEnd = null;
+      end?.();
     }
     /** 전체 화면을 닫고 여백의 작은 판으로 바로 돌아갑니다. 결과는 작은 판 아래에 남습니다. */
     closeFull() {
       clearTimeout(this.fullTimer);
+      this.finishIntro();
       if (!this.full) return;
       this.full = false;
       this.view.setFull(false);
@@ -368,6 +408,7 @@
       this.phase = "idle";
       this.presses = 0;
       this.turn += 1;
+      this.finishIntro();
       this.closeWhenDone = false;
       if (this.full) {
         this.full = false;
@@ -413,6 +454,7 @@
   var FULL_ASPECT = 2.1;
   var FULL_GAP = 12;
   var FULL_NARROW = 1e3;
+  var FULL_HEADROOM = 0.45;
   function fullLayoutFor(viewport) {
     const { width, height } = viewport;
     const card2 = Math.round(Math.min(196, Math.max(112, height * 0.2)));
@@ -877,7 +919,8 @@ button:focus-visible { outline: 2px solid var(--violet); outline-offset: 2px; }
 
 .full { display: none; position: absolute; inset: 0; }
 .root[data-full="true"] .full { display: block; }
-.backdrop.wide { background-position: center; animation: fade-in 360ms var(--ease) both; }
+/* 실패 쪽 결과에서 화면이 흔들려도 가장자리가 비지 않게 배경을 창보다 조금 크게 깝니다. */
+.backdrop.wide { inset: -16px; background-position: center; animation: fade-in 360ms var(--ease) both; }
 .backdrop.wide::after {
   background: radial-gradient(120% 90% at 50% 50%, rgba(14, 14, 16, 0) 40%, rgba(14, 14, 16, 0.55) 100%),
     linear-gradient(to bottom, rgba(14, 14, 16, 0.3) 0, rgba(14, 14, 16, 0.1) 40%, rgba(14, 14, 16, 0.62) 100%);
@@ -904,15 +947,34 @@ button:focus-visible { outline: 2px solid var(--violet); outline-offset: 2px; }
 .foe-say {
   left: calc(var(--edge-x) + var(--card-f) + 18px); top: calc(var(--edge-y) + var(--card-f) / 2); transform: translateY(-50%);
   max-width: min(440px, calc(var(--vw) - 2 * var(--edge-x) - var(--card-f) - 18px)); background: rgba(35, 35, 37, 0.96);
-  animation: say-left 280ms var(--ease) 140ms both;
+  transform-origin: 0 50%;
 }
 .foe-say::before { left: -5px; }
+/*
+ * 상대의 말은 채팅에서 메시지가 오듯 나타납니다. 말풍선은 처음에 숨어 있다가(wait) 왼쪽에서 살짝 밀려 들어오며 커지고(open),
+ * 글자가 한 자씩 드러납니다. 글자는 처음부터 제자리를 차지하고 있어서 써지는 동안 말풍선의 크기와 줄바꿈이 바뀌지 않습니다.
+ */
+.foe-say[data-stage="wait"] { visibility: hidden; }
+.foe-say[data-stage="open"] { animation: say-pop 240ms var(--ease) both; }
+@keyframes say-pop { from { opacity: 0; translate: -14px 0; scale: 0.88; } }
+.say .ch { opacity: 0; transition: opacity 90ms ease-out; }
+.say .ch[data-on] { opacity: 1; }
 .me-say {
   right: calc(var(--edge-x) + var(--card-f) + 18px); bottom: calc(var(--edge-y) + var(--card-f) / 2); transform: translateY(50%);
   max-width: min(380px, calc(var(--vw) / 2 - var(--card-f) - var(--edge-x) - 18px - 130px)); background: rgba(72, 49, 178, 0.96);
   animation: say-right 280ms var(--ease) 140ms both;
 }
 .me-say::before { right: -5px; }
+/* 내 시도가 점멸등처럼 세 번 깜빡입니다. 말풍선의 테두리와 빛이 밝아졌다 꺼지기를 되풀이합니다. */
+.me-say::after {
+  content: ""; position: absolute; inset: -3px; border-radius: 17px; pointer-events: none; opacity: 0;
+  background: rgba(196, 182, 255, 0.12);
+  box-shadow: 0 0 0 2px rgba(222, 214, 255, 0.95), 0 0 28px 6px rgba(152, 125, 255, 0.85);
+}
+.me-say[data-flash="true"]::after { animation: me-blink 520ms linear both; }
+@keyframes me-blink {
+  0% { opacity: 0; } 12% { opacity: 1; } 30% { opacity: 0.12; } 46% { opacity: 1; } 64% { opacity: 0.12; } 80% { opacity: 1; } 100% { opacity: 0; }
+}
 @keyframes say-left { from { opacity: 0; translate: -8px 0; } }
 @keyframes say-right { from { opacity: 0; translate: 8px 0; } }
 
@@ -938,11 +1000,53 @@ button:focus-visible { outline: 2px solid var(--violet); outline-offset: 2px; }
   filter: drop-shadow(0 22px 26px rgba(0, 0, 0, 0.6)); animation: tray-in 420ms var(--ease) both;
 }
 .root[data-full="true"] .board[data-nudge="true"] { animation: nudge 260ms cubic-bezier(0.3, 0.1, 0.3, 1); }
-.root[data-full="true"] .stage { width: var(--fw); height: var(--fh); transform: none; transition: none; }
+/* 3D 그림은 판 위로 판 높이의 FULL_HEADROOM만큼 더 그립니다. 판은 아래쪽에 그대로 있고, 높이 던진 주사위가 그 빈 곳까지 솟습니다. */
+.root[data-full="true"] .stage {
+  top: calc(var(--fh) * -${FULL_HEADROOM}); width: var(--fw); height: calc(var(--fh) * ${1 + FULL_HEADROOM}); transform: none; transition: none;
+}
 .root[data-full="true"] .pad { left: 0; top: 0; bottom: auto; width: 100%; height: 100%; border-radius: 0; cursor: default; }
 .root[data-full="true"] .hud, .root[data-full="true"] .aura, .root[data-full="true"] .enc,
 .root[data-full="true"] .hint, .root[data-full="true"] .coach { display: none; }
 @keyframes tray-in { from { opacity: 0; transform: translateY(8px) scale(0.96); } }
+
+/*
+ * 결과가 나온 순간(전체 화면). 등급 낱말이 크게 튀어나왔다가 자리 잡고, 두 눈의 숫자도 튀어나옵니다.
+ * 성공 쪽은 화면에 테마 색의 밝은 빛이 번쩍이고, 실패 쪽은 화면이 잠깐 어두워지며 짧게 흔들립니다.
+ * 대성공과 대실패는 한 단계 더 셉니다. 빛과 어둠은 숫자와 낱말 아래에 깔려 글은 늘 읽힙니다.
+ */
+.vfx { position: absolute; inset: 0; opacity: 0; pointer-events: none; }
+.root[data-vfx="good"] .vfx {
+  background: radial-gradient(72% 82% at 50% 50%, color-mix(in srgb, var(--accent) 60%, #fff 40%) 0, color-mix(in srgb, var(--accent) 45%, transparent) 48%, transparent 82%);
+  mix-blend-mode: screen; animation: vfx-flash 640ms ease-out both;
+}
+.root[data-vfx="crit"] .vfx {
+  background: radial-gradient(75% 85% at 50% 50%, #fff3cf 0, color-mix(in srgb, var(--gold) 70%, var(--accent) 30%) 34%, transparent 78%);
+  mix-blend-mode: screen; animation: vfx-flash 980ms ease-out both;
+}
+.root[data-vfx="bad"] .vfx { background: radial-gradient(90% 90% at 50% 50%, rgba(6, 6, 10, 0.35), rgba(6, 6, 10, 0.78)); animation: vfx-dim 780ms ease-out both; }
+.root[data-vfx="fumble"] .vfx { background: radial-gradient(90% 90% at 50% 50%, rgba(40, 4, 12, 0.5), rgba(6, 2, 4, 0.9)); animation: vfx-dim 1100ms ease-out both; }
+@keyframes vfx-flash { 0% { opacity: 0; } 14% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes vfx-dim { 0% { opacity: 0; } 12% { opacity: 1; } 55% { opacity: 0.85; } 100% { opacity: 0; } }
+.root[data-full="true"][data-vfx="good"] .board { animation: board-glow 640ms ease-out; }
+.root[data-full="true"][data-vfx="crit"] .board { animation: board-glow 980ms ease-out, board-pop 420ms var(--ease); }
+@keyframes board-glow { 14% { filter: drop-shadow(0 22px 26px rgba(0, 0, 0, 0.6)) brightness(1.3); } }
+@keyframes board-pop { 30% { scale: 1.03; } }
+.root[data-vfx="bad"] .full, .root[data-full="true"][data-vfx="bad"] .board { animation: shake 320ms cubic-bezier(0.3, 0.1, 0.3, 1); }
+.root[data-vfx="fumble"] .full, .root[data-full="true"][data-vfx="fumble"] .board { animation: shake-hard 480ms cubic-bezier(0.3, 0.1, 0.3, 1); }
+@keyframes shake { 0%, 100% { translate: 0 0; } 20% { translate: -7px 2px; } 42% { translate: 6px -2px; } 64% { translate: -4px 1px; } 84% { translate: 2px 0; } }
+@keyframes shake-hard {
+  0%, 100% { translate: 0 0; } 12% { translate: -12px 4px; } 26% { translate: 11px -3px; } 40% { translate: -9px 2px; }
+  56% { translate: 7px -2px; } 72% { translate: -4px 1px; } 86% { translate: 2px 0; }
+}
+.root[data-full="true"] .caption[data-fresh="true"] .word { animation: punch 480ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.root[data-full="true"] .caption[data-fresh="true"] b, .root[data-full="true"] .foe-num.f[data-fresh="true"] { animation: num-pop 420ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.root[data-vfx="crit"] .caption[data-fresh="true"] .word, .root[data-vfx="fumble"] .caption[data-fresh="true"] .word { animation: punch-big 640ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+@keyframes punch { 0% { opacity: 0; scale: 2.2; } 45% { opacity: 1; scale: 0.9; } 72% { scale: 1.06; } 100% { scale: 1; } }
+@keyframes punch-big { 0% { opacity: 0; scale: 3; } 40% { opacity: 1; scale: 0.86; } 66% { scale: 1.12; } 84% { scale: 0.97; } 100% { scale: 1; } }
+@keyframes num-pop { 0% { opacity: 0; scale: 1.8; } 55% { opacity: 1; scale: 0.92; } 100% { scale: 1; } }
+.root[data-vfx="good"] .caption .word { text-shadow: 0 0 22px color-mix(in srgb, var(--accent) 75%, transparent), 0 2px 18px rgba(0, 0, 0, 0.8); }
+.root[data-vfx="crit"] .caption .word { text-shadow: 0 0 26px rgba(244, 210, 122, 0.9), 0 0 60px rgba(244, 210, 122, 0.5), 0 2px 18px rgba(0, 0, 0, 0.8); }
+.root[data-vfx="fumble"] .caption .word { text-shadow: 0 0 24px rgba(224, 82, 104, 0.85), 0 2px 18px rgba(0, 0, 0, 0.9); }
 
 @media (prefers-reduced-motion: reduce) {
   .board, .stage, .caption, .backdrop.tall, .scene-m, .foe-m { transition: none; }
@@ -988,6 +1092,18 @@ button:focus-visible { outline: 2px solid var(--violet); outline-offset: 2px; }
   var SILHOUETTE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="8.5" r="3.6"/><path d="M4.5 20c.9-3.6 3.9-5.6 7.5-5.6s6.6 2 7.5 5.6"/></svg>';
   var card = (name, alt) => '<figure class="card ' + name + '" data-empty="true"><img alt="' + alt + '" decoding="async">' + SILHOUETTE + "</figure>";
   var MODIFIERS = /* @__PURE__ */ new Set(["Shift", "Control", "Alt", "Meta", "CapsLock"]);
+  var SAY_OPEN_MS = 200;
+  var TYPE_START_MS = 120;
+  var TYPE_STEP_MS = 42;
+  var TYPE_MIN_MS = 300;
+  var TYPE_MAX_MS = 720;
+  var TYPE_BEAT_MS = 140;
+  var FLASH_ALONE_MS = 440;
+  var ME_FLASH_MS = 520;
+  var THROW_REST_MS = 300;
+  function typeMs(count) {
+    return Math.min(TYPE_MAX_MS, Math.max(TYPE_MIN_MS, count * TYPE_STEP_MS));
+  }
   var MarginStageView = class {
     host;
     doc;
@@ -1037,6 +1153,9 @@ button:focus-visible { outline: 2px solid var(--violet); outline-offset: 2px; }
     foePortrait;
     mePortrait;
     handlers;
+    /** 상대의 말을 한 글자씩 감싼 것. 도입에서 차례로 드러냅니다. */
+    typing = [];
+    introTimers = [];
     onKey = (event) => {
       if (event.repeat || MODIFIERS.has(event.key)) return;
       if (event.composedPath().includes(this.pad)) return;
@@ -1054,7 +1173,7 @@ button:focus-visible { outline: 2px solid var(--violet); outline-offset: 2px; }
       const shadow = this.host.shadowRoot;
       this.root = doc.createElement("div");
       this.root.className = "root";
-      this.root.innerHTML = '<div class="backdrop tall" aria-hidden="true"></div><div class="scene-m" aria-hidden="true">' + card("foe-m", "") + '<p class="foe-num m" hidden></p></div><div class="full" aria-hidden="true"><div class="backdrop wide"></div>' + card("foe-f", "") + '<div class="say foe-say" hidden><p></p></div><p class="foe-num f" hidden></p>' + card("me-f", "") + '<div class="say me-say" hidden><p></p></div></div><div class="flash" aria-hidden="true"></div><div class="aura" aria-hidden="true"></div><p class="caption" hidden><b></b><span class="word"><i class="vs"></i><span></span></span></p><p class="hint" hidden></p><p class="coach" hidden>눌러서 굴리기</p><p class="enc" hidden><i aria-hidden="true"></i><span></span><button type="button" class="enc-skip" aria-label="이번 인카운터 넘기기" title="넘기기">' + closeIcon() + '</button></p><div class="board"><div class="stage"></div></div><button type="button" class="pad" aria-label="주사위 굴리기. 누를 때마다 다시 돌고, 멈추면 눈이 나와요"></button><div class="hud"><div class="row"><button type="button" class="luck" aria-pressed="false"></button><span class="curse" role="img" hidden>' + curseIcon() + '</span><button type="button" class="sound" aria-pressed="true"></button></div><div class="journey" role="img"></div></div><div class="sr" role="status" aria-live="polite"></div>';
+      this.root.innerHTML = '<div class="backdrop tall" aria-hidden="true"></div><div class="scene-m" aria-hidden="true">' + card("foe-m", "") + '<p class="foe-num m" hidden></p></div><div class="full" aria-hidden="true"><div class="backdrop wide"></div>' + card("foe-f", "") + '<div class="say foe-say" hidden><p></p></div>' + card("me-f", "") + '<div class="say me-say" hidden><p></p></div><div class="vfx"></div><p class="foe-num f" hidden></p></div><div class="flash" aria-hidden="true"></div><div class="aura" aria-hidden="true"></div><p class="caption" hidden><b></b><span class="word"><i class="vs"></i><span></span></span></p><p class="hint" hidden></p><p class="coach" hidden>눌러서 굴리기</p><p class="enc" hidden><i aria-hidden="true"></i><span></span><button type="button" class="enc-skip" aria-label="이번 인카운터 넘기기" title="넘기기">' + closeIcon() + '</button></p><div class="board"><div class="stage"></div></div><button type="button" class="pad" aria-label="주사위 굴리기. 누를 때마다 다시 돌고, 멈추면 눈이 나와요"></button><div class="hud"><div class="row"><button type="button" class="luck" aria-pressed="false"></button><span class="curse" role="img" hidden>' + curseIcon() + '</span><button type="button" class="sound" aria-pressed="true"></button></div><div class="journey" role="img"></div></div><div class="sr" role="status" aria-live="polite"></div>';
       shadow.append(this.root);
       const find = (selector) => this.root.querySelector(selector);
       this.board = find(".board");
@@ -1122,6 +1241,7 @@ button:focus-visible { outline: 2px solid var(--violet); outline-offset: 2px; }
     }
     remove() {
       clearTimeout(this.hintTimer);
+      this.stopIntro();
       this.listenKeys(false);
       this.table.dispose();
       this.host.remove();
@@ -1159,6 +1279,8 @@ button:focus-visible { outline: 2px solid var(--violet); outline-offset: 2px; }
     setFull(full) {
       if (full === this.full) return;
       this.full = full;
+      this.stopIntro();
+      delete this.root.dataset.vfx;
       if (full) {
         this.fillSays(this.state?.scene ?? null);
       } else {
@@ -1167,7 +1289,7 @@ button:focus-visible { outline: 2px solid var(--violet); outline-offset: 2px; }
       this.root.dataset.full = String(full);
       this.host.dataset.full = String(full);
       this.applySize();
-      this.table.setView(full ? "full" : "margin");
+      this.table.setView(full ? "full" : "margin", full ? FULL_HEADROOM : 0);
       this.table.resize();
       this.listenKeys(full);
       this.syncCoach();
@@ -1183,6 +1305,34 @@ button:focus-visible { outline: 2px solid var(--violet); outline-offset: 2px; }
       this.clearHint();
       this.table.kick();
       this.sound.chatter(combo);
+    }
+    intro() {
+      if (!this.full) return 0;
+      const later = (ms, fn) => this.introTimers.push(setTimeout(fn, ms));
+      const chars = this.typing;
+      let at = FLASH_ALONE_MS;
+      if (chars.length > 0) {
+        later(SAY_OPEN_MS, () => {
+          this.foeSay.dataset.stage = "open";
+          this.live.textContent = "상대의 말: " + (this.foeSay.textContent ?? "").trim();
+        });
+        const total = typeMs(chars.length);
+        const step = total / chars.length;
+        chars.forEach((ch, i) => later(SAY_OPEN_MS + TYPE_START_MS + Math.round(i * step), () => ch.dataset.on = "true"));
+        at = SAY_OPEN_MS + TYPE_START_MS + total + TYPE_BEAT_MS;
+      }
+      if (!this.meSay.hidden) {
+        later(at, () => retrigger(this.meSay, "flash", "true"));
+        at += ME_FLASH_MS;
+      } else if (chars.length === 0) {
+        return 0;
+      }
+      return at + THROW_REST_MS;
+    }
+    endIntro() {
+      this.stopIntro();
+      if (this.typing.length > 0) this.foeSay.dataset.stage = "open";
+      for (const ch of this.typing) ch.dataset.on = "true";
     }
     async settle(roll) {
       this.settling = roll;
@@ -1204,6 +1354,7 @@ button:focus-visible { outline: 2px solid var(--violet); outline-offset: 2px; }
       this.shownId = null;
       this.caption.hidden = true;
       for (const num of this.foeNums) num.hidden = true;
+      delete this.root.dataset.vfx;
       this.table.clear();
       this.applyMark();
     }
@@ -1286,8 +1437,17 @@ button:focus-visible { outline: 2px solid var(--violet); outline-offset: 2px; }
     }
     /** 전체 화면의 두 말풍선을 채웁니다. 글이 없으면 말풍선을 두지 않습니다. */
     fillSays(scene) {
-      this.foeSay.hidden = !fillSay(this.foeSay.firstElementChild, scene?.foe.line ?? "");
+      const foeLine = this.foeSay.firstElementChild;
+      this.foeSay.hidden = !fillSay(foeLine, scene?.foe.line ?? "");
+      this.typing = this.foeSay.hidden ? [] : splitChars(foeLine);
+      if (this.typing.length > 0) this.foeSay.dataset.stage = "wait";
+      else delete this.foeSay.dataset.stage;
+      delete this.meSay.dataset.flash;
       this.meSay.hidden = !fillSay(this.meSay.firstElementChild, stripVerdicts(scene?.me.attempt ?? ""));
+    }
+    stopIntro() {
+      for (const timer of this.introTimers) clearTimeout(timer);
+      this.introTimers = [];
     }
     listenKeys(on) {
       const win = this.doc.defaultView;
@@ -1389,6 +1549,7 @@ button:focus-visible { outline: 2px solid var(--violet); outline-offset: 2px; }
       for (const num of this.foeNums) {
         num.textContent = duel ? String(roll.foeFinal) : "";
         num.hidden = !duel;
+        if (duel && fresh) retrigger(num, "fresh", "true");
       }
       const said = resultText(roll);
       this.caption.title = said;
@@ -1401,11 +1562,16 @@ button:focus-visible { outline: 2px solid var(--violet); outline-offset: 2px; }
       }
       retrigger(this.caption, "fresh", "true");
       this.live.textContent = said;
+      const kind = roll.answerId === "yes-and" ? "crit" : roll.answerId === "no-and" ? "fumble" : roll.answerId.startsWith("yes") ? "good" : "bad";
+      if (this.full) {
+        retrigger(this.root, "vfx", kind);
+        this.sound.accent(kind === "crit" || kind === "good" ? "good" : "bad");
+      }
       this.sound.settle(roll.answerId === "yes-and" ? 12 : roll.answerId === "no-and" ? 1 : Math.min(11, Math.max(2, roll.final)));
       if (roll.answerId === "yes-and") retrigger(this.flash, "kind", "crit");
       if (roll.answerId === "no-and") {
         retrigger(this.flash, "kind", "fumble");
-        retrigger(this.board, "nudge", "true");
+        if (!this.full) retrigger(this.board, "nudge", "true");
       }
     }
   };
@@ -1452,6 +1618,28 @@ button:focus-visible { outline: 2px solid var(--violet); outline-offset: 2px; }
       }
     });
     return (el.textContent ?? "").trim() !== "";
+  }
+  function splitChars(el) {
+    const doc = el.ownerDocument;
+    const out = [];
+    const walk = (node) => {
+      for (const child of Array.from(node.childNodes)) {
+        if (child.nodeType === 3) {
+          const pieces = Array.from(child.textContent ?? "").map((letter) => {
+            const span = doc.createElement("span");
+            span.className = "ch";
+            span.textContent = letter;
+            if (letter.trim()) out.push(span);
+            return span;
+          });
+          child.replaceWith(...pieces);
+        } else {
+          walk(child);
+        }
+      }
+    };
+    walk(el);
+    return out;
   }
   function safePortrait(url) {
     if (!url) return null;
