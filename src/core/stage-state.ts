@@ -24,7 +24,10 @@ export type DieSide = 'foe' | 'me';
 export const THEME_IDS = ['default', 'romance', 'academy', 'fantasy', 'battle', 'noir', 'east'] as const;
 export type ThemeId = (typeof THEME_IDS)[number];
 
-/** 전체 화면을 언제 쓰는지. big은 큰 승부(StageRoll.big)에만, always는 매번, off는 쓰지 않음입니다. */
+/**
+ * 전체 화면을 언제 쓰는지. always는 매번(팝업의 "와이드", 처음 값), off는 쓰지 않고 오른쪽 여백에서만(팝업의 "우측")입니다.
+ * big은 큰 승부(StageRoll.big)에만 쓰는 값으로, 팝업에는 없고 판이 읽을 줄만 압니다.
+ */
 export type FullMode = 'big' | 'always' | 'off';
 
 /**
@@ -42,7 +45,7 @@ export interface StageScene {
 
 export const DEFAULT_SCENE: StageScene = {
   theme: 'default',
-  full: 'big',
+  full: 'always',
   foe: { portrait: null, line: null },
   me: { portrait: 'f', attempt: null },
 };
