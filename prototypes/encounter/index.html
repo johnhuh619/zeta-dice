@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>운명의 주사위 · 인카운터 시안 목록</title>
+    <style>
+      :root {
+        --bg: #151516;
+        --card: #1d1d21;
+        --input: #232325;
+        --line: rgba(255, 255, 255, 0.1);
+        --accent: #5b33f0;
+        --accent-bright: #987dff;
+        --text: #ffffff;
+        --muted: rgba(255, 255, 255, 0.6);
+        color-scheme: dark;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      html,
+      body {
+        margin: 0;
+        min-height: 100%;
+        background: var(--bg);
+        color: var(--text);
+        font-family: -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Pretendard', 'Noto Sans KR', sans-serif;
+        -webkit-font-smoothing: antialiased;
+      }
+
+      main {
+        max-width: 720px;
+        margin: 0 auto;
+        padding: 56px 24px 64px;
+      }
+
+      .eyebrow {
+        font-size: 12px;
+        font-weight: 650;
+        color: var(--accent-bright);
+        letter-spacing: 0.02em;
+      }
+
+      h1 {
+        margin: 8px 0 10px;
+        font-size: 28px;
+        letter-spacing: -0.02em;
+      }
+
+      .lead {
+        margin: 0 0 28px;
+        font-size: 14.5px;
+        line-height: 1.65;
+        color: var(--muted);
+      }
+
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+        gap: 14px;
+      }
+
+      .card {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        padding: 20px;
+        border-radius: 16px;
+        background: var(--card);
+        border: 1px solid var(--line);
+        text-decoration: none;
+        color: inherit;
+        transition: border-color 160ms ease, transform 160ms ease;
+      }
+
+      .card:hover {
+        border-color: rgba(152, 125, 255, 0.55);
+        transform: translateY(-2px);
+      }
+
+      .card.recommended {
+        border-color: rgba(91, 51, 240, 0.55);
+        box-shadow: inset 0 2px 0 var(--accent);
+      }
+
+      .tag {
+        display: inline-block;
+        width: fit-content;
+        padding: 3px 9px;
+        border-radius: 999px;
+        font-size: 11.5px;
+        font-weight: 650;
+        background: rgba(255, 255, 255, 0.06);
+        color: var(--muted);
+      }
+
+      .card.recommended .tag {
+        background: rgba(91, 51, 240, 0.22);
+        color: #d9ceff;
+      }
+
+      .card h2 {
+        margin: 0;
+        font-size: 18px;
+      }
+
+      .card p {
+        margin: 0;
+        font-size: 13.5px;
+        line-height: 1.55;
+        color: var(--muted);
+      }
+
+      .go {
+        margin-top: auto;
+        padding-top: 8px;
+        font-size: 13px;
+        font-weight: 650;
+        color: #cbbdff;
+      }
+
+      .foot {
+        margin-top: 28px;
+        padding-top: 18px;
+        border-top: 1px solid var(--line);
+        font-size: 12.5px;
+        line-height: 1.65;
+        color: var(--muted);
+      }
+
+      code {
+        padding: 2px 6px;
+        border-radius: 6px;
+        background: var(--input);
+        color: #e4dcff;
+        font-size: 12px;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <div class="eyebrow">운명의 주사위 · 인카운터 화면 시안</div>
+      <h1>두 가지 화면 방향 비교</h1>
+      <p class="lead">
+        제타 채팅의 흐름 속에서 위기·대립·기회가 찾아왔을 때 주사위를 권하는 두 가지 시안이에요.
+        각 화면의 왼쪽 아래 상태 전환기로 평소, 인카운터 종류, 여섯 등급, 운·액운, jev 꺼짐, 좁은 창을 바로 바꿔 볼 수 있어요.
+      </p>
+
+      <div class="grid">
+        <a class="card recommended" href="./a.html">
+          <span class="tag">추천 · 여백 동반형</span>
+          <h2>시안 A · 여백 동반형</h2>
+          <p>제타 채팅 칸(480px)은 그대로 두고 오른쪽 여백에 인카운터 카드·3D 주사위·여정 기록을 둬요. 창이 좁아지면 입력창 위 컴팩트 바로 접혀요.</p>
+          <span class="go">시안 A 열어 보기 →</span>
+        </a>
+
+        <a class="card" href="./b.html">
+          <span class="tag">대조 · 새로 그리는 길</span>
+          <h2>시안 B · 텍스트 게임 재구성형</h2>
+          <p>채팅 글만 받아 화면 전체를 텍스트 게임 무대로 새로 그려요. 대사 바로 아래에 입력창과 3D 주사위 트레이를 붙여 시선 이동을 줄였어요.</p>
+          <span class="go">시안 B 열어 보기 →</span>
+        </a>
+      </div>
+
+      <div class="foot">
+        여는 법: <code>prototypes</code> 폴더에서 로컬 서버를 띄운 뒤 <code>/encounter/index.html</code>로 열면
+        <code>../dice-click/</code>의 3D 주사위와 효과음이 함께 동작해요.
+        네트워크가 없거나 WebGL을 쓸 수 없을 때는 2D SVG 주사위로 자동 전환돼요.
+        상세 기획은 <code>CONCEPT.md</code>, 시안 메모는 <code>NOTES.md</code>에 적었어요.
+      </div>
+    </main>
+  </body>
+</html>

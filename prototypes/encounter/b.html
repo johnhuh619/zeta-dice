@@ -1,0 +1,244 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>시안 B · 텍스트 게임 재구성형 — 운명의 주사위 인카운터</title>
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "https://unpkg.com/three@0.170.0/build/three.module.js"
+        }
+      }
+    </script>
+    <link rel="stylesheet" href="./b.css" />
+  </head>
+  <body>
+    <div class="stage-root" id="stage-root" data-narrow="false" data-enc="conflict">
+      <div class="ambient-glow" aria-hidden="true"></div>
+
+      <main class="game-frame" aria-label="텍스트 게임 화면">
+        <!-- 1. 상단 게임 HUD -->
+        <header class="hud">
+          <div class="hud-left">
+            <div class="hud-scene">
+              <span class="hud-room" id="hud-room">다은</span>
+              <span class="hud-sep" aria-hidden="true">·</span>
+              <span class="hud-sub" id="hud-sub">택시 안 · 늦은 밤</span>
+            </div>
+            <div class="hud-state-pill" id="hud-state-pill" data-active="true">
+              <span class="kind-dot" id="hud-dot"></span>
+              <span id="hud-state-text">대립 · 팽팽한 순간이에요</span>
+            </div>
+          </div>
+
+          <div class="hud-right">
+            <div class="hud-resources">
+              <button
+                type="button"
+                class="luck-toggle"
+                id="luck-toggle"
+                aria-pressed="false"
+                title="굴리기 전에 운을 걸면 둘 중 높은 눈을 써요"
+              >
+                <span class="luck-label">운</span>
+                <span class="luck-orbs" id="luck-orbs" aria-hidden="true">
+                  <span class="orb"></span>
+                  <span class="orb"></span>
+                  <span class="orb"></span>
+                </span>
+              </button>
+              <span class="curse-tag" id="curse-tag" hidden>액운</span>
+            </div>
+
+            <button type="button" class="hud-btn" id="journey-btn" aria-expanded="false">
+              여정 <span class="hud-btn-count" id="journey-count">0</span>
+            </button>
+            <button type="button" class="hud-btn hud-btn-ghost" id="raw-chat-btn">원래 채팅</button>
+            <a class="hud-link" href="./a.html">시안 A</a>
+          </div>
+        </header>
+
+        <!-- 여정 기록 드로어 (눌렀을 때만 열림) -->
+        <section class="journey-drawer" id="journey-drawer" hidden aria-label="이 방의 여정 기록">
+          <div class="journey-drawer-head">
+            <strong>이 방의 여정 기록</strong>
+            <span class="jev-badge" id="jev-badge" data-on="true">자동 감지 켜짐</span>
+          </div>
+          <ol class="journey-list" id="journey-list"></ol>
+        </section>
+
+        <!-- 2. 중앙 스토리 무대 -->
+        <section class="story-viewport" id="story-viewport" aria-live="polite">
+          <!-- 지나온 흐름 (접히거나 옅게 보이는 이전 기록) -->
+          <div class="story-history" id="story-history"></div>
+
+          <!-- 답변 도착 뒤 결산 리본 -->
+          <div class="settled-ribbon" id="settled-ribbon" hidden>
+            <div class="settled-ribbon-left">
+              <span class="settled-tag" id="settled-tag">대립 결과</span>
+              <strong id="settled-badge">한 끗 실패 5</strong>
+              <span class="settled-delta" id="settled-delta" hidden>운 +1</span>
+              <span class="settled-copy" id="settled-copy">실패했지만 운이 1 쌓였어요</span>
+            </div>
+            <button type="button" class="ribbon-close" id="ribbon-close">닫기</button>
+          </div>
+
+          <!-- 현재 장면 포커스 카드 -->
+          <article class="scene-card" id="scene-card">
+            <div class="scene-card-top">
+              <span class="scene-speaker" id="scene-speaker">다은</span>
+              <div class="scene-tools">
+                <button type="button" class="scene-tool-btn" id="regen-btn">다시 받기</button>
+                <button type="button" class="scene-tool-btn" id="edit-btn">수정</button>
+              </div>
+            </div>
+
+            <div class="scene-prose" id="scene-prose"></div>
+
+            <!-- 인카운터 발생 시 현재 장면 카드 하단에 바로 붙는 권유 띠 -->
+            <div class="scene-encounter-cue" id="scene-encounter-cue" hidden>
+              <div class="cue-left">
+                <span class="kind-dot" id="cue-dot"></span>
+                <span class="cue-title" id="cue-title">팽팽한 순간이에요</span>
+                <span class="cue-prompt" id="cue-prompt">쉽게 넘어가지 않을 것 같아요. 주사위에 맡겨 볼까요?</span>
+              </div>
+              <button type="button" class="cue-skip" id="cue-skip">넘기기</button>
+            </div>
+
+            <!-- 판단 중 / 답변 대기 중 -->
+            <div class="scene-wait" id="scene-wait" hidden>
+              <span class="pulse-dot" aria-hidden="true"></span>
+              <span id="scene-wait-text">장면을 살피고 있어요</span>
+            </div>
+          </article>
+        </section>
+
+        <!-- 3. 하단 통합 커맨드 & 주사위 덱 -->
+        <section class="command-deck" id="command-deck" data-active="true" aria-label="행동 입력과 주사위">
+          <!-- 왼쪽: 시도 작성 + 칩 + 추천 답변 -->
+          <div class="deck-input">
+            <!-- 운/액운 예고 줄 -->
+            <div class="mod-line" id="mod-line" hidden></div>
+
+            <!-- 방향 칩 / 제타 추천 답변 탭 -->
+            <div class="helper-row" id="helper-row">
+              <div class="helper-tabs" role="tablist">
+                <button type="button" class="helper-tab" id="tab-dir" aria-selected="true">방향 힌트</button>
+                <button type="button" class="helper-tab" id="tab-suggest" aria-selected="false">제타 추천 답변</button>
+              </div>
+              <div class="helper-chips" id="helper-chips"></div>
+            </div>
+
+            <!-- 결과 잠금 미리보기 -->
+            <div class="locked-strip" id="locked-strip" hidden>
+              <span class="locked-pill" id="locked-pill">한 끗 실패 5</span>
+              <span class="locked-hint" id="locked-hint">주사위가 조금 모자랐어요 · 보내면 운 +1</span>
+            </div>
+
+            <div class="input-wrap" id="input-wrap">
+              <textarea
+                id="attempt-input"
+                rows="2"
+                placeholder="어떻게 설득하거나 맞설지 적어 보세요"
+                aria-label="행동 입력"
+              ></textarea>
+              <div class="input-bar">
+                <span class="input-note" id="input-note">굴리지 않고 그냥 보내도 돼요</span>
+                <div class="input-btns">
+                  <button type="button" class="mini-dice-btn" id="mini-dice-btn">
+                    <span id="mini-dice-icon"></span>
+                    <span id="mini-dice-label">굴리기</span>
+                  </button>
+                  <button type="button" class="send-btn" id="send-btn">보내기</button>
+                </div>
+              </div>
+            </div>
+            <div class="input-warn" id="input-warn" hidden></div>
+          </div>
+
+          <!-- 오른쪽: 3D 연타 주사위 트레이 -->
+          <div class="deck-dice" id="deck-dice" data-cursed="false">
+            <div class="dice-flash" id="dice-flash" aria-hidden="true"></div>
+            <div class="dice-canvas-wrap">
+              <div class="dice-stage" id="dice-stage"></div>
+              <div class="dice-verdict" id="dice-verdict" hidden>
+                <span class="dice-verdict-num" id="dice-verdict-num">9</span>
+                <span class="dice-verdict-label" id="dice-verdict-label">성공</span>
+              </div>
+              <button
+                type="button"
+                class="dice-pad"
+                id="dice-pad"
+                aria-label="주사위 굴리기. 누를 때마다 다시 돌고 손을 떼면 결과가 나와요"
+              ></button>
+            </div>
+            <div class="dice-caption">
+              <div class="dice-cap-main" id="dice-cap-main">주사위를 굴려 볼까요?</div>
+              <div class="dice-cap-sub" id="dice-cap-sub">눌러서 굴려요 · 여러 번 눌러도 돼요</div>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <!-- 시안 바깥: 왼쪽 아래 고정 상태 전환기 -->
+    <aside class="switcher" id="switcher" data-collapsed="false" aria-label="시안 상태 전환기">
+      <div class="switcher-head">
+        <div>
+          <div class="switcher-title">시안 B 상태 전환기</div>
+          <div class="switcher-sub">제품 바깥 · 화면 상태를 바로 바꿔 봐요</div>
+        </div>
+        <button type="button" class="switcher-collapse" id="switcher-collapse" aria-expanded="true">
+          접기
+        </button>
+      </div>
+
+      <div class="switcher-body">
+        <div class="sw-group">
+          <div class="sw-label">장면과 단계</div>
+          <div class="sw-grid">
+            <button type="button" data-preset="idle">평소 (없음)</button>
+            <button type="button" data-preset="crisis">인카운터 · 위기</button>
+            <button type="button" data-preset="conflict" aria-pressed="true">인카운터 · 대립</button>
+            <button type="button" data-preset="opportunity">인카운터 · 기회</button>
+            <button type="button" data-preset="drafting">시도 쓰는 중</button>
+            <button type="button" data-preset="rolling">굴리는 중</button>
+            <button type="button" data-preset="settled">답변 도착·결산</button>
+          </div>
+        </div>
+
+        <div class="sw-group">
+          <div class="sw-label">굴림 결과 (여섯 등급)</div>
+          <div class="sw-grid sw-grid-3">
+            <button type="button" data-face-preset="12">12 대성공</button>
+            <button type="button" data-face-preset="9">9 성공</button>
+            <button type="button" data-face-preset="7">7 겨우 성공</button>
+            <button type="button" data-face-preset="5">5 한 끗 실패</button>
+            <button type="button" data-face-preset="3">3 실패</button>
+            <button type="button" data-face-preset="1">1 대실패</button>
+          </div>
+        </div>
+
+        <div class="sw-group">
+          <div class="sw-label">조건과 환경</div>
+          <div class="sw-toggles">
+            <button type="button" id="sw-luck" aria-pressed="false">운 건 상태</button>
+            <button type="button" id="sw-curse" aria-pressed="false">액운 붙음</button>
+            <button type="button" id="sw-jev" aria-pressed="true">jev 켜짐</button>
+            <button type="button" id="sw-narrow" aria-pressed="false">좁은 창</button>
+          </div>
+        </div>
+
+        <div class="sw-foot">
+          <a href="./index.html">목록</a>
+          <a href="./a.html">시안 A로</a>
+          <button type="button" id="sw-reset">처음부터 체험</button>
+        </div>
+      </div>
+    </aside>
+
+    <div class="toast" id="toast" hidden role="status" aria-live="polite"></div>
+    <script type="module" src="./b.js"></script>
+  </body>
+</html>

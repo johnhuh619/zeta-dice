@@ -1,0 +1,288 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>시안 A · 여백 동반형 — 운명의 주사위 인카운터</title>
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "https://unpkg.com/three@0.170.0/build/three.module.js"
+        }
+      }
+    </script>
+    <link rel="stylesheet" href="./a.css" />
+  </head>
+  <body>
+    <div class="shell" id="shell" data-narrow="false">
+      <!-- 왼쪽 여백: 제품 바깥 (심사·검토용 상태 전환기만 고정 위치로 둠) -->
+      <div class="left-gutter" aria-hidden="true"></div>
+
+      <!-- 가운데: 제타 원본 채팅 칸 (480px 유지) -->
+      <main class="chat" aria-label="제타 채팅 화면">
+        <header class="chat-head">
+          <div class="chat-head-left">
+            <span class="chat-avatar" id="chat-avatar" aria-hidden="true">다</span>
+            <div class="chat-head-meta">
+              <div class="chat-title" id="chat-title">다은</div>
+              <div class="chat-sub" id="chat-sub">택시 안 · 늦은 밤</div>
+            </div>
+          </div>
+          <div class="chat-head-right">
+            <span class="zeta-pill">Zeta Pro</span>
+            <a class="proto-switch-link" href="./b.html" title="시안 B(텍스트 게임 재구성형)와 비교">시안 B 보기</a>
+          </div>
+        </header>
+
+        <div class="chat-body" id="chat-body" aria-live="polite"></div>
+
+        <!-- 좁은 창(960px 이하 또는 시뮬레이션)일 때만 나타나는 인라인 컴팩트 바 (방향 C 폴백) -->
+        <section class="inline-bar" id="inline-bar" hidden aria-label="좁은 창 인카운터 바">
+          <div class="inline-bar-top">
+            <div class="inline-bar-status">
+              <span class="kind-dot" id="inline-dot"></span>
+              <strong id="inline-title">팽팽한 순간이에요</strong>
+              <span class="inline-sub" id="inline-sub">주사위로 넘겨 볼까요?</span>
+            </div>
+            <div class="inline-bar-actions">
+              <button type="button" class="inline-luck-btn" id="inline-luck-btn">운 걸기</button>
+              <button type="button" class="inline-skip-btn" id="inline-skip-btn">넘기기</button>
+            </div>
+          </div>
+          <div class="inline-bar-chips" id="inline-chips"></div>
+        </section>
+
+        <!-- 제타 원본 추천 답변 (그대로 유지됨을 보여 줌) -->
+        <div class="zeta-suggest" id="zeta-suggest" aria-label="제타 추천 답변">
+          <span class="zeta-suggest-label">추천 답변</span>
+          <div class="zeta-suggest-list" id="zeta-suggest-list"></div>
+        </div>
+
+        <!-- 굴린 결과가 잠겼을 때 입력창 위에 붙는 첨부 미리보기 -->
+        <div class="locked-bar" id="locked-bar" hidden>
+          <div class="locked-bar-main">
+            <span class="locked-pill" id="locked-pill">한 끗 실패 5</span>
+            <span class="locked-desc" id="locked-desc">보내면 운이 1 쌓여요 · 변경할 수 없어요</span>
+          </div>
+        </div>
+
+        <!-- 제타 입력창 + 주사위 버튼 -->
+        <div class="chat-composer">
+          <div class="composer-box" id="composer-box">
+            <textarea
+              id="attempt-input"
+              rows="2"
+              placeholder="메시지를 입력해 주세요"
+              aria-label="메시지 입력"
+            ></textarea>
+            <div class="composer-actions">
+              <button
+                type="button"
+                class="dice-btn"
+                id="chat-dice-btn"
+                aria-label="주사위 굴리기"
+                title="주사위 굴리기"
+              >
+                <span class="dice-btn-icon" id="chat-dice-icon"></span>
+                <span class="dice-btn-label" id="chat-dice-label">굴리기</span>
+              </button>
+              <button type="button" class="send-btn" id="send-btn" aria-label="메시지 보내기">
+                보내기
+              </button>
+            </div>
+          </div>
+          <div class="composer-foot">
+            <span class="composer-notice" id="composer-notice">메시지는 직접 눌러 보내요</span>
+            <span class="composer-warn" id="composer-warn" hidden></span>
+          </div>
+        </div>
+      </main>
+
+      <!-- 오른쪽 여백: 운명의 주사위 동반 패널 -->
+      <aside class="companion" id="companion" aria-label="운명의 주사위 인카운터 패널">
+        <div class="companion-inner">
+          <!-- 1. 상단 조용한 자원 바 (운 구슬 3개 + 액운 + jev 상태) -->
+          <div class="status-strip">
+            <div class="luck-group">
+              <button
+                type="button"
+                class="luck-toggle"
+                id="luck-toggle"
+                aria-pressed="false"
+                title="굴리기 전에 운을 하나 걸면 둘 중 높은 눈을 써요"
+              >
+                <span class="luck-label">운</span>
+                <span class="luck-orbs" id="luck-orbs" aria-hidden="true">
+                  <span class="orb"></span>
+                  <span class="orb"></span>
+                  <span class="orb"></span>
+                </span>
+                <span class="luck-cta" id="luck-cta">걸기</span>
+              </button>
+              <span class="curse-tag" id="curse-tag" hidden>액운</span>
+            </div>
+            <div class="jev-indicator" id="jev-indicator" data-on="true">
+              <span class="jev-dot" aria-hidden="true"></span>
+              <span id="jev-text">자동 감지 켜짐</span>
+            </div>
+          </div>
+
+          <!-- 2. 인카운터 / 결과 결산 / 판단 중 카드 (평소엔 숨겨져 방해 없음) -->
+          <section class="enc-card" id="enc-card" hidden aria-live="polite">
+            <div class="enc-card-head">
+              <div class="enc-kind-pill" id="enc-kind-pill">
+                <span class="kind-dot" id="enc-kind-dot"></span>
+                <span id="enc-kind-name">대립</span>
+              </div>
+              <button type="button" class="enc-dismiss" id="enc-dismiss">넘기기</button>
+            </div>
+
+            <h2 class="enc-title" id="enc-title">팽팽한 순간이에요</h2>
+            <p class="enc-prompt" id="enc-prompt">쉽게 넘어가지 않을 것 같아요. 주사위에 맡겨 볼까요?</p>
+
+            <!-- 운 / 액운 예고 띠 -->
+            <div class="modifier-banner" id="modifier-banner" hidden></div>
+
+            <!-- 시도 힌트 방향 칩 (인카운터 대기/작성 중에만 표시) -->
+            <div class="enc-chips-wrap" id="enc-chips-wrap">
+              <div class="enc-chips-label">막히면 방향을 골라 적어 보세요</div>
+              <div class="enc-chips" id="enc-chips"></div>
+              <div class="enc-suggest-tip">제타의 추천 답변을 눌러 바로 굴려도 돼요</div>
+            </div>
+
+            <!-- 굴림 완료 후 잠금 요약 -->
+            <div class="enc-result-box" id="enc-result-box" hidden>
+              <div class="enc-result-row">
+                <span class="enc-result-num" id="enc-result-num">5</span>
+                <div class="enc-result-text">
+                  <div class="enc-result-label" id="enc-result-label">한 끗 실패</div>
+                  <div class="enc-result-sub" id="enc-result-sub">주사위가 조금 모자랐어요 · 보내면 운 +1</div>
+                </div>
+              </div>
+              <div class="enc-result-meta" id="enc-result-meta" hidden></div>
+              <div class="enc-result-next" id="enc-result-next">
+                결과가 잠겼어요. 가운데 입력창에서 직접 보내 주세요
+              </div>
+            </div>
+
+            <!-- 답변 도착 뒤 결산 영역 -->
+            <div class="enc-settled-box" id="enc-settled-box" hidden>
+              <div class="enc-settled-head">
+                <span class="enc-settled-badge" id="enc-settled-badge">한 끗 실패 5</span>
+                <span class="enc-settled-delta" id="enc-settled-delta" hidden>운 +1</span>
+              </div>
+              <p class="enc-settled-copy" id="enc-settled-copy">실패했지만 운이 1 쌓였어요</p>
+              <div class="enc-settled-actions">
+                <button type="button" class="enc-ok-btn" id="enc-ok-btn">확인했어요</button>
+              </div>
+            </div>
+          </section>
+
+          <!-- jev 판단 중 / 답변 대기 중 조용한 한 줄 -->
+          <div class="quiet-pulse" id="quiet-pulse" hidden>
+            <span class="pulse-dot" aria-hidden="true"></span>
+            <span id="quiet-pulse-text">장면을 살피고 있어요</span>
+          </div>
+
+          <!-- 3. 3D 연타 주사위 판 (../dice-click/stage-click.js 연동) -->
+          <section class="dice-dock" id="dice-dock" data-mode="compact" data-cursed="false" aria-label="주사위 판">
+            <div class="dice-flash" id="dice-flash" aria-hidden="true"></div>
+            <div class="dice-stage-shell" id="dice-stage-shell">
+              <div class="dice-stage" id="dice-stage"></div>
+              <div class="dice-verdict" id="dice-verdict" hidden>
+                <span class="dice-verdict-num" id="dice-verdict-num">9</span>
+                <span class="dice-verdict-label" id="dice-verdict-label">성공</span>
+              </div>
+              <button
+                type="button"
+                class="dice-pad"
+                id="dice-pad"
+                aria-label="주사위 굴리기. 누를 때마다 다시 돌고, 손을 떼면 결과가 나와요"
+              ></button>
+            </div>
+            <div class="dice-dock-info">
+              <div class="dice-dock-state" id="dice-dock-state">언제든 굴릴 수 있어요</div>
+              <div class="dice-dock-hint" id="dice-dock-hint">
+                시도를 적고 눌러 주세요. 여러 번 눌러도 돼요
+              </div>
+            </div>
+          </section>
+
+          <!-- 4. 접히는 이 방의 여정 기록 -->
+          <section class="journey" id="journey" aria-label="이 방의 여정 기록">
+            <button
+              type="button"
+              class="journey-toggle"
+              id="journey-toggle"
+              aria-expanded="false"
+            >
+              <span class="journey-title">이 방의 여정</span>
+              <span class="journey-count" id="journey-count">기록 없음</span>
+              <span class="journey-chevron" aria-hidden="true"></span>
+            </button>
+            <ol class="journey-list" id="journey-list" hidden></ol>
+          </section>
+        </div>
+      </aside>
+    </div>
+
+    <!-- 시안 바깥: 왼쪽 아래 고정 상태 전환기 (제품에는 없는 검토용 조작부) -->
+    <aside class="switcher" id="switcher" data-collapsed="false" aria-label="시안 상태 전환기">
+      <div class="switcher-head">
+        <div>
+          <div class="switcher-title">시안 A 상태 전환기</div>
+          <div class="switcher-sub">제품 바깥 · 화면 상태를 바로 바꿔 봐요</div>
+        </div>
+        <button type="button" class="switcher-collapse" id="switcher-collapse" aria-expanded="true">
+          접기
+        </button>
+      </div>
+
+      <div class="switcher-body" id="switcher-body">
+        <div class="sw-group">
+          <div class="sw-label">장면과 단계</div>
+          <div class="sw-grid">
+            <button type="button" data-preset="idle">평소 (없음)</button>
+            <button type="button" data-preset="crisis">인카운터 · 위기</button>
+            <button type="button" data-preset="conflict" aria-pressed="true">인카운터 · 대립</button>
+            <button type="button" data-preset="opportunity">인카운터 · 기회</button>
+            <button type="button" data-preset="drafting">시도 쓰는 중</button>
+            <button type="button" data-preset="rolling">굴리는 중</button>
+            <button type="button" data-preset="settled">답변 도착·결산</button>
+          </div>
+        </div>
+
+        <div class="sw-group">
+          <div class="sw-label">굴림 결과 (여섯 등급)</div>
+          <div class="sw-grid sw-grid-3">
+            <button type="button" data-face-preset="12">12 대성공</button>
+            <button type="button" data-face-preset="9">9 성공</button>
+            <button type="button" data-face-preset="7">7 겨우 성공</button>
+            <button type="button" data-face-preset="5">5 한 끗 실패</button>
+            <button type="button" data-face-preset="3">3 실패</button>
+            <button type="button" data-face-preset="1">1 대실패</button>
+          </div>
+        </div>
+
+        <div class="sw-group">
+          <div class="sw-label">조건과 환경</div>
+          <div class="sw-toggles">
+            <button type="button" id="sw-luck" aria-pressed="false">운 건 상태</button>
+            <button type="button" id="sw-curse" aria-pressed="false">액운 붙음</button>
+            <button type="button" id="sw-jev" aria-pressed="true">jev 켜짐</button>
+            <button type="button" id="sw-narrow" aria-pressed="false">좁은 창</button>
+          </div>
+        </div>
+
+        <div class="sw-foot">
+          <a href="./index.html">목록</a>
+          <a href="./b.html">시안 B로</a>
+          <button type="button" id="sw-reset">처음부터 체험</button>
+        </div>
+      </div>
+    </aside>
+
+    <div class="toast" id="toast" hidden role="status" aria-live="polite"></div>
+    <script type="module" src="./a.js"></script>
+  </body>
+</html>
