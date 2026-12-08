@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { insertVerdict } from '../src/frame/insert-verdict';
+import { insertVerdict, removeVerdicts } from '../src/frame/insert-verdict';
 import { loadSnapshot } from './dom-fixture';
 
 const VERDICT = '[판정: 이 시도는 성공한다.]';
@@ -33,6 +33,20 @@ describe('지문 삽입', () => {
     textarea().value = `문을 연다 ${VERDICT}`;
     await expect(insertVerdict(document, VERDICT)).resolves.toBe('inserted');
     expect(textarea().value).toBe(`문을 연다 ${VERDICT}`);
+  });
+
+  it('지난 지문이 남아 있으면 걷어 내고 이번 지문 하나만 붙여요', async () => {
+    const appValue = controlledTextarea(() => true);
+    textarea().value = '문을 연다 [판정: 이 시도는 실패한다.] [판정: 이 시도는 실패한다. 게다가 상황이 전보다 나빠진다.]';
+    await expect(insertVerdict(document, VERDICT)).resolves.toBe('inserted');
+    expect(appValue()).toBe('문을 연다 ' + VERDICT);
+  });
+
+  it('판정을 내려놓으면 입력창의 지문을 걷어 내요', async () => {
+    const appValue = controlledTextarea(() => true);
+    textarea().value = '문을 연다 ' + VERDICT;
+    await removeVerdicts(document);
+    expect(appValue()).toBe('문을 연다');
   });
 
   it('앱이 받아들이지 않으면 클립보드에 복사해요', async () => {

@@ -17,7 +17,7 @@ import { isBlankAttempt } from '../core/verdict';
 import type { RollReply } from '../messages';
 import { removeBadges, scanBadges, type FoundVerdict } from './badges';
 import { ensureDiceButton, removeDiceButtons } from './dice-button';
-import { insertVerdict } from './insert-verdict';
+import { insertVerdict, removeVerdicts } from './insert-verdict';
 import { announceText, type PanelView, type ResultStatus } from './panel-view';
 import { RollPanel, type PanelAction } from './roll-panel';
 import { watchSends, type PendingVerdict } from './send-watch';
@@ -221,6 +221,8 @@ export class DiceApp {
         this.confirmDrop = false;
         this.mode = 'ready';
         this.render();
+        // 내려놓은 판정의 지문이 입력창에 남지 않게 걷어 냅니다.
+        void removeVerdicts(this.doc).then(() => this.render());
         return this.save();
     }
   }

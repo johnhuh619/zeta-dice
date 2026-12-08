@@ -280,7 +280,20 @@
     return { value: `${text} ${verdict}`, caret: text.length };
   }
   function isBlankAttempt(text) {
-    return text.trim() === "";
+    return stripVerdicts(text).trim() === "";
+  }
+  function stripVerdicts(text) {
+    const matches = findVerdicts(text);
+    if (matches.length === 0) return text;
+    let kept = "";
+    let from = 0;
+    for (const match of matches) {
+      if (match.start < from) continue;
+      const cut = match.start > from && text[match.start - 1] === " " ? match.start - 1 : match.start;
+      kept += text.slice(from, cut);
+      from = match.end;
+    }
+    return (kept + text.slice(from)).trimEnd();
   }
   function findVerdicts(text) {
     const matches = [];
@@ -599,7 +612,8 @@ svg { width: 20px; height: 20px; }
   var insertWithExecCommand = (textarea, value) => {
     textarea.focus();
     textarea.select();
-    if (!textarea.ownerDocument.execCommand("insertText", false, value)) {
+    const done = value === "" ? textarea.ownerDocument.execCommand("delete") : textarea.ownerDocument.execCommand("insertText", false, value);
+    if (!done) {
       throw new Error("insertText를 쓸 수 없어요");
     }
   };
@@ -609,11 +623,11 @@ svg { width: 20px; height: 20px; }
     const first = findTextarea(doc);
     if (!first || first.disabled || first.readOnly) return copyToClipboard(doc, verdict);
     const original = first.value;
-    if (original.includes(verdict)) {
-      placeCaret(first, Math.max(0, original.indexOf(verdict) - 1));
+    const { value, caret } = appendVerdict(stripVerdicts(original), verdict);
+    if (original === value) {
+      placeCaret(first, caret);
       return "inserted";
     }
-    const { value, caret } = appendVerdict(original, verdict);
     for (const strategy of STRATEGIES) {
       const textarea = findTextarea(doc);
       if (!textarea) break;
@@ -629,6 +643,24 @@ svg { width: 20px; height: 20px; }
       }
     }
     return copyToClipboard(doc, verdict);
+  }
+  async function removeVerdicts(doc) {
+    await waitForComposition();
+    const first = findTextarea(doc);
+    if (!first || first.disabled || first.readOnly) return;
+    const value = stripVerdicts(first.value);
+    if (value === first.value) return;
+    for (const strategy of STRATEGIES) {
+      const textarea = findTextarea(doc);
+      if (!textarea) return;
+      try {
+        strategy(textarea, value);
+      } catch {
+        continue;
+      }
+      await sleep(HOLD_CHECK_MS);
+      if (findTextarea(doc)?.value === value) return;
+    }
   }
   async function valueHolds(doc, verdict) {
     await sleep(HOLD_CHECK_MS);
@@ -1328,6 +1360,7 @@ button:disabled { cursor: default; opacity: 0.4; }
           this.confirmDrop = false;
           this.mode = "ready";
           this.render();
+          void removeVerdicts(this.doc).then(() => this.render());
           return this.save();
       }
     }

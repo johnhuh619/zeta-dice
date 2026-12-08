@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { ANSWERS } from '../src/core/dice-table';
-import { appendVerdict, containsVerdict, findVerdicts, isBlankAttempt } from '../src/core/verdict';
+import { ANSWERS, VERDICT_CLEAN, VERDICT_FAIL, VERDICT_OPEN } from '../src/core/dice-table';
+import { appendVerdict, containsVerdict, findVerdicts, isBlankAttempt, stripVerdicts } from '../src/core/verdict';
 
 const yes = ANSWERS.find((a) => a.id === 'yes')!;
 const no = ANSWERS.find((a) => a.id === 'no')!;
@@ -21,6 +21,24 @@ describe('지문 붙이기', () => {
 });
 
 describe('지문 찾기', () => {
+  it('지문만 남은 글은 빈 시도로 봐요', () => {
+    expect(isBlankAttempt(VERDICT_FAIL)).toBe(true);
+    expect(isBlankAttempt(' ' + VERDICT_FAIL + ' ' + VERDICT_CLEAN)).toBe(true);
+    expect(isBlankAttempt('문을 연다 ' + VERDICT_FAIL)).toBe(false);
+  });
+
+  it('지문을 걷어 내면 유저가 쓴 글만 남아요', () => {
+    expect(stripVerdicts('문을 연다 ' + VERDICT_FAIL)).toBe('문을 연다');
+    expect(stripVerdicts('문을 연다 ' + VERDICT_FAIL + ' ' + VERDICT_OPEN + ' ' + VERDICT_CLEAN)).toBe('문을 연다');
+    expect(stripVerdicts('문을 연다 ' + VERDICT_FAIL + ' 그리고 웃는다')).toBe('문을 연다 그리고 웃는다');
+    expect(stripVerdicts('[판정: 이 시도는 성공한다.]')).toBe('');
+  });
+
+  it('지문이 없으면 글을 그대로 둬요', () => {
+    expect(stripVerdicts('문을 연다  ')).toBe('문을 연다  ');
+    expect(stripVerdicts('[판정: 내가 쓴 글]')).toBe('[판정: 내가 쓴 글]');
+  });
+
   it('지금 지문 세 가지를 모두 찾아요', () => {
     expect(new Set(ANSWERS.map((a) => a.verdict)).size).toBe(3);
     expect(findVerdicts(`앞 ${yes.verdict} 뒤`).map((m) => m.answer.id)).toEqual(['yes']);

@@ -239,6 +239,23 @@ check(room.history.at(-1)?.outcome === 'dropped', '기록에 내려놓은 굴림
 await page.keyboard.press('Escape');
 await page.evaluate(() => window.__harness.setInputMode('all'));
 
+section('내려놓고 다시 굴려도 지문은 하나만');
+const countVerdicts = async () => ((await textarea.inputValue()).match(/\[판정:/g) ?? []).length;
+await textarea.fill('*문을 살짝 밀어 본다.*');
+await rollWith(3);
+check((await countVerdicts()) === 1, '굴리면 지문이 하나 붙어요');
+await panel.locator('[data-action="ask-drop"]').click();
+await panel.locator('[data-action="drop"]').click();
+await page.waitForTimeout(400);
+check((await textarea.inputValue()) === '*문을 살짝 밀어 본다.*', '내려놓으면 입력창의 지문이 걷히고 쓴 글만 남아요', await textarea.inputValue());
+await rollWith(9);
+check((await textarea.inputValue()) === '*문을 살짝 밀어 본다.* ' + VERDICT.clean, '다시 굴리면 새 지문 하나만 붙어요', await textarea.inputValue());
+await panel.locator('[data-action="ask-drop"]').click();
+await panel.locator('[data-action="drop"]').click();
+await page.waitForTimeout(400);
+await page.keyboard.press('Escape');
+await textarea.fill('');
+
 section('새로고침해도 결과가 잠겨 있어요');
 await textarea.fill('*몰래 쪽지를 건넨다.*');
 await rollWith(9);

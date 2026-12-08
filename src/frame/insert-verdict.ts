@@ -1,4 +1,4 @@
-import { appendVerdict } from '../core/verdict';
+import { appendVerdict, stripVerdicts } from '../core/verdict';
 import { findTextarea } from '../zeta/selectors';
 
 /**
@@ -29,7 +29,8 @@ const insertWithExecCommand: Strategy = (textarea, value) => {
   textarea.focus();
   textarea.select();
   // 전체를 선택하고 새 값으로 바꿉니다. 1번이 DOM에만 남긴 값이 있어도 겹치지 않습니다.
-  if (!textarea.ownerDocument.execCommand('insertText', false, value)) {
+  const done = value === '' ? textarea.ownerDocument.execCommand('delete') : textarea.ownerDocument.execCommand('insertText', false, value);
+  if (!done) {
     throw new Error('insertText를 쓸 수 없어요');
   }
 };
@@ -42,11 +43,12 @@ export async function insertVerdict(doc: Document, verdict: string): Promise<Ins
   if (!first || first.disabled || first.readOnly) return copyToClipboard(doc, verdict);
 
   const original = first.value;
-  if (original.includes(verdict)) {
-    placeCaret(first, Math.max(0, original.indexOf(verdict) - 1));
+  // 지난 지문이 남아 있으면 걷어 내고 이번 지문 하나만 붙입니다. 한 메시지에는 판정이 하나만 들어갑니다.
+  const { value, caret } = appendVerdict(stripVerdicts(original), verdict);
+  if (original === value) {
+    placeCaret(first, caret);
     return 'inserted';
   }
-  const { value, caret } = appendVerdict(original, verdict);
   for (const strategy of STRATEGIES) {
     const textarea = findTextarea(doc);
     if (!textarea) break;
@@ -62,6 +64,29 @@ export async function insertVerdict(doc: Document, verdict: string): Promise<Ins
     }
   }
   return copyToClipboard(doc, verdict);
+}
+
+/**
+ * 입력창에 남은 지문을 걷어 냅니다. 판정을 내려놓았을 때 부릅니다.
+ * 걷어 내지 못해도 괜찮습니다. 다음에 굴릴 때 insertVerdict가 다시 걷어 냅니다.
+ */
+export async function removeVerdicts(doc: Document): Promise<void> {
+  await waitForComposition();
+  const first = findTextarea(doc);
+  if (!first || first.disabled || first.readOnly) return;
+  const value = stripVerdicts(first.value);
+  if (value === first.value) return;
+  for (const strategy of STRATEGIES) {
+    const textarea = findTextarea(doc);
+    if (!textarea) return;
+    try {
+      strategy(textarea, value);
+    } catch {
+      continue;
+    }
+    await sleep(HOLD_CHECK_MS);
+    if (findTextarea(doc)?.value === value) return;
+  }
 }
 
 /** 잠시 뒤에도 (다시 그려졌을 수 있는) 입력창에 지문이 남아 있는지 봅니다. */

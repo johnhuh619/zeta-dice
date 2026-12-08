@@ -567,7 +567,8 @@ function createProceduralEnvMap(renderer, themeKey) {
     tempMats.push(m);
   }
 
-  const rt = pmrem.fromScene(envScene, 0.045);
+  // 흐림 값이 0.04를 넘으면 three.js가 표본 수 한도를 넘는다는 경고를 콘솔에 남긴다.
+  const rt = pmrem.fromScene(envScene, 0.04);
   pmrem.dispose();
   tempGeos.forEach((g) => g.dispose());
   tempMats.forEach((m) => m.dispose());

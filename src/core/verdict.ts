@@ -18,9 +18,28 @@ export function appendVerdict(text: string, verdict: string): { value: string; c
   return { value: `${text} ${verdict}`, caret: text.length };
 }
 
-/** 시도가 비어 있으면 굴리지 않습니다. */
+/** 시도가 비어 있으면 굴리지 않습니다. 지문만 남아 있는 글도 빈 시도입니다. */
 export function isBlankAttempt(text: string): boolean {
-  return text.trim() === '';
+  return stripVerdicts(text).trim() === '';
+}
+
+/**
+ * 글에서 지문을 모두 걷어 내고 유저가 쓴 글만 돌려줍니다. 지문 앞의 공백 한 칸도 함께 걷습니다.
+ * 판정을 내려놓고 다시 굴리면 지난 지문이 입력창에 남는데, 그 위에 새 지문을 또 붙이면
+ * 한 메시지에 성공과 실패가 함께 들어갑니다. 그래서 붙이기 전에 먼저 걷어 냅니다.
+ */
+export function stripVerdicts(text: string): string {
+  const matches = findVerdicts(text);
+  if (matches.length === 0) return text;
+  let kept = '';
+  let from = 0;
+  for (const match of matches) {
+    if (match.start < from) continue;
+    const cut = match.start > from && text[match.start - 1] === ' ' ? match.start - 1 : match.start;
+    kept += text.slice(from, cut);
+    from = match.end;
+  }
+  return (kept + text.slice(from)).trimEnd();
 }
 
 /**
