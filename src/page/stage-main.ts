@@ -1,9 +1,10 @@
 import type { StageState } from '../core/stage-state';
 import type { ExtMessage, PlayReply, StageReady } from '../messages';
+import { EncounterFx } from './encounter-fx';
 import { StageController, type Send } from './stage-controller';
 import { layoutFor, type StageLayout } from './stage-layout';
 import { loadStageLib } from './stage-loader';
-import { MarginStageView } from './stage-view';
+import { ENCOUNTER_FRESH_MS, MarginStageView } from './stage-view';
 
 /**
  * 바깥 페이지의 오른쪽 여백에 주사위 판을 올리고, 채팅 프레임과 메시지를 주고받습니다.
@@ -11,6 +12,8 @@ import { MarginStageView } from './stage-view';
  * 판은 프레임이 방의 상태를 알려 왔고 여백이 충분히 넓을 때만 만듭니다.
  * 만들 수 없으면(창이 좁음, WebGL 없음, 묶음을 못 읽음) 프레임에 준비되지 않았다고 답하고,
  * 프레임은 예전처럼 패널 안에서 숫자를 굴립니다. 판이 없어도 기능은 모두 동작합니다.
+ *
+ * 인카운터의 등장 연출은 판과 따로 움직입니다. 판이 없는 좁은 창에서도 화면을 한 번 지나갑니다.
  */
 
 const SOUND_KEY = 'stage-sound';
@@ -42,6 +45,9 @@ export function startStage(doc: Document = document): StageHandle {
   /** 한 번 실패하면(WebGL 없음 등) 이 페이지에서는 다시 시도하지 않습니다. */
   let failed = false;
   let building = false;
+  const fx = new EncounterFx(doc);
+  /** 등장 연출을 이미 보여 준 인카운터의 id. 같은 인카운터로 두 번 틀지 않습니다. */
+  let playedEncounter: string | null = null;
 
   const send: Send = <T>(message: ExtMessage) => {
     try {
@@ -52,6 +58,16 @@ export function startStage(doc: Document = document): StageHandle {
     }
   };
   const hello = (ready: boolean) => void send({ type: 'stage-hello', ready });
+
+  /** 방금 뜬 인카운터면 등장 연출을 한 번 틀고, 인카운터가 사라졌으면 남은 연출을 거둡니다. */
+  function followEncounter(): void {
+    const encounter = state?.encounter ?? null;
+    if (!encounter) return fx.stop();
+    if (encounter.id === playedEncounter) return;
+    playedEncounter = encounter.id;
+    // 새로고침 뒤에 되살린 인카운터는 조용히 판에만 보여 줍니다.
+    if (Date.now() - encounter.raisedAt <= ENCOUNTER_FRESH_MS) fx.play(encounter.kind);
+  }
 
   function measure(): StageLayout | null {
     if (!settingsLoaded || !stageOn) return null;
@@ -94,6 +110,7 @@ export function startStage(doc: Document = document): StageHandle {
           view?.setCoach(false);
           void chrome.storage.local.set({ [ROLLED_KEY]: true }).catch(() => {});
         },
+        dismissEncounter: () => void send({ type: 'stage-dismiss' }),
       });
     } catch {
       failed = true;
@@ -129,9 +146,12 @@ export function startStage(doc: Document = document): StageHandle {
         state = message.state;
         refresh();
         controller?.setState(state);
+        followEncounter();
         sendResponse({ ready: controller !== null } satisfies StageReady);
       } else if (message?.type === 'dice-rolled') {
         sendResponse({ accepted: controller?.playFromPanel(message.roll) ?? false } satisfies PlayReply);
+      } else if (message?.type === 'dice-fx-skip') {
+        fx.stop();
       }
     });
     void chrome.storage.local
@@ -163,6 +183,7 @@ export function startStage(doc: Document = document): StageHandle {
     leave() {
       state = null;
       controller?.setState(null);
+      fx.stop();
     },
   };
 }

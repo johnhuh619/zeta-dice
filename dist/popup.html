@@ -23,6 +23,20 @@
           <span class="thumb"></span>
         </button>
       </div>
+      <div class="option option-encounter">
+        <div>
+          <p class="option-name">인카운터</p>
+          <p id="encounter-state" class="state"></p>
+          <p id="encounter-last" class="state" hidden></p>
+        </div>
+        <button id="encounter-toggle" class="switch" type="button" role="switch" aria-checked="false" aria-label="인카운터 켜기">
+          <span class="thumb"></span>
+        </button>
+        <label id="encounter-key-row" class="key-row" hidden>
+          <span>판단 모델(jev)의 키</span>
+          <input id="encounter-key" type="password" autocomplete="off" spellcheck="false" placeholder="키를 붙여 넣어 주세요" />
+        </label>
+      </div>
       <section aria-labelledby="rules-title">
         <h2 id="rules-title">12면체 주사위 하나로 판정해요</h2>
         <ol id="rules"></ol>

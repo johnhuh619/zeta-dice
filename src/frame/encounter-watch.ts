@@ -1,0 +1,274 @@
+import {
+  beginTurn,
+  decideKind,
+  emptyEncounter,
+  endEncounter,
+  normalizeEncounter,
+  raiseEncounter,
+  type ActiveEncounter,
+  type EncounterState,
+  type JudgeScores,
+} from '../core/encounter';
+import { findVerdicts } from '../core/verdict';
+import type { ExtMessage, JudgeReply } from '../messages';
+import { isSavedMessageKey, isUserMessage, listMessageItems, messageIndex, messageKey, messageText } from '../zeta/selectors';
+
+/**
+ * 캐릭터의 답변이 도착할 때마다 승부처인지 물어보고, 인카운터를 띄우거나 거두는 일을 맡습니다.
+ * 규칙은 core/encounter.ts에 있고, 여기서는 화면에서 답변을 읽고 그 결과를 저장소에 옮깁니다.
+ *
+ * 꺼져 있으면(기본값) 아무것도 읽지 않고 아무것도 보내지 않습니다.
+ * 켜져 있어도 보내는 것은 방금 도착한 캐릭터의 답변 글 하나뿐입니다. 유저의 글과 지난 대화는 보내지 않습니다.
+ */
+
+/** 팝업의 인카운터 스위치. 기본은 꺼짐입니다. */
+export const ENCOUNTER_ENABLED_KEY = 'encounter-enabled';
+export const encounterKey = (roomId: string) => 'enc:' + roomId;
+/** 답변이 다 나온 뒤 이만큼 그대로면 끝난 것으로 봅니다. 덜 나온 문장으로 묻지 않으려는 것입니다. */
+export const SETTLE_MS = 600;
+
+/** 화면의 마지막 캐릭터 턴. 내 메시지 뒤에 이어진 캐릭터 말풍선들을 한 턴으로 봅니다. */
+export interface TurnView {
+  /** 턴의 첫 말풍선의 번호(data-index) */
+  id: string;
+  /** 턴의 마지막 말풍선의 data-key */
+  tailKey: string;
+  text: string;
+  /** 아직 생성 중인 말풍선이 있는지 */
+  live: boolean;
+}
+
+export type Tail =
+  | { kind: 'empty' }
+  | { kind: 'user'; index: number; text: string }
+  | { kind: 'character'; index: number; turn: TurnView };
+
+/** 화면에 있는 말풍선 가운데 가장 마지막 것이 누구의 것인지 읽습니다. */
+export function readTail(doc: ParentNode): Tail {
+  const items = listMessageItems(doc)
+    .filter((item) => messageIndex(item) >= 0)
+    .sort((a, b) => messageIndex(a) - messageIndex(b));
+  const last = items[items.length - 1];
+  if (!last) return { kind: 'empty' };
+  if (isUserMessage(last)) return { kind: 'user', index: messageIndex(last), text: messageText(last) };
+  const group: HTMLElement[] = [];
+  for (let i = items.length - 1; i >= 0; i--) {
+    const item = items[i] as HTMLElement;
+    const next = group[0];
+    // 내 메시지를 만나거나, 가상 목록이 사이의 말풍선을 걷어 번호가 건너뛰면 거기까지가 한 턴입니다.
+    if (isUserMessage(item) || (next && messageIndex(next) - messageIndex(item) !== 1)) break;
+    group.unshift(item);
+  }
+  const first = group[0] as HTMLElement;
+  return {
+    kind: 'character',
+    index: messageIndex(last),
+    turn: {
+      id: String(messageIndex(first)),
+      tailKey: messageKey(last),
+      text: group.map(messageText).filter(Boolean).join('\n'),
+      live: group.some((item) => !isSavedMessageKey(messageKey(item))),
+    },
+  };
+}
+
+export interface EncounterHost {
+  doc: Document;
+  /** 판단 모델에 묻습니다. 답을 얻지 못했으면 null입니다. */
+  judge(text: string): Promise<JudgeScores | null>;
+  /** 지금 권해도 되는지. 유저가 이미 쓰기 시작했거나 보내지 않은 판정이 있으면 방해하지 않습니다. */
+  quiet(): boolean;
+  /** 보여 줄 인카운터가 바뀌었습니다. 화면을 맞춰 주세요. */
+  changed(): void;
+  load(roomId: string): Promise<unknown>;
+  save(roomId: string, state: EncounterState): Promise<void>;
+  now?: () => number;
+}
+
+export class EncounterWatch {
+  private enabled = false;
+  private roomId: string | null = null;
+  private state: EncounterState = emptyEncounter();
+  /** 방의 상태를 다 읽기 전에는 화면을 보지 않습니다. */
+  private loaded = false;
+  /** 생성 중인 모습을 본 턴. 방에 들어왔을 때 이미 있던 답변은 묻지 않습니다. */
+  private liveTurnId: string | null = null;
+  /** 다 나온 것처럼 보여 기다리는 중인 답변 */
+  private candidate: { tailKey: string; text: string } | null = null;
+  private timer: ReturnType<typeof setTimeout> | undefined;
+  /** 판단을 기다리는 중인 답변의 data-key */
+  private asking: string | null = null;
+  /** 떠 있는 인카운터의 답변이 지금 화면의 마지막 답변인지 */
+  private onScreen = false;
+  private readonly ownWrites = new Set<string>();
+
+  constructor(private readonly host: EncounterHost) {}
+
+  /** 지금 화면에 보여 줄 인카운터. 없으면 null입니다. */
+  current(): ActiveEncounter | null {
+    return this.enabled && this.onScreen ? this.state.active : null;
+  }
+
+  setEnabled(on: boolean): void {
+    if (on === this.enabled) return;
+    this.enabled = on;
+    this.cancelWaiting();
+    // 끄면 떠 있던 것을 거둡니다. 쉬는 턴 수는 건드리지 않습니다.
+    if (!on && this.state.active) this.finish('gone');
+    else this.host.changed();
+    if (on) this.observe();
+  }
+
+  async setRoom(roomId: string | null): Promise<void> {
+    this.roomId = roomId;
+    this.loaded = false;
+    this.cancelWaiting();
+    this.liveTurnId = null;
+    this.onScreen = false;
+    this.state = emptyEncounter();
+    if (!roomId) return;
+    const stored = await this.host.load(roomId);
+    if (this.roomId !== roomId) return;
+    this.state = normalizeEncounter(stored);
+    this.loaded = true;
+    this.observe();
+  }
+
+  /** 다른 탭에서 이 방의 상태가 바뀌었습니다. */
+  onStored(key: string, value: unknown): void {
+    if (!this.roomId || key !== encounterKey(this.roomId)) return;
+    if (this.ownWrites.delete(JSON.stringify(value))) return;
+    this.state = normalizeEncounter(value);
+    this.observe();
+    this.host.changed();
+  }
+
+  /** 화면이 바뀔 때마다 불립니다. 여러 번 불러도 결과가 같아야 합니다. */
+  observe(): void {
+    if (!this.enabled || !this.roomId || !this.loaded) return;
+    const tail = readTail(this.host.doc);
+    this.followActive(tail);
+    if (tail.kind !== 'character') return this.clearCandidate();
+    const turn = tail.turn;
+    if (turn.live) {
+      this.liveTurnId = turn.id;
+      return this.clearCandidate();
+    }
+    if (turn.id !== this.liveTurnId) return this.clearCandidate();
+    if (this.candidate?.tailKey === turn.tailKey && this.candidate.text === turn.text) return;
+    this.clearCandidate();
+    this.candidate = { tailKey: turn.tailKey, text: turn.text };
+    this.timer = setTimeout(() => this.settle(), SETTLE_MS);
+  }
+
+  /** 유저가 메시지를 보냈습니다. 떠 있던 인카운터는 여기서 끝납니다. */
+  userSent(text: string): void {
+    if (!this.state.active) return;
+    this.finish(findVerdicts(text).length > 0 ? 'rolled' : 'ignored');
+  }
+
+  /** 넘기기를 눌렀습니다. 그냥 보낸 것과 같이 셉니다. */
+  dismiss(): void {
+    if (this.state.active) this.finish('ignored');
+  }
+
+  /* ---------- 안에서 쓰는 것 ---------- */
+
+  /** 떠 있는 인카운터가 아직 마지막 답변의 것인지 확인하고, 아니면 거둡니다. */
+  private followActive(tail: Tail): void {
+    const active = this.state.active;
+    if (!active) {
+      this.onScreen = false;
+      return;
+    }
+    if (tail.kind === 'empty') return; // 말풍선이 아직 그려지지 않았습니다.
+    if (tail.kind === 'user') {
+      // 보내는 순간을 놓쳤습니다(다른 기기에서 보냈거나 추천 답변을 눌렀습니다). 보낸 글을 보고 판단합니다.
+      return this.finish(findVerdicts(tail.text).length > 0 ? 'rolled' : 'ignored');
+    }
+    if (tail.turn.tailKey === active.tailKey) {
+      if (!this.onScreen) {
+        this.onScreen = true;
+        this.host.changed();
+      }
+      return;
+    }
+    // 답변을 다시 생성하는 중이면 잠깐 숨기고, 다른 답변으로 굳었으면 거둡니다.
+    if (tail.turn.live) {
+      if (this.onScreen) {
+        this.onScreen = false;
+        this.host.changed();
+      }
+      return;
+    }
+    this.finish('gone');
+  }
+
+  private async settle(): Promise<void> {
+    const waited = this.candidate;
+    this.candidate = null;
+    const roomId = this.roomId;
+    const tail = readTail(this.host.doc);
+    if (!waited || !roomId || !this.enabled || tail.kind !== 'character') return;
+    const turn = tail.turn;
+    if (turn.live || turn.tailKey !== waited.tailKey || turn.text !== waited.text) return this.observe();
+
+    const begun = beginTurn(this.state, { id: turn.id, tailKey: turn.tailKey });
+    if (begun.state !== this.state) {
+      this.state = begun.state;
+      this.onScreen = false;
+      void this.save();
+      this.host.changed();
+    }
+    if (!begun.ask || turn.text === '' || !this.host.quiet()) return;
+
+    this.asking = turn.tailKey;
+    const scores = await this.host.judge(turn.text);
+    if (this.asking !== turn.tailKey || this.roomId !== roomId) return;
+    this.asking = null;
+    const kind = scores ? decideKind(scores) : null;
+    if (!kind || !this.enabled) return;
+    // 답을 기다리는 사이에 유저가 쓰기 시작했거나 답변이 바뀌었으면 띄우지 않습니다.
+    const now = readTail(this.host.doc);
+    if (now.kind !== 'character' || now.turn.tailKey !== turn.tailKey || !this.host.quiet()) return;
+    const at = (this.host.now ?? Date.now)();
+    this.state = raiseEncounter(this.state, { id: at.toString(36) + '-' + turn.id, kind, raisedAt: at });
+    this.onScreen = this.state.active !== null;
+    void this.save();
+    this.host.changed();
+  }
+
+  private finish(how: 'rolled' | 'ignored' | 'gone'): void {
+    this.state = endEncounter(this.state, how);
+    this.onScreen = false;
+    void this.save();
+    this.host.changed();
+  }
+
+  private clearCandidate(): void {
+    clearTimeout(this.timer);
+    this.candidate = null;
+  }
+
+  private cancelWaiting(): void {
+    this.clearCandidate();
+    this.asking = null;
+  }
+
+  private async save(): Promise<void> {
+    if (!this.roomId) return;
+    this.ownWrites.add(JSON.stringify(this.state));
+    await this.host.save(this.roomId, this.state);
+  }
+}
+
+/** 백그라운드에 판단을 부탁합니다. 키가 없거나, 늦거나, 실패하면 null입니다. */
+export async function askBackground(text: string): Promise<JudgeScores | null> {
+  try {
+    const message: ExtMessage = { type: 'encounter-judge', text };
+    const reply = (await chrome.runtime.sendMessage(message)) as JudgeReply | undefined;
+    return reply?.ok ? reply.scores : null;
+  } catch {
+    return null;
+  }
+}

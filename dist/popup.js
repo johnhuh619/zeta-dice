@@ -100,13 +100,44 @@
     }
   ];
 
+  // src/core/encounter.ts
+  var ENCOUNTER_COPY = {
+    crisis: {
+      word: "위기",
+      title: "위기가 찾아왔어요",
+      invite: "지금 움직여야 해요. 주사위로 넘겨 볼까요?",
+      prompt: "어떻게 벗어날지 적어 보세요"
+    },
+    clash: {
+      word: "대립",
+      title: "팽팽한 순간이에요",
+      invite: "쉽게 넘어가지 않을 것 같아요. 주사위에 맡겨 볼까요?",
+      prompt: "어떻게 설득하거나 맞설지 적어 보세요"
+    },
+    chance: {
+      word: "기회",
+      title: "결정적인 순간이에요",
+      invite: "흐름을 바꿀 기회예요. 주사위를 굴려 볼까요?",
+      prompt: "지금 어떤 말이나 행동을 할지 적어 보세요"
+    }
+  };
+
   // src/popup/popup.ts
   var ENABLED_KEY = "enabled";
   var STAGE_KEY = "stage-enabled";
+  var ENCOUNTER_KEY = "encounter-enabled";
+  var ENCOUNTER_KEY_KEY = "encounter-key";
+  var ENCOUNTER_STATUS_KEY = "encounter-status";
+  var STATUS_FRESH_MS = 10 * 60 * 1e3;
   var toggle = document.querySelector("#toggle");
   var state = document.querySelector("#state");
   var stageToggle = document.querySelector("#stage-toggle");
   var stageState = document.querySelector("#stage-state");
+  var encounterToggle = document.querySelector("#encounter-toggle");
+  var encounterState = document.querySelector("#encounter-state");
+  var encounterKeyRow = document.querySelector("#encounter-key-row");
+  var encounterLast = document.querySelector("#encounter-last");
+  var encounterKey = document.querySelector("#encounter-key");
   var rules = document.querySelector("#rules");
   var luck = document.querySelector("#luck");
   function renderRules() {
@@ -129,9 +160,36 @@
       stageState.textContent = on ? "넓은 창에서 채팅 오른쪽 여백에 주사위 판이 보여요." : "판을 접었어요. 입력창 위의 패널 안에서 굴려요.";
     }
   }
+  function lastVerdictLine(on, status) {
+    if (!on || status?.result !== "ok" || !status.verdict) return "";
+    const minutes = Math.floor((Date.now() - status.at) / 6e4);
+    const when = minutes < 1 ? "방금" : minutes < 60 ? minutes + "분 전" : Math.floor(minutes / 60) + "시간 전";
+    const what = status.verdict === "none" ? "승부처가 아니라고 봤어요" : ENCOUNTER_COPY[status.verdict].word + "(으)로 봤어요";
+    return "마지막 판단: " + when + " 답변을 " + what + ".";
+  }
+  function encounterLine(on, hasKey, status) {
+    if (!on) return "꺼져 있어요. 켜면 캐릭터의 답변이 승부처일 때 굴려 보라고 알려 줘요.";
+    if (!hasKey) return "판단 모델(jev)의 키를 넣으면 동작해요. 키가 없어도 굴림은 그대로 돼요.";
+    const fresh = status !== void 0 && Date.now() - status.at < STATUS_FRESH_MS;
+    if (fresh && status.result === "key") return "키가 거절됐어요. 키를 다시 확인해 주세요.";
+    if (fresh && (status.result === "timeout" || status.result === "error")) {
+      return "방금은 판단 모델이 답하지 않았어요. 굴림은 그대로 돼요.";
+    }
+    return "켜져 있어요. 캐릭터의 마지막 답변 하나를 판단 모델(jev)에 보내 승부처인지 물어요.";
+  }
+  function renderEncounter(on, hasKey, status) {
+    encounterToggle?.setAttribute("aria-checked", String(on));
+    if (encounterState) encounterState.textContent = encounterLine(on, hasKey, status);
+    if (encounterKeyRow) encounterKeyRow.hidden = !on;
+    const last = lastVerdictLine(on && hasKey, status);
+    if (encounterLast) {
+      encounterLast.textContent = last;
+      encounterLast.hidden = last === "";
+    }
+  }
   async function main() {
     renderRules();
-    const items = await chrome.storage.local.get([ENABLED_KEY, STAGE_KEY]);
+    const items = await chrome.storage.local.get([ENABLED_KEY, STAGE_KEY, ENCOUNTER_KEY, ENCOUNTER_KEY_KEY, ENCOUNTER_STATUS_KEY]);
     let on = items[ENABLED_KEY] !== false;
     renderToggle(on);
     toggle?.addEventListener("click", async () => {
@@ -145,6 +203,30 @@
       stageOn = !stageOn;
       renderStageToggle(stageOn);
       await chrome.storage.local.set({ [STAGE_KEY]: stageOn });
+    });
+    let encounterOn = items[ENCOUNTER_KEY] === true;
+    let key = typeof items[ENCOUNTER_KEY_KEY] === "string" ? items[ENCOUNTER_KEY_KEY] : "";
+    let status = items[ENCOUNTER_STATUS_KEY];
+    const paint = () => renderEncounter(encounterOn, key.trim() !== "", status);
+    if (encounterKey) encounterKey.value = key;
+    paint();
+    encounterToggle?.addEventListener("click", async () => {
+      encounterOn = !encounterOn;
+      paint();
+      await chrome.storage.local.set({ [ENCOUNTER_KEY]: encounterOn });
+      if (encounterOn && key.trim() === "") encounterKey?.focus();
+    });
+    encounterKey?.addEventListener("input", async () => {
+      key = encounterKey.value.trim();
+      status = void 0;
+      paint();
+      await chrome.storage.local.set({ [ENCOUNTER_KEY_KEY]: key });
+      await chrome.storage.local.remove(ENCOUNTER_STATUS_KEY);
+    });
+    chrome.storage.onChanged.addListener((changes, area) => {
+      if (area !== "local" || !(ENCOUNTER_STATUS_KEY in changes)) return;
+      status = changes[ENCOUNTER_STATUS_KEY]?.newValue;
+      paint();
     });
   }
   void main();

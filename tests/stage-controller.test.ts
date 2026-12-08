@@ -11,7 +11,7 @@ import {
   type StageView,
 } from '../src/page/stage-controller';
 
-const READY: StageState = { luck: 1, bet: false, cursed: false, dice: 1, can: 'ok', pending: null, journey: [] };
+const READY: StageState = { luck: 1, bet: false, cursed: false, dice: 1, can: 'ok', pending: null, journey: [], encounter: null };
 const ROLL: StageRoll = { id: 'r1', faces: [9], chosen: 0, final: 9, answerId: 'yes', mark: 'none' };
 
 /** 부른 순서를 적어 두는 가짜 판. settle은 finishSettle을 부를 때 끝납니다. */

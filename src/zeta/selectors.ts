@@ -81,3 +81,24 @@ export function isCharacterMessage(item: Element): boolean {
   if (!avatar || !lastParagraph) return false;
   return Boolean(avatar.compareDocumentPosition(lastParagraph) & Node.DOCUMENT_POSITION_FOLLOWING);
 }
+
+/**
+ * 내 메시지인지 판단합니다. 내 메시지는 글 문단 뒤에 프로필 이미지가 옵니다.
+ * 인카운터는 "캐릭터 쪽의 글"을 읽어야 하는데, 서술만 있는 답변에는 프로필 이미지가 없습니다.
+ * 그래서 isCharacterMessage의 반대가 아니라 이 함수로 내 메시지를 가려내고, 나머지를 캐릭터 쪽으로 봅니다.
+ */
+export function isUserMessage(item: Element): boolean {
+  const avatar = item.querySelector(ZETA.avatarImage);
+  const paragraphs = item.querySelectorAll('p');
+  const lastParagraph = paragraphs[paragraphs.length - 1];
+  if (!avatar || !lastParagraph) return false;
+  return Boolean(lastParagraph.compareDocumentPosition(avatar) & Node.DOCUMENT_POSITION_FOLLOWING);
+}
+
+/** 말풍선의 글을 문단마다 한 줄로 읽습니다. 버튼이나 닉네임 같은 글은 넣지 않습니다. */
+export function messageText(item: Element): string {
+  return [...item.querySelectorAll('p')]
+    .map((p) => (p.textContent ?? '').trim())
+    .filter(Boolean)
+    .join('\n');
+}

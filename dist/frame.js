@@ -269,6 +269,7 @@
   function toStageState(room, view) {
     const bet = view.bet && room.luck > 0;
     const cursed = room.curse === true;
+    const encounter = view.encounter ?? null;
     return {
       luck: room.luck,
       bet,
@@ -276,7 +277,8 @@
       dice: pickFor(bet, cursed) === "one" ? 1 : 2,
       can: room.pending ? "pending" : view.can,
       pending: room.pending ? toStageRoll(room.pending) : null,
-      journey: room.history.filter((record) => record.outcome === "sent").slice(-JOURNEY_DOTS).map((record) => ({ final: record.final, answerId: record.answerId }))
+      journey: room.history.filter((record) => record.outcome === "sent").slice(-JOURNEY_DOTS).map((record) => ({ final: record.final, answerId: record.answerId })),
+      encounter: encounter ? { id: encounter.id, kind: encounter.kind, raisedAt: encounter.raisedAt } : null
     };
   }
 
@@ -428,6 +430,16 @@
     if (!avatar || !lastParagraph) return false;
     return Boolean(avatar.compareDocumentPosition(lastParagraph) & Node.DOCUMENT_POSITION_FOLLOWING);
   }
+  function isUserMessage(item) {
+    const avatar = item.querySelector(ZETA.avatarImage);
+    const paragraphs = item.querySelectorAll("p");
+    const lastParagraph = paragraphs[paragraphs.length - 1];
+    if (!avatar || !lastParagraph) return false;
+    return Boolean(lastParagraph.compareDocumentPosition(avatar) & Node.DOCUMENT_POSITION_FOLLOWING);
+  }
+  function messageText(item) {
+    return [...item.querySelectorAll("p")].map((p) => (p.textContent ?? "").trim()).filter(Boolean).join("\n");
+  }
 
   // src/frame/badges.ts
   var VISUALLY_HIDDEN = "position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap;border:0;";
@@ -521,6 +533,111 @@ b { font-weight: 600; font-variant-numeric: tabular-nums; color: rgba(255, 255, 
     }
   }
 
+  // src/core/encounter.ts
+  var ENCOUNTER_COPY = {
+    crisis: {
+      word: "위기",
+      title: "위기가 찾아왔어요",
+      invite: "지금 움직여야 해요. 주사위로 넘겨 볼까요?",
+      prompt: "어떻게 벗어날지 적어 보세요"
+    },
+    clash: {
+      word: "대립",
+      title: "팽팽한 순간이에요",
+      invite: "쉽게 넘어가지 않을 것 같아요. 주사위에 맡겨 볼까요?",
+      prompt: "어떻게 설득하거나 맞설지 적어 보세요"
+    },
+    chance: {
+      word: "기회",
+      title: "결정적인 순간이에요",
+      invite: "흐름을 바꿀 기회예요. 주사위를 굴려 볼까요?",
+      prompt: "지금 어떤 말이나 행동을 할지 적어 보세요"
+    }
+  };
+  var GATE_AT = 0.8;
+  var KIND_AT = 0.5;
+  function decideKind(scores, gateAt = GATE_AT, kindAt = KIND_AT) {
+    if (!(scores.q1 >= gateAt)) return null;
+    if (scores.q2 >= kindAt) return "crisis";
+    if (scores.q3 >= kindAt) return "clash";
+    if (scores.q4 >= kindAt) return "chance";
+    return null;
+  }
+  var RECENT_TURNS = 6;
+  var MAX_IN_WINDOW = 2;
+  var REST_AFTER_RAISE = 1;
+  var REST_AFTER_WINDOW = 2;
+  var REST_AFTER_IGNORE = 3;
+  var REST_AFTER_IGNORE_TWICE = 5;
+  function emptyEncounter() {
+    return { recent: [], rest: 0, ignored: 0, active: null, lastTurn: null };
+  }
+  var KINDS = ["crisis", "clash", "chance"];
+  var isCount = (value) => typeof value === "number" && Number.isInteger(value) && value >= 0;
+  function normalizeEncounter(value) {
+    if (!value || typeof value !== "object") return emptyEncounter();
+    const raw = value;
+    const state = emptyEncounter();
+    if (Array.isArray(raw.recent)) state.recent = raw.recent.filter((v) => typeof v === "boolean").slice(-RECENT_TURNS);
+    if (isCount(raw.rest)) state.rest = Math.min(raw.rest, REST_AFTER_IGNORE_TWICE);
+    if (isCount(raw.ignored)) state.ignored = raw.ignored;
+    const active = raw.active;
+    if (active && typeof active.id === "string" && KINDS.includes(active.kind) && typeof active.turnId === "string" && typeof active.tailKey === "string" && typeof active.raisedAt === "number") {
+      state.active = { id: active.id, kind: active.kind, turnId: active.turnId, tailKey: active.tailKey, raisedAt: active.raisedAt };
+    }
+    const last = raw.lastTurn;
+    if (last && typeof last.id === "string" && typeof last.tailKey === "string") {
+      state.lastTurn = { id: last.id, tailKey: last.tailKey, rested: last.rested === true };
+    }
+    return state;
+  }
+  function beginTurn(state, turn) {
+    const last = state.lastTurn;
+    if (last && last.id === turn.id) {
+      if (last.tailKey === turn.tailKey) return { state, ask: false };
+      if (last.rested) return { state: { ...state, lastTurn: { ...turn, rested: true } }, ask: false };
+      const recent = state.active?.turnId === turn.id ? [...state.recent.slice(0, -1), false] : state.recent;
+      const active = state.active?.turnId === turn.id ? null : state.active;
+      return { state: { ...state, recent, active, lastTurn: { ...turn, rested: false } }, ask: true };
+    }
+    const rested = state.rest > 0;
+    return {
+      state: {
+        ...state,
+        // 새 턴이 왔는데 지난 인카운터가 남아 있으면 그 답변은 이미 지나갔습니다.
+        active: null,
+        recent: [...state.recent, false].slice(-RECENT_TURNS),
+        rest: rested ? state.rest - 1 : 0,
+        lastTurn: { ...turn, rested }
+      },
+      ask: !rested
+    };
+  }
+  function raiseEncounter(state, raised) {
+    const turn = state.lastTurn;
+    if (!turn || turn.rested) return state;
+    const recent = [...state.recent.slice(0, -1), true];
+    const crowded = recent.filter(Boolean).length >= MAX_IN_WINDOW;
+    return {
+      ...state,
+      recent,
+      rest: Math.max(state.rest, crowded ? REST_AFTER_WINDOW : REST_AFTER_RAISE),
+      active: { ...raised, turnId: turn.id, tailKey: turn.tailKey }
+    };
+  }
+  function endEncounter(state, how) {
+    if (!state.active) return state;
+    if (how === "rolled") return { ...state, active: null, ignored: 0 };
+    if (how === "gone") return { ...state, active: null };
+    const ignored = state.ignored + 1;
+    return {
+      ...state,
+      active: null,
+      ignored,
+      rest: Math.max(state.rest, ignored >= 2 ? REST_AFTER_IGNORE_TWICE : REST_AFTER_IGNORE)
+    };
+  }
+
   // src/frame/theme.ts
   var FALLBACK_THEME = {
     surface: "#232325",
@@ -563,8 +680,18 @@ button:hover { color: #fff; background: rgba(255, 255, 255, 0.08); }
 button[aria-expanded="true"] { color: #fff; background: rgba(255, 255, 255, 0.12); }
 button:focus-visible { outline: 2px solid var(--zd-accent, #5B33F0); outline-offset: 1px; }
 svg { width: 20px; height: 20px; }
+/* 인카운터가 떠 있으면 버튼 오른쪽 위에 종류의 색으로 점 하나가 켜집니다. */
+button[data-encounter] { position: relative; color: #fff; }
+button[data-encounter]::after {
+  content: ""; position: absolute; top: 4px; right: 4px; width: 7px; height: 7px; border-radius: 999px;
+  background: var(--enc); box-shadow: 0 0 0 2px #1c1c1e;
+}
+button[data-encounter="crisis"] { --enc: #e05268; }
+button[data-encounter="clash"] { --enc: #e2a445; }
+button[data-encounter="chance"] { --enc: #987dff; }
 `;
-  function ensureDiceButton(doc, onPress, expanded) {
+  var BUTTON_LABEL = "주사위 굴리기";
+  function ensureDiceButton(doc, onPress, expanded, encounter = null) {
     const composer = findComposer(doc);
     const send = composer ? findSendButton(composer) : null;
     const hosts = [...doc.querySelectorAll(OURS.buttonHost)];
@@ -584,6 +711,18 @@ svg { width: 20px; height: 20px; }
     if (button && button.getAttribute("aria-expanded") !== String(expanded)) {
       button.setAttribute("aria-expanded", String(expanded));
     }
+    if (button && (button.dataset.encounter ?? null) !== encounter) {
+      if (encounter) {
+        const copy = ENCOUNTER_COPY[encounter];
+        button.dataset.encounter = encounter;
+        button.title = copy.title + " " + copy.invite;
+        button.setAttribute("aria-label", BUTTON_LABEL + ". " + copy.word + ": " + copy.title);
+      } else {
+        delete button.dataset.encounter;
+        button.removeAttribute("title");
+        button.setAttribute("aria-label", BUTTON_LABEL);
+      }
+    }
   }
   function removeDiceButtons(doc) {
     doc.querySelectorAll(OURS.buttonHost).forEach((h) => h.remove());
@@ -600,13 +739,209 @@ svg { width: 20px; height: 20px; }
     const host = createShadowHost(doc, OURS.buttonHost, BUTTON_CSS);
     const button = doc.createElement("button");
     button.type = "button";
-    button.setAttribute("aria-label", "주사위 굴리기");
+    button.setAttribute("aria-label", BUTTON_LABEL);
     button.setAttribute("aria-haspopup", "dialog");
     button.setAttribute("aria-expanded", "false");
     button.innerHTML = diceIcon();
     button.addEventListener("click", () => onPress());
     host.shadowRoot?.append(button);
     return host;
+  }
+
+  // src/frame/encounter-watch.ts
+  var ENCOUNTER_ENABLED_KEY = "encounter-enabled";
+  var encounterKey = (roomId) => "enc:" + roomId;
+  var SETTLE_MS = 600;
+  function readTail(doc) {
+    const items = listMessageItems(doc).filter((item) => messageIndex(item) >= 0).sort((a, b) => messageIndex(a) - messageIndex(b));
+    const last = items[items.length - 1];
+    if (!last) return { kind: "empty" };
+    if (isUserMessage(last)) return { kind: "user", index: messageIndex(last), text: messageText(last) };
+    const group = [];
+    for (let i = items.length - 1; i >= 0; i--) {
+      const item = items[i];
+      const next = group[0];
+      if (isUserMessage(item) || next && messageIndex(next) - messageIndex(item) !== 1) break;
+      group.unshift(item);
+    }
+    const first = group[0];
+    return {
+      kind: "character",
+      index: messageIndex(last),
+      turn: {
+        id: String(messageIndex(first)),
+        tailKey: messageKey(last),
+        text: group.map(messageText).filter(Boolean).join("\n"),
+        live: group.some((item) => !isSavedMessageKey(messageKey(item)))
+      }
+    };
+  }
+  var EncounterWatch = class {
+    constructor(host) {
+      this.host = host;
+    }
+    host;
+    enabled = false;
+    roomId = null;
+    state = emptyEncounter();
+    /** 방의 상태를 다 읽기 전에는 화면을 보지 않습니다. */
+    loaded = false;
+    /** 생성 중인 모습을 본 턴. 방에 들어왔을 때 이미 있던 답변은 묻지 않습니다. */
+    liveTurnId = null;
+    /** 다 나온 것처럼 보여 기다리는 중인 답변 */
+    candidate = null;
+    timer;
+    /** 판단을 기다리는 중인 답변의 data-key */
+    asking = null;
+    /** 떠 있는 인카운터의 답변이 지금 화면의 마지막 답변인지 */
+    onScreen = false;
+    ownWrites = /* @__PURE__ */ new Set();
+    /** 지금 화면에 보여 줄 인카운터. 없으면 null입니다. */
+    current() {
+      return this.enabled && this.onScreen ? this.state.active : null;
+    }
+    setEnabled(on) {
+      if (on === this.enabled) return;
+      this.enabled = on;
+      this.cancelWaiting();
+      if (!on && this.state.active) this.finish("gone");
+      else this.host.changed();
+      if (on) this.observe();
+    }
+    async setRoom(roomId) {
+      this.roomId = roomId;
+      this.loaded = false;
+      this.cancelWaiting();
+      this.liveTurnId = null;
+      this.onScreen = false;
+      this.state = emptyEncounter();
+      if (!roomId) return;
+      const stored = await this.host.load(roomId);
+      if (this.roomId !== roomId) return;
+      this.state = normalizeEncounter(stored);
+      this.loaded = true;
+      this.observe();
+    }
+    /** 다른 탭에서 이 방의 상태가 바뀌었습니다. */
+    onStored(key, value) {
+      if (!this.roomId || key !== encounterKey(this.roomId)) return;
+      if (this.ownWrites.delete(JSON.stringify(value))) return;
+      this.state = normalizeEncounter(value);
+      this.observe();
+      this.host.changed();
+    }
+    /** 화면이 바뀔 때마다 불립니다. 여러 번 불러도 결과가 같아야 합니다. */
+    observe() {
+      if (!this.enabled || !this.roomId || !this.loaded) return;
+      const tail = readTail(this.host.doc);
+      this.followActive(tail);
+      if (tail.kind !== "character") return this.clearCandidate();
+      const turn = tail.turn;
+      if (turn.live) {
+        this.liveTurnId = turn.id;
+        return this.clearCandidate();
+      }
+      if (turn.id !== this.liveTurnId) return this.clearCandidate();
+      if (this.candidate?.tailKey === turn.tailKey && this.candidate.text === turn.text) return;
+      this.clearCandidate();
+      this.candidate = { tailKey: turn.tailKey, text: turn.text };
+      this.timer = setTimeout(() => this.settle(), SETTLE_MS);
+    }
+    /** 유저가 메시지를 보냈습니다. 떠 있던 인카운터는 여기서 끝납니다. */
+    userSent(text) {
+      if (!this.state.active) return;
+      this.finish(findVerdicts(text).length > 0 ? "rolled" : "ignored");
+    }
+    /** 넘기기를 눌렀습니다. 그냥 보낸 것과 같이 셉니다. */
+    dismiss() {
+      if (this.state.active) this.finish("ignored");
+    }
+    /* ---------- 안에서 쓰는 것 ---------- */
+    /** 떠 있는 인카운터가 아직 마지막 답변의 것인지 확인하고, 아니면 거둡니다. */
+    followActive(tail) {
+      const active = this.state.active;
+      if (!active) {
+        this.onScreen = false;
+        return;
+      }
+      if (tail.kind === "empty") return;
+      if (tail.kind === "user") {
+        return this.finish(findVerdicts(tail.text).length > 0 ? "rolled" : "ignored");
+      }
+      if (tail.turn.tailKey === active.tailKey) {
+        if (!this.onScreen) {
+          this.onScreen = true;
+          this.host.changed();
+        }
+        return;
+      }
+      if (tail.turn.live) {
+        if (this.onScreen) {
+          this.onScreen = false;
+          this.host.changed();
+        }
+        return;
+      }
+      this.finish("gone");
+    }
+    async settle() {
+      const waited = this.candidate;
+      this.candidate = null;
+      const roomId = this.roomId;
+      const tail = readTail(this.host.doc);
+      if (!waited || !roomId || !this.enabled || tail.kind !== "character") return;
+      const turn = tail.turn;
+      if (turn.live || turn.tailKey !== waited.tailKey || turn.text !== waited.text) return this.observe();
+      const begun = beginTurn(this.state, { id: turn.id, tailKey: turn.tailKey });
+      if (begun.state !== this.state) {
+        this.state = begun.state;
+        this.onScreen = false;
+        void this.save();
+        this.host.changed();
+      }
+      if (!begun.ask || turn.text === "" || !this.host.quiet()) return;
+      this.asking = turn.tailKey;
+      const scores = await this.host.judge(turn.text);
+      if (this.asking !== turn.tailKey || this.roomId !== roomId) return;
+      this.asking = null;
+      const kind = scores ? decideKind(scores) : null;
+      if (!kind || !this.enabled) return;
+      const now = readTail(this.host.doc);
+      if (now.kind !== "character" || now.turn.tailKey !== turn.tailKey || !this.host.quiet()) return;
+      const at = (this.host.now ?? Date.now)();
+      this.state = raiseEncounter(this.state, { id: at.toString(36) + "-" + turn.id, kind, raisedAt: at });
+      this.onScreen = this.state.active !== null;
+      void this.save();
+      this.host.changed();
+    }
+    finish(how) {
+      this.state = endEncounter(this.state, how);
+      this.onScreen = false;
+      void this.save();
+      this.host.changed();
+    }
+    clearCandidate() {
+      clearTimeout(this.timer);
+      this.candidate = null;
+    }
+    cancelWaiting() {
+      this.clearCandidate();
+      this.asking = null;
+    }
+    async save() {
+      if (!this.roomId) return;
+      this.ownWrites.add(JSON.stringify(this.state));
+      await this.host.save(this.roomId, this.state);
+    }
+  };
+  async function askBackground(text) {
+    try {
+      const message2 = { type: "encounter-judge", text };
+      const reply = await chrome.runtime.sendMessage(message2);
+      return reply?.ok ? reply.scores : null;
+    } catch {
+      return null;
+    }
   }
 
   // src/frame/insert-verdict.ts
@@ -1246,6 +1581,40 @@ button:disabled { cursor: default; opacity: 0.4; }
       true
     );
   }
+  function watchAnySend(doc, onSent) {
+    let timer;
+    const arm = () => {
+      const text = findTextarea(doc)?.value ?? "";
+      if (text.trim() === "") return;
+      clearInterval(timer);
+      const startedAt = Date.now();
+      timer = setInterval(() => {
+        const now = findTextarea(doc);
+        if (now && now.value.trim() === "") {
+          clearInterval(timer);
+          onSent(text);
+        } else if (Date.now() - startedAt > CLEAR_WAIT_MS) {
+          clearInterval(timer);
+        }
+      }, POLL_MS);
+    };
+    doc.addEventListener(
+      "click",
+      (event) => {
+        const target = event.target;
+        if (target instanceof Element && target.closest(ZETA.sendButton)) arm();
+      },
+      true
+    );
+    doc.addEventListener(
+      "keydown",
+      (event) => {
+        const isSendKey = event.key === "Enter" && !event.shiftKey && !event.isComposing;
+        if (isSendKey && event.target instanceof HTMLTextAreaElement) arm();
+      },
+      true
+    );
+  }
 
   // src/frame/stage-link.ts
   var NO_STAGE = {
@@ -1253,7 +1622,9 @@ button:disabled { cursor: default; opacity: 0.4; }
     publish() {
     },
     play: () => Promise.resolve(false),
-    played: () => Promise.resolve()
+    played: () => Promise.resolve(),
+    skipFx() {
+    }
   };
   var PLAYED_TIMEOUT_MS = 4e3;
   function connectStage(requests, republish, readyChanged = () => {
@@ -1300,6 +1671,9 @@ button:disabled { cursor: default; opacity: 0.4; }
           case "stage-poke":
             requests.poke();
             return;
+          case "stage-dismiss":
+            requests.dismissEncounter();
+            return;
           case "stage-played":
             waiting.get(message2.rollId)?.();
             return;
@@ -1329,7 +1703,10 @@ button:disabled { cursor: default; opacity: 0.4; }
         await done;
         return true;
       },
-      played
+      played,
+      skipFx() {
+        void send({ type: "dice-fx-skip" });
+      }
     };
   }
 
@@ -1359,6 +1736,19 @@ button:disabled { cursor: default; opacity: 0.4; }
       return true;
     }
   }
+  async function loadValue(key) {
+    try {
+      return (await chrome.storage.local.get(key))[key];
+    } catch {
+      return void 0;
+    }
+  }
+  async function saveValue(key, value) {
+    try {
+      await chrome.storage.local.set({ [key]: value });
+    } catch {
+    }
+  }
   function watchStorage(listener) {
     try {
       chrome.storage.onChanged.addListener((changes, area) => {
@@ -1371,15 +1761,30 @@ button:disabled { cursor: default; opacity: 0.4; }
 
   // src/frame/dice-app.ts
   var HINT_CLOSE_MS = 2400;
+  var FX_WINDOW_MS = 1400;
   var DiceApp = class {
     constructor(doc, random = cryptoRandomUint32) {
       this.doc = doc;
       this.random = random;
       this.panel = new RollPanel(doc, (action) => void this.onPanelAction(action));
       this.strip = new ResultStrip(doc, (action) => this.onStripAction(action));
+      this.encounter = new EncounterWatch({
+        doc,
+        judge: askBackground,
+        // 유저가 이미 쓰기 시작했거나 보내지 않은 판정이 있으면 권하지 않습니다.
+        quiet: () => !this.busy && !this.room.pending && isBlankAttempt(findTextarea(doc)?.value ?? ""),
+        changed: () => this.onEncounterChanged(),
+        load: (roomId) => loadValue(encounterKey(roomId)),
+        save: (roomId, state) => saveValue(encounterKey(roomId), state)
+      });
       watchSends(doc, () => this.pendingVerdict(), (rollId) => void this.markSent(rollId, null));
-      doc.addEventListener("pointerdown", (event) => this.onPointerDown(event), true);
+      watchAnySend(doc, (text) => this.encounter.userSent(text));
+      doc.addEventListener("pointerdown", (event) => {
+        this.skipFx();
+        this.onPointerDown(event);
+      }, true);
       doc.addEventListener("keydown", (event) => {
+        this.skipFx();
         if (event.key === "Escape" && this.mode !== "closed") this.close(true);
       }, true);
       doc.addEventListener("input", () => {
@@ -1411,6 +1816,12 @@ button:disabled { cursor: default; opacity: 0.4; }
     strip;
     /** 바깥 페이지 여백의 주사위 판. 없으면 패널 안에서 굴립니다. */
     stage = NO_STAGE;
+    /** 팝업의 인카운터 스위치. 기본은 꺼짐입니다. */
+    encounterOn = false;
+    /** 캐릭터의 답변이 승부처인지 물어보고 인카운터를 띄우는 곳 */
+    encounter;
+    shownEncounterId = null;
+    fxUntil = 0;
     /* ---------- 바깥에서 부르는 것 ---------- */
     useStage(stage) {
       this.stage = stage;
@@ -1418,7 +1829,13 @@ button:disabled { cursor: default; opacity: 0.4; }
     }
     setEnabled(on) {
       this.enabled = on;
+      this.encounter.setEnabled(on && this.encounterOn);
       this.sync();
+    }
+    /** 팝업에서 인카운터를 켜거나 껐습니다. */
+    setEncounterEnabled(on) {
+      this.encounterOn = on;
+      this.encounter.setEnabled(this.enabled && on);
     }
     async setRoom(roomId) {
       if (roomId === this.roomId) return;
@@ -1429,10 +1846,12 @@ button:disabled { cursor: default; opacity: 0.4; }
       this.room = roomId ? await loadRoom(roomId) : emptyRoom();
       this.maxSeenIndex = -1;
       this.sentAwaitingKey = null;
+      await this.encounter.setRoom(roomId);
       this.sync();
     }
     /** 다른 탭이나 팝업에서 저장소가 바뀌었을 때 */
     onStoredRoom(key, value) {
+      this.encounter.onStored(key, value);
       if (!this.roomId || key !== roomKey(this.roomId)) return;
       const json = JSON.stringify(value);
       if (this.ownWrites.delete(json)) return;
@@ -1447,7 +1866,7 @@ button:disabled { cursor: default; opacity: 0.4; }
         this.publish();
         return;
       }
-      ensureDiceButton(this.doc, () => this.onPress(), this.mode !== "closed");
+      this.syncButton();
       if (this.mode !== "closed") {
         const dock = findBottomDock(this.doc);
         if (dock) this.panel.mount(dock);
@@ -1455,6 +1874,7 @@ button:disabled { cursor: default; opacity: 0.4; }
       }
       const found = scanBadges(this.doc, (key) => recordForMessage(this.room, key));
       this.followMessages(found);
+      this.encounter.observe();
       this.syncStrip();
       this.publish();
     }
@@ -1462,7 +1882,30 @@ button:disabled { cursor: default; opacity: 0.4; }
     /** 판에 지금 상태를 알립니다. 같은 상태면 통로가 걸러 냅니다. */
     publish() {
       const on = this.enabled && this.roomId !== null;
-      this.stage.publish(on ? toStageState(this.room, { bet: this.bet, can: this.canRoll() }) : null);
+      this.stage.publish(
+        on ? toStageState(this.room, { bet: this.bet, can: this.canRoll(), encounter: this.encounter.current() }) : null
+      );
+    }
+    /** 판에서 인카운터의 넘기기를 눌렀습니다. */
+    dismissEncounter() {
+      this.encounter.dismiss();
+    }
+    /** 보여 줄 인카운터가 생겼거나 사라졌습니다. 버튼의 점과 판을 맞춥니다. */
+    onEncounterChanged() {
+      const now = this.encounter.current();
+      if (now && now.id !== this.shownEncounterId) this.fxUntil = now.raisedAt + FX_WINDOW_MS;
+      this.shownEncounterId = now?.id ?? null;
+      if (this.enabled && this.roomId) this.syncButton();
+      this.publish();
+    }
+    /** 등장 연출이 지나가는 동안 채팅 칸을 누르거나 키를 누르면 연출을 바로 끝냅니다. */
+    skipFx() {
+      if (Date.now() >= this.fxUntil) return;
+      this.fxUntil = 0;
+      this.stage.skipFx();
+    }
+    syncButton() {
+      ensureDiceButton(this.doc, () => this.onPress(), this.mode !== "closed", this.encounter.current()?.kind ?? null);
     }
     /**
      * 유저가 판을 눌러 굴렸습니다. 눈을 뽑아 돌려주고, 판의 연출이 끝나면 지문을 붙입니다.
@@ -1564,7 +2007,7 @@ button:disabled { cursor: default; opacity: 0.4; }
       this.mode = mode;
       this.panel.mount(dock);
       this.render();
-      ensureDiceButton(this.doc, () => this.onPress(), true);
+      this.syncButton();
       if (focus && mode !== "hint") this.panel.focusFirstAction();
     }
     close(returnFocus) {
@@ -1573,7 +2016,7 @@ button:disabled { cursor: default; opacity: 0.4; }
       this.mode = "closed";
       this.confirmDrop = false;
       this.panel.unmount();
-      if (this.enabled && this.roomId) ensureDiceButton(this.doc, () => this.onPress(), false);
+      if (this.enabled && this.roomId) this.syncButton();
       if (returnFocus) findTextarea(this.doc)?.focus({ preventScroll: true });
       this.syncStrip();
     }
@@ -1689,7 +2132,7 @@ button:disabled { cursor: default; opacity: 0.4; }
         if (!dock) return;
         this.mode = "result";
         this.panel.mount(dock);
-        ensureDiceButton(this.doc, () => this.onPress(), true);
+        this.syncButton();
       }
       this.panel.render({ kind: "rolling", dice: pending.second === void 0 ? 1 : 2 });
     }
@@ -1834,7 +2277,12 @@ button:disabled { cursor: default; opacity: 0.4; }
     const app = new DiceApp(document);
     app.useStage(
       connectStage(
-        { roll: () => app.rollFromStage(), toggleBet: () => app.toggleBet(), poke: () => app.pokeFromStage() },
+        {
+          roll: () => app.rollFromStage(),
+          toggleBet: () => app.toggleBet(),
+          poke: () => app.pokeFromStage(),
+          dismissEncounter: () => app.dismissEncounter()
+        },
         () => app.publish(),
         // 판이 생기거나 사라지면 입력창 위의 띠를 맞춥니다.
         () => app.syncStrip()
@@ -1857,10 +2305,12 @@ button:disabled { cursor: default; opacity: 0.4; }
     });
     watchStorage((key, value) => {
       if (key === ENABLED_KEY) app.setEnabled(value !== false);
+      else if (key === ENCOUNTER_ENABLED_KEY) app.setEncounterEnabled(value === true);
       else app.onStoredRoom(key, value);
     });
     watchRoomId((roomId) => void app.setRoom(roomId));
     void loadEnabled().then((on) => app.setEnabled(on));
+    void loadValue(ENCOUNTER_ENABLED_KEY).then((on) => app.setEncounterEnabled(on === true));
   }
   boot();
 })();

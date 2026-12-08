@@ -84,6 +84,40 @@ button:focus-visible { outline: 2px solid var(--violet); outline-offset: 2px; }
 /* 이 브라우저에서 처음 굴리기 전까지만 보이는 한 줄. 판을 누를 수 있다는 것을 알려 줍니다. */
 .coach { font-size: 12.5px; font-weight: 500; color: rgba(255, 255, 255, 0.6); }
 
+/*
+ * 인카운터: 캐릭터의 답변이 승부처일 때 판 둘레에 그 종류의 색이 은은하게 남습니다.
+ * 테두리 선의 색(운의 금빛, 액운의 붉은빛)과 섞이지 않게 판 바깥의 빛으로만 알립니다.
+ */
+.root[data-enc="crisis"] { --enc: 224, 82, 104; }
+.root[data-enc="clash"] { --enc: 226, 164, 69; }
+.root[data-enc="chance"] { --enc: 152, 125, 255; }
+.aura {
+  position: absolute; left: 0; bottom: ${HUD_HEIGHT - 22}px; width: calc(var(--w) + ${PAD * 2}px); height: calc(var(--h) + 44px);
+  opacity: 0; background: radial-gradient(ellipse at 50% 52%, rgba(var(--enc, 152, 125, 255), 0.3), rgba(var(--enc, 152, 125, 255), 0) 70%);
+  transition: opacity 320ms ease-out, width 260ms var(--ease), height 260ms var(--ease);
+}
+.root[data-enc] .aura { opacity: 1; animation: aura 3600ms ease-in-out infinite; }
+@keyframes aura { 0%, 100% { opacity: 0.55; } 50% { opacity: 1; } }
+
+/* 판 위의 낱말 하나(위기, 대립, 기회). 누른 자리의 안내가 뜨는 동안에는 자리를 내줍니다. */
+.enc {
+  position: absolute; left: ${PAD + 4}px; bottom: calc(${HUD_HEIGHT}px + var(--h) + 6px); margin: 0;
+  height: ${CAPTION_ROOM - 10}px; display: inline-flex; align-items: center; gap: 7px; padding: 0 2px 0 10px;
+  border-radius: 999px; white-space: nowrap; pointer-events: auto;
+  font-size: 12.5px; font-weight: 650; letter-spacing: 0.04em; color: rgb(var(--enc));
+  background: rgba(var(--enc), 0.12); box-shadow: inset 0 0 0 1px rgba(var(--enc), 0.4);
+  transition: bottom 260ms var(--ease);
+}
+.enc[hidden] { display: none; }
+.enc[data-fresh="true"] { animation: caption-in 220ms var(--ease) 620ms backwards; }
+.enc i { width: 6px; height: 6px; transform: rotate(45deg); background: rgb(var(--enc)); }
+.enc-skip {
+  width: 20px; height: 20px; display: grid; place-items: center; border-radius: 999px; color: rgba(255, 255, 255, 0.6);
+  transition: color 140ms ease-out, background-color 140ms ease-out;
+}
+.enc-skip:hover { color: #fff; background: rgba(255, 255, 255, 0.12); }
+.enc-skip svg { width: 10px; height: 10px; display: block; }
+
 /* 누르는 자리. 평소에는 판의 크기만큼이고, 판이 커져 있는 동안에는 커진 판 전체입니다. 떠 있는 주사위를 바로 눌러도 눌립니다. */
 .pad {
   position: absolute; left: ${PAD}px; bottom: ${HUD_HEIGHT}px;
@@ -127,5 +161,8 @@ button:focus-visible { outline: 2px solid var(--violet); outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) {
   .board, .stage, .caption { transition: none; }
   .flash[data-kind], .board[data-nudge], .caption[data-fresh], .hint[data-fresh] { animation: none; }
+  .aura, .enc { transition: none; }
+  .root[data-enc] .aura { animation: none; opacity: 0.8; }
+  .enc[data-fresh] { animation: none; }
 }
 `;

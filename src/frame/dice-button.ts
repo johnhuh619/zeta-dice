@@ -1,3 +1,4 @@
+import { ENCOUNTER_COPY, type EncounterKind } from '../core/encounter';
 import { diceIcon } from './icons';
 import { createShadowHost } from './shadow';
 import { applyTheme } from './theme';
@@ -15,14 +16,31 @@ button:hover { color: #fff; background: rgba(255, 255, 255, 0.08); }
 button[aria-expanded="true"] { color: #fff; background: rgba(255, 255, 255, 0.12); }
 button:focus-visible { outline: 2px solid var(--zd-accent, #5B33F0); outline-offset: 1px; }
 svg { width: 20px; height: 20px; }
+/* 인카운터가 떠 있으면 버튼 오른쪽 위에 종류의 색으로 점 하나가 켜집니다. */
+button[data-encounter] { position: relative; color: #fff; }
+button[data-encounter]::after {
+  content: ""; position: absolute; top: 4px; right: 4px; width: 7px; height: 7px; border-radius: 999px;
+  background: var(--enc); box-shadow: 0 0 0 2px #1c1c1e;
+}
+button[data-encounter="crisis"] { --enc: #e05268; }
+button[data-encounter="clash"] { --enc: #e2a445; }
+button[data-encounter="chance"] { --enc: #987dff; }
 `;
+
+const BUTTON_LABEL = '주사위 굴리기';
 
 /**
  * 전송 버튼이 든 오른쪽 버튼 묶음에서, 전송 버튼 바로 앞에 주사위 버튼을 둡니다.
  * 제타가 입력 영역을 다시 그리면 다시 넣고, 둘 이상 생기면 하나만 남깁니다.
  * 입력 상자나 전송 버튼을 찾지 못하면 아무것도 넣지 않습니다.
+ * encounter가 있으면 버튼에 그 종류의 점을 켜고, 설명에 왜 지금인지를 한 줄 덧붙입니다.
  */
-export function ensureDiceButton(doc: Document, onPress: () => void, expanded: boolean): void {
+export function ensureDiceButton(
+  doc: Document,
+  onPress: () => void,
+  expanded: boolean,
+  encounter: EncounterKind | null = null,
+): void {
   const composer = findComposer(doc);
   const send = composer ? findSendButton(composer) : null;
   const hosts = [...doc.querySelectorAll<HTMLElement>(OURS.buttonHost)];
@@ -41,6 +59,18 @@ export function ensureDiceButton(doc: Document, onPress: () => void, expanded: b
   const button = host.shadowRoot?.querySelector('button');
   if (button && button.getAttribute('aria-expanded') !== String(expanded)) {
     button.setAttribute('aria-expanded', String(expanded));
+  }
+  if (button && (button.dataset.encounter ?? null) !== encounter) {
+    if (encounter) {
+      const copy = ENCOUNTER_COPY[encounter];
+      button.dataset.encounter = encounter;
+      button.title = copy.title + ' ' + copy.invite;
+      button.setAttribute('aria-label', BUTTON_LABEL + '. ' + copy.word + ': ' + copy.title);
+    } else {
+      delete button.dataset.encounter;
+      button.removeAttribute('title');
+      button.setAttribute('aria-label', BUTTON_LABEL);
+    }
   }
 }
 
@@ -62,7 +92,7 @@ function createButtonHost(doc: Document, onPress: () => void): HTMLElement {
   const host = createShadowHost(doc, OURS.buttonHost, BUTTON_CSS);
   const button = doc.createElement('button');
   button.type = 'button';
-  button.setAttribute('aria-label', '주사위 굴리기');
+  button.setAttribute('aria-label', BUTTON_LABEL);
   button.setAttribute('aria-haspopup', 'dialog');
   button.setAttribute('aria-expanded', 'false');
   button.innerHTML = diceIcon();

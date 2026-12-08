@@ -1,7 +1,8 @@
 import { answerById } from '../core/dice';
 import { MAX_LUCK } from '../core/dice-table';
+import { ENCOUNTER_COPY } from '../core/encounter';
 import type { CanRoll, StageRoll, StageState } from '../core/stage-state';
-import { luckPip } from '../frame/icons';
+import { closeIcon, luckPip } from '../frame/icons';
 import { createShadowHost } from '../frame/shadow';
 import type { DiceSound, TableMark, TableStage } from '../stage3d/main';
 import type { StageView } from './stage-controller';
@@ -19,6 +20,8 @@ export interface StageHandlers {
   toggleSound(): void;
   /** 판에서 굴림이 한 번 끝났습니다. 처음 보는 사람에게 보여 주던 안내를 걷을 때 씁니다. */
   rolled(): void;
+  /** 인카운터의 넘기기를 눌렀습니다. */
+  dismissEncounter(): void;
 }
 
 /** 판에 마우스를 올리면 보이는 설명 */
@@ -35,6 +38,8 @@ const HINTS: Record<Exclude<CanRoll, 'ok' | 'pending'>, string> = {
   blocked: '지금은 입력할 수 없어요',
 };
 const HINT_MS = 2400;
+/** 인카운터가 뜬 지 이만큼 안이면 방금 뜬 것으로 보고 낭독과 등장 움직임을 줍니다. 새로고침 뒤에 되살린 것은 조용히 둡니다. */
+export const ENCOUNTER_FRESH_MS = 3000;
 
 /**
  * 오른쪽 여백의 주사위 판을 그립니다. 무엇을 언제 할지는 StageController가 정하고,
@@ -49,6 +54,7 @@ export class MarginStageView implements StageView {
   private readonly caption: HTMLElement;
   private readonly hintLine: HTMLElement;
   private readonly coachLine: HTMLElement;
+  private readonly encounterChip: HTMLElement;
   private readonly pad: HTMLButtonElement;
   private readonly luck: HTMLButtonElement;
   private readonly curse: HTMLElement;
@@ -69,6 +75,8 @@ export class MarginStageView implements StageView {
   private hintTimer: ReturnType<typeof setTimeout> | undefined;
   /** 이 브라우저에서 아직 판으로 굴려 본 적이 없으면 "눌러서 굴리기"를 보여 줍니다. */
   private coach = false;
+  /** 지금 판에 보여 주고 있는 인카운터의 id */
+  private encounterId: string | null = null;
   private readonly handlers: StageHandlers;
 
   constructor(doc: Document, lib: StageLib, layout: StageLayout, handlers: StageHandlers) {
@@ -82,9 +90,12 @@ export class MarginStageView implements StageView {
     this.root.className = 'root';
     this.root.innerHTML =
       '<div class="flash" aria-hidden="true"></div>' +
+      '<div class="aura" aria-hidden="true"></div>' +
       '<p class="caption" hidden><b></b><span></span></p>' +
       '<p class="hint" hidden></p>' +
       '<p class="coach" hidden>눌러서 굴리기</p>' +
+      '<p class="enc" hidden><i aria-hidden="true"></i><span></span>' +
+      '<button type="button" class="enc-skip" aria-label="이번 인카운터 넘기기" title="넘기기">' + closeIcon() + '</button></p>' +
       '<div class="board"><div class="stage"></div></div>' +
       '<button type="button" class="pad" aria-label="주사위 굴리기. 누를 때마다 다시 돌고, 멈추면 눈이 나와요"></button>' +
       '<div class="hud"><div class="row">' +
@@ -100,6 +111,7 @@ export class MarginStageView implements StageView {
     this.caption = find('.caption');
     this.hintLine = find('.hint');
     this.coachLine = find('.coach');
+    this.encounterChip = find('.enc');
     this.pad = find<HTMLButtonElement>('.pad');
     this.luck = find<HTMLButtonElement>('.luck');
     this.curse = find('.curse');
@@ -127,6 +139,7 @@ export class MarginStageView implements StageView {
     this.pad.addEventListener('contextmenu', (event) => event.preventDefault());
     this.luck.addEventListener('click', () => handlers.toggleBet());
     this.soundButton.addEventListener('click', () => handlers.toggleSound());
+    find('.enc-skip').addEventListener('click', () => handlers.dismissEncounter());
 
     // 판을 페이지에 붙이고 크기를 정한 뒤에 3D 판을 만듭니다. 그래야 그릴 크기를 잴 수 있습니다.
     doc.documentElement.append(this.host);
@@ -232,10 +245,13 @@ export class MarginStageView implements StageView {
 
   hint(reason: Exclude<CanRoll, 'ok' | 'pending'>): void {
     clearTimeout(this.hintTimer);
-    this.hintLine.textContent = HINTS[reason];
+    // 인카운터가 떠 있으면 무엇을 쓰면 좋을지를 그 종류에 맞춰 알려 줍니다.
+    const encounter = this.state?.encounter;
+    const text = reason === 'blank' && encounter ? ENCOUNTER_COPY[encounter.kind].prompt : HINTS[reason];
+    this.hintLine.textContent = text;
     this.hintLine.hidden = false;
     retrigger(this.hintLine, 'fresh', 'true');
-    this.live.textContent = HINTS[reason];
+    this.live.textContent = text;
     this.hintTimer = setTimeout(() => this.clearHint(), HINT_MS);
     this.syncCoach();
   }
@@ -247,9 +263,11 @@ export class MarginStageView implements StageView {
   render(state: StageState | null): void {
     this.host.dataset.on = String(state !== null);
     this.state = state;
+    this.renderEncounter(state);
     if (!state) return this.clearHint();
     this.root.dataset.can = state.can;
-    this.pad.title = PAD_TIPS[state.can];
+    this.pad.title =
+      state.can === 'blank' && state.encounter ? ENCOUNTER_COPY[state.encounter.kind].prompt + '.' : PAD_TIPS[state.can];
     // 굴릴 수 있게 됐으면 안내를 바로 걷습니다.
     if (state.can === 'ok' || state.can === 'pending') this.clearHint();
     this.applyMark();
@@ -290,9 +308,37 @@ export class MarginStageView implements StageView {
     this.syncCoach();
   }
 
-  /** "눌러서 굴리기"는 굴릴 수 있고, 판이 평소 크기이고, 다른 안내가 없을 때만 보입니다. */
+  /**
+   * 판 위의 한 줄 자리에는 한 번에 하나만 둡니다. 누른 자리의 안내가 가장 먼저이고, 그다음이 인카운터의 낱말,
+   * 마지막이 "눌러서 굴리기"입니다. "눌러서 굴리기"는 굴릴 수 있고 판이 평소 크기일 때만 보입니다.
+   */
   private syncCoach(): void {
-    this.coachLine.hidden = !(this.coach && this.state?.can === 'ok' && !this.grown && this.hintLine.hidden);
+    const encounter = this.state?.encounter != null;
+    this.encounterChip.hidden = !(encounter && this.hintLine.hidden);
+    this.coachLine.hidden = !(this.coach && this.state?.can === 'ok' && !this.grown && this.hintLine.hidden && !encounter);
+  }
+
+  /**
+   * 인카운터가 떠 있는 동안 판 둘레에 그 종류의 색이 은은하게 남고, 판 위에 낱말 하나가 놓입니다.
+   * 여백의 글자는 이 낱말 하나뿐이고, 풀어 쓴 설명은 마우스를 올렸을 때와 화면 낭독기에만 줍니다.
+   */
+  private renderEncounter(state: StageState | null): void {
+    const encounter = state?.encounter ?? null;
+    if ((encounter?.id ?? null) === this.encounterId) return;
+    this.encounterId = encounter?.id ?? null;
+    if (!encounter) {
+      delete this.root.dataset.enc;
+      this.syncCoach();
+      return;
+    }
+    const copy = ENCOUNTER_COPY[encounter.kind];
+    this.root.dataset.enc = encounter.kind;
+    (this.encounterChip.querySelector('span') as HTMLElement).textContent = copy.word;
+    this.encounterChip.title = copy.title + ' ' + copy.invite;
+    this.syncCoach();
+    if (Date.now() - encounter.raisedAt > ENCOUNTER_FRESH_MS) return;
+    retrigger(this.encounterChip, 'fresh', 'true');
+    this.live.textContent = copy.word + '. ' + copy.title + ' ' + copy.invite;
   }
 
   /**

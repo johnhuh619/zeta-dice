@@ -36,6 +36,23 @@ export async function loadEnabled(): Promise<boolean> {
   }
 }
 
+/** 저장소의 값 하나를 읽습니다. 읽지 못하면 undefined입니다. */
+export async function loadValue(key: string): Promise<unknown> {
+  try {
+    return (await chrome.storage.local.get(key))[key];
+  } catch {
+    return undefined;
+  }
+}
+
+export async function saveValue(key: string, value: unknown): Promise<void> {
+  try {
+    await chrome.storage.local.set({ [key]: value });
+  } catch {
+    // 저장에 실패해도 화면은 계속 동작합니다.
+  }
+}
+
 export type StorageListener = (key: string, value: unknown) => void;
 
 export function watchStorage(listener: StorageListener): void {

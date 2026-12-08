@@ -5,6 +5,7 @@
  *   - storage.onChanged: set 뒤에 변경을 알립니다.
  *   - runtime.sendMessage({type:'get-room'}): 지금 고른 연습용 방 id를 돌려줍니다.
  *   - runtime.onMessage: 방을 바꾸면 {type:'room'}을 보냅니다(백그라운드가 하는 일).
+ *   - runtime.sendMessage({type:'encounter-judge'}): 판단 모델을 부르지 않고, setJudge로 정해 둔 답을 돌려줍니다.
  */
 
 type Listener = (...args: unknown[]) => unknown;
@@ -13,6 +14,10 @@ type Data = Record<string, unknown>;
 const STORAGE_KEY = 'zeta-dice-harness:storage';
 const ROOM_KEY = 'zeta-dice-harness:room';
 const DEFAULT_ROOM = 'harness-room-a';
+
+/** 인카운터 판단의 대역. 받은 글을 적어 두고 정해 둔 답을 돌려줍니다. 기본은 "꺼져 있음"입니다. */
+let judgeReply: unknown = { ok: false, reason: 'off' };
+const judged: string[] = [];
 
 const messageListeners: Listener[] = [];
 const changeListeners: Listener[] = [];
@@ -65,9 +70,14 @@ export function currentRoom(): string {
 const stub = {
   runtime: {
     id: 'zeta-dice-harness',
-    async sendMessage(message: { type?: string }) {
+    async sendMessage(message: { type?: string; text?: string }) {
       await later();
-      return message?.type === 'get-room' ? { roomId: currentRoom() } : undefined;
+      if (message?.type === 'get-room') return { roomId: currentRoom() };
+      if (message?.type === 'encounter-judge') {
+        judged.push(message.text ?? '');
+        return clone(judgeReply);
+      }
+      return undefined;
     },
     onMessage: { addListener: (fn: Listener) => void messageListeners.push(fn) },
   },
@@ -89,5 +99,9 @@ const harnessChrome = {
     localStorage.removeItem(STORAGE_KEY);
   },
   dump: read,
+  setJudge(reply: unknown) {
+    judgeReply = reply;
+  },
+  judged: () => [...judged],
 };
 (window as unknown as { __harnessChrome: typeof harnessChrome }).__harnessChrome = harnessChrome;

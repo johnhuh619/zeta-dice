@@ -85,3 +85,16 @@ describe('판에 보내는 방 상태', () => {
     expect(journey.at(-1)).toEqual({ final: 11, answerId: 'yes' });
   });
 });
+
+describe('판에 알리는 인카운터', () => {
+  it('떠 있는 인카운터의 종류와 뜬 시각만 보내요', () => {
+    const encounter = { id: 'e1', kind: 'crisis' as const, turnId: '25', tailKey: 'message-x', raisedAt: 1234 };
+    const state = toStageState(emptyRoom(), { bet: false, can: 'blank', encounter });
+    expect(state.encounter).toEqual({ id: 'e1', kind: 'crisis', raisedAt: 1234 });
+  });
+
+  it('없으면 null이에요', () => {
+    expect(toStageState(emptyRoom(), { bet: false, can: 'ok' }).encounter).toBeNull();
+    expect(toStageState(emptyRoom(), { bet: false, can: 'ok', encounter: null }).encounter).toBeNull();
+  });
+});

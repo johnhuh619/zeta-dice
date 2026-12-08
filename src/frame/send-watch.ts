@@ -59,3 +59,45 @@ export function watchSends(
     true,
   );
 }
+
+/**
+ * 지문이 있든 없든, 메시지를 보낼 때마다 보낸 글을 알려 줍니다.
+ * 인카운터가 떠 있을 때 유저가 굴려서 보냈는지 그냥 보냈는지 가리는 데 씁니다.
+ * 신호는 위와 같습니다. 글이 있는 채로 전송 동작을 했고, 곧 입력창이 비워졌다면 보낸 것입니다.
+ */
+export function watchAnySend(doc: Document, onSent: (text: string) => void): void {
+  let timer: ReturnType<typeof setInterval> | undefined;
+
+  const arm = () => {
+    const text = findTextarea(doc)?.value ?? '';
+    if (text.trim() === '') return;
+    clearInterval(timer);
+    const startedAt = Date.now();
+    timer = setInterval(() => {
+      const now = findTextarea(doc);
+      if (now && now.value.trim() === '') {
+        clearInterval(timer);
+        onSent(text);
+      } else if (Date.now() - startedAt > CLEAR_WAIT_MS) {
+        clearInterval(timer);
+      }
+    }, POLL_MS);
+  };
+
+  doc.addEventListener(
+    'click',
+    (event) => {
+      const target = event.target;
+      if (target instanceof Element && target.closest(ZETA.sendButton)) arm();
+    },
+    true,
+  );
+  doc.addEventListener(
+    'keydown',
+    (event) => {
+      const isSendKey = event.key === 'Enter' && !event.shiftKey && !event.isComposing;
+      if (isSendKey && event.target instanceof HTMLTextAreaElement) arm();
+    },
+    true,
+  );
+}

@@ -16,8 +16,8 @@ expect(
 );
 expect(
   JSON.stringify([...manifest.host_permissions].sort()) ===
-    JSON.stringify(['https://frame.pingpong.ai/*', 'https://zeta-ai.io/*']),
-  'host_permissions는 두 주소만 써야 해요',
+    JSON.stringify(['https://api.typesafe.ai/*', 'https://frame.pingpong.ai/*', 'https://zeta-ai.io/*']),
+  'host_permissions는 제타의 두 주소와 인카운터 판단 모델의 주소만 써야 해요',
 );
 
 const files = new Set([
@@ -39,9 +39,20 @@ for (const file of files) {
 }
 
 // 원격 코드나 외부 통신이 들어가지 않았는지 묶음 파일을 훑어봅니다.
+// 바깥으로 나가는 요청은 백그라운드의 인카운터 판단 하나뿐이어야 합니다(유저가 켜고 키를 넣었을 때만 나갑니다).
+const JEV_ENDPOINT = 'https://api.typesafe.ai/v1/systemone';
 for (const file of ['frame.js', 'page.js', 'background.js', 'popup.js', 'stage.js']) {
   const code = readFileSync(join(dist, file), 'utf8');
-  expect(!/\bfetch\(|XMLHttpRequest|WebSocket|importScripts|\beval\(/.test(code), `${file}에 외부 통신이나 원격 코드가 있어요`);
+  expect(!/XMLHttpRequest|WebSocket|importScripts|\beval\(/.test(code), `${file}에 외부 통신이나 원격 코드가 있어요`);
+  const fetches = code.match(/\bfetch\(/g)?.length ?? 0;
+  if (file === 'background.js') {
+    expect(fetches === 1, `background.js의 fetch는 인카운터 판단 하나여야 해요(지금 ${fetches}개)`);
+    expect(/\bfetch\(JEV_ENDPOINT\b/.test(code), 'background.js의 fetch가 판단 모델의 주소가 아닌 곳으로 나가요');
+    const urls = [...new Set(code.match(/https?:\/\/[^\s"'`)]+/g) ?? [])];
+    expect(urls.length === 1 && urls[0] === JEV_ENDPOINT, `background.js에 판단 모델 말고 다른 주소가 있어요: ${urls.join(', ')}`);
+  } else {
+    expect(fetches === 0, `${file}에 외부 통신이 있어요`);
+  }
 }
 
 if (problems.length) {

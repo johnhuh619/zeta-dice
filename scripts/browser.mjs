@@ -8,6 +8,8 @@ const localBrowsers = resolve('.cache/ms-playwright');
 if (!process.env.PLAYWRIGHT_BROWSERS_PATH && existsSync(localBrowsers)) {
   process.env.PLAYWRIGHT_BROWSERS_PATH = localBrowsers;
 }
+// 익스텐션의 서비스 워커가 보내는 요청(인카운터 판단)도 확인 스크립트가 가로채 가짜로 답할 수 있게 합니다.
+process.env.PW_EXPERIMENTAL_SERVICE_WORKER_NETWORK_EVENTS ??= '1';
 const { chromium } = await import('playwright-core');
 
 export { chromium };

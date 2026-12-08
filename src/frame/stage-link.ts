@@ -15,6 +15,8 @@ export interface StageLink {
   play(roll: StageRoll): Promise<boolean>;
   /** 판에서 시작한 굴림의 연출이 끝날 때까지 기다립니다. 판이 사라졌으면 조금 기다리다 넘어갑니다. */
   played(rollId: string): Promise<void>;
+  /** 지나가는 중인 인카운터 등장 연출을 바로 끝내 달라고 바깥 페이지에 알립니다. */
+  skipFx(): void;
 }
 
 /** 판이 프레임에 부탁하는 일들 */
@@ -24,6 +26,8 @@ export interface StageRequests {
   toggleBet(): void;
   /** 보내지 않은 판정이 있는데 판을 눌렀습니다. */
   poke(): void;
+  /** 인카운터의 넘기기를 눌렀습니다. */
+  dismissEncounter(): void;
 }
 
 /** 판이 없을 때 쓰는 빈 통로 */
@@ -32,6 +36,7 @@ export const NO_STAGE: StageLink = {
   publish() {},
   play: () => Promise.resolve(false),
   played: () => Promise.resolve(),
+  skipFx() {},
 };
 
 /** 연출이 끝났다는 소식을 이만큼 기다립니다. 가장 긴 연출(1과 12)이 2초쯤입니다. */
@@ -89,6 +94,9 @@ export function connectStage(requests: StageRequests, republish: () => void, rea
         case 'stage-poke':
           requests.poke();
           return;
+        case 'stage-dismiss':
+          requests.dismissEncounter();
+          return;
         case 'stage-played':
           waiting.get(message.rollId)?.();
           return;
@@ -121,5 +129,8 @@ export function connectStage(requests: StageRequests, republish: () => void, rea
       return true;
     },
     played,
+    skipFx() {
+      void send({ type: 'dice-fx-skip' });
+    },
   };
 }

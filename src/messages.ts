@@ -1,3 +1,4 @@
+import type { JudgeScores } from './core/encounter';
 import type { CanRoll, StageRoll, StageState } from './core/stage-state';
 
 /**
@@ -27,7 +28,13 @@ export type ExtMessage =
   /** 판 → 프레임: 보내지 않은 판정이 있는데 판을 눌렀어요. 입력창 위의 띠로 알려 주세요. */
   | { type: 'stage-poke' }
   /** 판 → 프레임: 굴림 연출이 끝났어요. */
-  | { type: 'stage-played'; rollId: string };
+  | { type: 'stage-played'; rollId: string }
+  /** 판 → 프레임: 인카운터의 넘기기를 눌렀어요. */
+  | { type: 'stage-dismiss' }
+  /** 프레임 → 바깥 페이지: 유저가 채팅 칸을 누르거나 쓰기 시작했어요. 지나가던 등장 연출을 바로 끝내 주세요. */
+  | { type: 'dice-fx-skip' }
+  /** 채팅 프레임 → 백그라운드: 이 답변이 승부처인지 판단 모델에 물어봐 주세요. 답은 JudgeReply입니다. */
+  | { type: 'encounter-judge'; text: string };
 
 export interface RoomReply {
   roomId: string | null;
@@ -45,3 +52,9 @@ export interface PlayReply {
 export interface StageReady {
   ready: boolean;
 }
+
+/**
+ * encounter-judge의 답. 묻지 못한 이유는 팝업에 보여 주려고 함께 돌려줍니다.
+ * off: 꺼져 있거나 키가 없음 · key: 키가 거절됨 · timeout: 늦음 · error: 그 밖의 실패
+ */
+export type JudgeReply = { ok: true; scores: JudgeScores } | { ok: false; reason: 'off' | 'key' | 'timeout' | 'error' };

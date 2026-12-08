@@ -25,6 +25,10 @@ const check = (ok, label, detail = '') => {
 };
 
 const blocked = [];
+/** 인카운터 판단 요청. 실제 판단 모델로 내보내지 않고 여기서 "대립"이라고 답합니다. */
+const JEV_URL = 'https://api.typesafe.ai/v1/systemone';
+const jevCalls = [];
+const jevAnswer = { model: 'jev-test', answers: { q1: { noul: 0.93 }, q2: { noul: 0.1 }, q3: { noul: 0.8 }, q4: { noul: 0.2 } } };
 /**
  * dist를 익스텐션으로 올린 Chromium을 그 창 크기로 띄웁니다.
  * 화면 없는 Chromium은 창 크기를 바꾼 뒤에 다른 출처 프레임 안의 마우스 클릭을 전하지 못할 때가 있어서,
@@ -49,6 +53,10 @@ async function launch(viewport) {
     if (url.startsWith('chrome-extension://')) return route.continue();
     if (url.startsWith('https://zeta-ai.io/')) return route.fulfill({ contentType: 'text/html', body: outerPage });
     if (url.startsWith('https://frame.pingpong.ai/')) return route.fulfill({ contentType: 'text/html', body: framePage });
+    if (url === JEV_URL) {
+      jevCalls.push({ auth: route.request().headers().authorization, body: route.request().postDataJSON() });
+      return route.fulfill({ json: jevAnswer });
+    }
     blocked.push(url);
     return route.abort();
   });
@@ -112,6 +120,23 @@ try {
   await popup.locator('#toggle[aria-checked="true"]').waitFor({ timeout: 3000 }).catch(() => {});
   check((await popup.locator('#rules li').count()) === 6, '팝업에 규칙 여섯 줄이 보여요');
   check((await popup.locator('#stage-toggle[aria-checked="true"]').count()) === 1, '팝업에 여백의 주사위 판만 접는 스위치가 있어요');
+  // 인카운터는 기본이 꺼짐입니다. 켜야 키를 넣는 칸이 보이고, 넣은 키는 저장소에만 남습니다.
+  check((await popup.locator('#encounter-toggle[aria-checked="false"]').count()) === 1, '팝업의 인카운터 스위치는 기본이 꺼짐이에요');
+  check(await popup.locator('#encounter-key-row').isHidden(), '꺼져 있으면 키를 넣는 칸이 보이지 않아요');
+  await popup.locator('#encounter-toggle').click();
+  check(/키를 넣으면/.test((await popup.locator('#encounter-state').textContent()) ?? ''), '켜면 키를 넣으라고 알려 줘요', await popup.locator('#encounter-state').textContent());
+  await popup.locator('#encounter-key').fill('popup-test-key');
+  await popup.waitForTimeout(200);
+  const encounterSettings = await worker.evaluate(() => chrome.storage.local.get(['encounter-enabled', 'encounter-key']));
+  check(encounterSettings['encounter-enabled'] === true && encounterSettings['encounter-key'] === 'popup-test-key', '스위치와 키가 저장돼요');
+  check(/켜져 있어요/.test((await popup.locator('#encounter-state').textContent()) ?? ''), '키를 넣으면 켜졌다고 알려 줘요');
+  await popup.screenshot({ path: 'artifacts/popup-encounter.png' });
+  await popup.locator('#encounter-toggle').click();
+  await popup.locator('#encounter-key').evaluate((input) => {
+    input.value = '';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await popup.waitForTimeout(200);
   await popup.screenshot({ path: 'artifacts/popup.png' });
   await popup.locator('#toggle').click();
   await page.waitForTimeout(400);
@@ -215,9 +240,43 @@ try {
   check((await shownFinal()) === secondRoll?.final, '패널에서 굴려도 판이 같은 눈으로 멈춰요', await caption.textContent());
   check((await panelCount()) === 0, '그 굴림이 끝나도 결과 패널은 뜨지 않아요');
 
-  // 창을 좁히면 판이 사라지고, 예전처럼 패널 안에서 굴립니다.
   await wideFrame.locator('[data-testid="chat-send-button"]').click();
   await wide.waitForTimeout(500);
+
+  // ── 인카운터: 켜고 키를 넣으면 도착한 답변 하나를 판단 모델에 묻고, 승부처면 등장 연출과 함께 판에 알립니다 ──
+  const encounterOf = async (room) => (await worker.evaluate((key) => chrome.storage.local.get(key), 'enc:' + room))['enc:' + room];
+  // 가짜 제타는 보낸 지 0.5초 뒤에 답변을 쓰기 시작해 0.6초 뒤에 저장합니다. 그 뒤 0.6초 그대로면 묻습니다.
+  await wide.waitForTimeout(1900);
+  check(jevCalls.length === 0, '인카운터가 꺼져 있으면 바깥으로 아무것도 보내지 않아요');
+  await worker.evaluate(() => chrome.storage.local.set({ 'encounter-enabled': true }));
+  await wideText.fill('말을 건다');
+  await wideFrame.locator('[data-testid="chat-send-button"]').click();
+  await wide.waitForTimeout(2400);
+  check(jevCalls.length === 0, '켜도 키가 없으면 보내지 않아요');
+  await worker.evaluate(() => chrome.storage.local.set({ 'encounter-key': 'test-key' }));
+  await wideText.fill('택시에서 내리자고 한다');
+  await wideFrame.locator('[data-testid="chat-send-button"]').click();
+  const fxShown = await wide.locator('zeta-dice-fx').waitFor({ state: 'attached', timeout: 6000 }).then(() => true, () => false);
+  check(fxShown, '승부처면 등장 연출이 화면을 한 번 지나가요');
+  const call = jevCalls[0];
+  check(jevCalls.length === 1 && call?.auth === 'Bearer test-key', '키를 넣으면 판단 모델에 한 번 물어요', String(jevCalls.length));
+  const sentReply = call?.body?.state?.character_reply ?? '';
+  check(sentReply.includes('알았어') && !sentReply.includes('택시'), '보내는 것은 캐릭터의 마지막 답변 하나뿐이에요', sentReply);
+  check(JSON.stringify(Object.keys(call?.body ?? {})) === '["model","state","questions"]', '방 id나 유저의 글은 함께 보내지 않아요', JSON.stringify(Object.keys(call?.body ?? {})));
+  const chip = stage.locator('.enc');
+  await chip.waitFor({ state: 'visible', timeout: 3000 }).catch(() => {});
+  check(((await chip.textContent().catch(() => '')) ?? '').includes('대립'), '판 위에 낱말 하나(대립)가 놓여요', await chip.textContent().catch(() => ''));
+  check((await stage.locator('.root').getAttribute('data-enc')) === 'clash', '판 둘레에 그 종류의 색이 남아요');
+  check((await wideFrame.locator('zeta-dice-button button').getAttribute('data-encounter')) === 'clash', '주사위 버튼에도 점이 켜져요');
+  await wide.waitForTimeout(1500);
+  check((await wide.locator('zeta-dice-fx').count()) === 0, '등장 연출은 스스로 걷혀요');
+  await wide.screenshot({ path: 'artifacts/stage-encounter.png' });
+  // 넘기기를 누르면 조용히 닫히고 세 턴을 쉽니다.
+  await stage.locator('.enc-skip').click();
+  await wide.waitForTimeout(400);
+  const dismissed = await encounterOf('wide-room');
+  check((await chip.isHidden()) && dismissed?.active === null && dismissed?.rest === 3, '넘기기를 누르면 닫히고 세 턴을 쉬어요', JSON.stringify(dismissed));
+  await worker.evaluate(() => chrome.storage.local.set({ 'encounter-enabled': false }));
 
   // 팝업의 "여백의 주사위 판" 스위치를 끄면 판만 걷히고, 다시 켜면 돌아옵니다.
   await worker.evaluate(() => chrome.storage.local.set({ 'stage-enabled': false }));
@@ -240,6 +299,7 @@ try {
 
   check(errors.length === 0, '페이지 오류가 없어요', errors.join(' | '));
   check(blocked.every((u) => !u.includes('zeta-ai.io') && !u.includes('pingpong.ai')), '실제 제타로 나간 요청이 없어요');
+  check(blocked.every((u) => !u.includes('typesafe.ai')), '실제 판단 모델로 나간 요청이 없어요', blocked.join(' | '));
 } catch (error) {
   failures++;
   console.log('실패  확인 중 오류:', error.message);

@@ -2,7 +2,8 @@ import { DiceApp } from './dice-app';
 import { trackComposition } from './insert-verdict';
 import { watchRoomId } from './room-link';
 import { connectStage } from './stage-link';
-import { ENABLED_KEY, loadEnabled, watchStorage } from './storage';
+import { ENCOUNTER_ENABLED_KEY } from './encounter-watch';
+import { ENABLED_KEY, loadEnabled, loadValue, watchStorage } from './storage';
 
 /**
  * 채팅 프레임(https://frame.pingpong.ai/v1/index.html)에서 도는 콘텐츠 스크립트의 시작점입니다.
@@ -19,7 +20,12 @@ function boot(): void {
   // 바깥 페이지 여백의 주사위 판과 잇습니다. 판이 없으면 패널 안에서 굴립니다.
   app.useStage(
     connectStage(
-      { roll: () => app.rollFromStage(), toggleBet: () => app.toggleBet(), poke: () => app.pokeFromStage() },
+      {
+        roll: () => app.rollFromStage(),
+        toggleBet: () => app.toggleBet(),
+        poke: () => app.pokeFromStage(),
+        dismissEncounter: () => app.dismissEncounter(),
+      },
       () => app.publish(),
       // 판이 생기거나 사라지면 입력창 위의 띠를 맞춥니다.
       () => app.syncStrip(),
@@ -44,10 +50,13 @@ function boot(): void {
 
   watchStorage((key, value) => {
     if (key === ENABLED_KEY) app.setEnabled(value !== false);
+    else if (key === ENCOUNTER_ENABLED_KEY) app.setEncounterEnabled(value === true);
     else app.onStoredRoom(key, value);
   });
   watchRoomId((roomId) => void app.setRoom(roomId));
   void loadEnabled().then((on) => app.setEnabled(on));
+  // 인카운터는 팝업에서 켠 사람에게만 동작합니다. 기본은 꺼짐입니다.
+  void loadValue(ENCOUNTER_ENABLED_KEY).then((on) => app.setEncounterEnabled(on === true));
 }
 
 boot();

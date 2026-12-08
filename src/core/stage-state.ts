@@ -1,5 +1,6 @@
 import { pickFor } from './dice';
 import type { AnswerId } from './dice-table';
+import type { ActiveEncounter, EncounterKind } from './encounter';
 import type { PendingRoll, RoomState } from './room-state';
 
 /**
@@ -30,6 +31,13 @@ export interface JourneyDot {
   answerId: AnswerId;
 }
 
+/** 판과 바깥 페이지에 알리는 인카운터. raisedAt이 방금이면 등장 연출을 한 번 보여 줍니다. */
+export interface StageEncounter {
+  id: string;
+  kind: EncounterKind;
+  raisedAt: number;
+}
+
 export interface StageState {
   luck: number;
   /** 다음 굴림에 운을 걸어 두었는지 */
@@ -41,6 +49,8 @@ export interface StageState {
   pending: StageRoll | null;
   /** 이 방에서 보낸 최근 판정들. 오래된 것부터입니다. */
   journey: JourneyDot[];
+  /** 지금 떠 있는 인카운터. 없으면 null입니다. */
+  encounter: StageEncounter | null;
 }
 
 /** 여정 줄에 보여 줄 점의 수 */
@@ -62,9 +72,13 @@ export function toStageRoll(pending: PendingRoll): StageRoll {
   };
 }
 
-export function toStageState(room: RoomState, view: { bet: boolean; can: CanRoll }): StageState {
+export function toStageState(
+  room: RoomState,
+  view: { bet: boolean; can: CanRoll; encounter?: ActiveEncounter | null },
+): StageState {
   const bet = view.bet && room.luck > 0;
   const cursed = room.curse === true;
+  const encounter = view.encounter ?? null;
   return {
     luck: room.luck,
     bet,
@@ -76,5 +90,6 @@ export function toStageState(room: RoomState, view: { bet: boolean; can: CanRoll
       .filter((record) => record.outcome === 'sent')
       .slice(-JOURNEY_DOTS)
       .map((record) => ({ final: record.final, answerId: record.answerId })),
+    encounter: encounter ? { id: encounter.id, kind: encounter.kind, raisedAt: encounter.raisedAt } : null,
   };
 }

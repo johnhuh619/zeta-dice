@@ -17,13 +17,14 @@ import { isBlankAttempt } from '../core/verdict';
 import type { RollReply } from '../messages';
 import { removeBadges, scanBadges, type FoundVerdict } from './badges';
 import { ensureDiceButton, removeDiceButtons } from './dice-button';
+import { EncounterWatch, askBackground, encounterKey } from './encounter-watch';
 import { insertVerdict, removeVerdicts } from './insert-verdict';
 import { announceText, type PanelView, type ResultStatus } from './panel-view';
 import { ResultStrip, type StripAction } from './result-strip';
 import { RollPanel, type PanelAction } from './roll-panel';
-import { watchSends, type PendingVerdict } from './send-watch';
+import { watchAnySend, watchSends, type PendingVerdict } from './send-watch';
 import { NO_STAGE, type StageLink } from './stage-link';
-import { loadRoom, roomKey, saveRoom } from './storage';
+import { loadRoom, loadValue, roomKey, saveRoom, saveValue } from './storage';
 import {
   OURS,
   findBottomDock,
@@ -36,6 +37,8 @@ import {
 type Mode = 'closed' | 'hint' | 'ready' | 'result';
 
 const HINT_CLOSE_MS = 2400;
+/** 인카운터의 등장 연출이 지나가는 시간. 그사이에 채팅 칸을 누르거나 쓰기 시작하면 연출을 바로 끝냅니다. */
+const FX_WINDOW_MS = 1400;
 
 /**
  * 프레임 안의 익스텐션 동작을 묶는 곳입니다.
@@ -64,6 +67,12 @@ export class DiceApp {
   private readonly strip: ResultStrip;
   /** 바깥 페이지 여백의 주사위 판. 없으면 패널 안에서 굴립니다. */
   private stage: StageLink = NO_STAGE;
+  /** 팝업의 인카운터 스위치. 기본은 꺼짐입니다. */
+  private encounterOn = false;
+  /** 캐릭터의 답변이 승부처인지 물어보고 인카운터를 띄우는 곳 */
+  private readonly encounter: EncounterWatch;
+  private shownEncounterId: string | null = null;
+  private fxUntil = 0;
 
   constructor(
     private readonly doc: Document,
@@ -71,9 +80,23 @@ export class DiceApp {
   ) {
     this.panel = new RollPanel(doc, (action) => void this.onPanelAction(action));
     this.strip = new ResultStrip(doc, (action) => this.onStripAction(action));
+    this.encounter = new EncounterWatch({
+      doc,
+      judge: askBackground,
+      // 유저가 이미 쓰기 시작했거나 보내지 않은 판정이 있으면 권하지 않습니다.
+      quiet: () => !this.busy && !this.room.pending && isBlankAttempt(findTextarea(doc)?.value ?? ''),
+      changed: () => this.onEncounterChanged(),
+      load: (roomId) => loadValue(encounterKey(roomId)),
+      save: (roomId, state) => saveValue(encounterKey(roomId), state),
+    });
     watchSends(doc, () => this.pendingVerdict(), (rollId) => void this.markSent(rollId, null));
-    doc.addEventListener('pointerdown', (event) => this.onPointerDown(event), true);
+    watchAnySend(doc, (text) => this.encounter.userSent(text));
+    doc.addEventListener('pointerdown', (event) => {
+      this.skipFx();
+      this.onPointerDown(event);
+    }, true);
     doc.addEventListener('keydown', (event) => {
+      this.skipFx();
       if (event.key === 'Escape' && this.mode !== 'closed') this.close(true);
     }, true);
     doc.addEventListener('input', () => {
@@ -92,7 +115,14 @@ export class DiceApp {
 
   setEnabled(on: boolean): void {
     this.enabled = on;
+    this.encounter.setEnabled(on && this.encounterOn);
     this.sync();
+  }
+
+  /** 팝업에서 인카운터를 켜거나 껐습니다. */
+  setEncounterEnabled(on: boolean): void {
+    this.encounterOn = on;
+    this.encounter.setEnabled(this.enabled && on);
   }
 
   async setRoom(roomId: string | null): Promise<void> {
@@ -104,11 +134,13 @@ export class DiceApp {
     this.room = roomId ? await loadRoom(roomId) : emptyRoom();
     this.maxSeenIndex = -1;
     this.sentAwaitingKey = null;
+    await this.encounter.setRoom(roomId);
     this.sync();
   }
 
   /** 다른 탭이나 팝업에서 저장소가 바뀌었을 때 */
   onStoredRoom(key: string, value: unknown): void {
+    this.encounter.onStored(key, value);
     if (!this.roomId || key !== roomKey(this.roomId)) return;
     const json = JSON.stringify(value);
     if (this.ownWrites.delete(json)) return;
@@ -124,7 +156,7 @@ export class DiceApp {
       this.publish();
       return;
     }
-    ensureDiceButton(this.doc, () => this.onPress(), this.mode !== 'closed');
+    this.syncButton();
     if (this.mode !== 'closed') {
       const dock = findBottomDock(this.doc);
       if (dock) this.panel.mount(dock);
@@ -132,6 +164,7 @@ export class DiceApp {
     }
     const found = scanBadges(this.doc, (key) => recordForMessage(this.room, key));
     this.followMessages(found);
+    this.encounter.observe();
     this.syncStrip();
     this.publish();
   }
@@ -141,7 +174,34 @@ export class DiceApp {
   /** 판에 지금 상태를 알립니다. 같은 상태면 통로가 걸러 냅니다. */
   publish(): void {
     const on = this.enabled && this.roomId !== null;
-    this.stage.publish(on ? toStageState(this.room, { bet: this.bet, can: this.canRoll() }) : null);
+    this.stage.publish(
+      on ? toStageState(this.room, { bet: this.bet, can: this.canRoll(), encounter: this.encounter.current() }) : null,
+    );
+  }
+
+  /** 판에서 인카운터의 넘기기를 눌렀습니다. */
+  dismissEncounter(): void {
+    this.encounter.dismiss();
+  }
+
+  /** 보여 줄 인카운터가 생겼거나 사라졌습니다. 버튼의 점과 판을 맞춥니다. */
+  private onEncounterChanged(): void {
+    const now = this.encounter.current();
+    if (now && now.id !== this.shownEncounterId) this.fxUntil = now.raisedAt + FX_WINDOW_MS;
+    this.shownEncounterId = now?.id ?? null;
+    if (this.enabled && this.roomId) this.syncButton();
+    this.publish();
+  }
+
+  /** 등장 연출이 지나가는 동안 채팅 칸을 누르거나 키를 누르면 연출을 바로 끝냅니다. */
+  private skipFx(): void {
+    if (Date.now() >= this.fxUntil) return;
+    this.fxUntil = 0;
+    this.stage.skipFx();
+  }
+
+  private syncButton(): void {
+    ensureDiceButton(this.doc, () => this.onPress(), this.mode !== 'closed', this.encounter.current()?.kind ?? null);
   }
 
   /**
@@ -256,7 +316,7 @@ export class DiceApp {
     this.mode = mode;
     this.panel.mount(dock);
     this.render();
-    ensureDiceButton(this.doc, () => this.onPress(), true);
+    this.syncButton();
     if (focus && mode !== 'hint') this.panel.focusFirstAction();
   }
 
@@ -266,7 +326,7 @@ export class DiceApp {
     this.mode = 'closed';
     this.confirmDrop = false;
     this.panel.unmount();
-    if (this.enabled && this.roomId) ensureDiceButton(this.doc, () => this.onPress(), false);
+    if (this.enabled && this.roomId) this.syncButton();
     if (returnFocus) findTextarea(this.doc)?.focus({ preventScroll: true });
     this.syncStrip();
   }
@@ -402,7 +462,7 @@ export class DiceApp {
       if (!dock) return;
       this.mode = 'result';
       this.panel.mount(dock);
-      ensureDiceButton(this.doc, () => this.onPress(), true);
+      this.syncButton();
     }
     this.panel.render({ kind: 'rolling', dice: pending.second === undefined ? 1 : 2 });
   }
