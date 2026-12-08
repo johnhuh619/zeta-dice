@@ -9,7 +9,8 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "check:harness": "node scripts/check-harness.mjs",
-    "check:extension": "node scripts/check-extension.mjs"
+    "check:extension": "node scripts/check-extension.mjs",
+    "check:sound": "node scripts/check-sound.mjs"
   },
   "devDependencies": {
     "@types/chrome": "^0.3.10",

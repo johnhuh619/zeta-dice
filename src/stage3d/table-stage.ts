@@ -74,8 +74,12 @@ export interface TableStage {
    * 그림을 읽는 동안에는 지금 모습을 두었다가 다 읽으면 한꺼번에 바꾸고, 읽지 못하면 지금 모습 그대로 둡니다.
    */
   setTheme(theme: ThemeId, assetUrl: (file: string) => string): void;
-  /** 판을 보는 자리. 캔버스의 크기는 바깥이 정하고 resize()로 알립니다. */
-  setView(view: TableView): void;
+  /**
+   * 판을 보는 자리. 캔버스의 크기는 바깥이 정하고 resize()로 알립니다.
+   * headroom은 판 위로 비워 둔 높이(판 높이에 대한 비율)입니다. 캔버스가 그만큼 위로 길면 판은 아래쪽에 그대로 맞추고,
+   * 주사위를 그 빈 곳까지 높이 던집니다. 전체 화면에서 씁니다.
+   */
+  setView(view: TableView, headroom?: number): void;
   setMark(mark: TableMark): void;
   /** 한 번 누름. 놓여 있으면 떠올라 돌고, 도는 중이면 다시 빨라집니다. */
   kick(): void;
@@ -111,6 +115,15 @@ const SPIN_PER_UNIT = 1.5 / 0.78;
 const T_LAND = 0.3;
 const T_WALL = 0.52;
 const T_HOP = 0.74;
+/**
+ * 전체 화면에서는 주사위를 높이 던집니다. 솟았다 떨어지는 구간이 이만큼 길어지고, 나머지 구간(벽, 구르기)은 여백과 같습니다.
+ * 그래서 내 주사위는 1.25초가 아니라 1.55초쯤에 멈추고, 상대의 주사위는 그보다 먼저 멈춥니다.
+ */
+const THROW_EXTRA_MS = 300;
+/** 높이 던질 때 떠 있던 높이보다 더 솟는 가장 큰 높이. 캔버스 위의 빈 곳이 모자라면 그 안에 들도록 낮춥니다. */
+const THROW_MAX = 4.6;
+/** 공중에서 도는 바퀴 수. 정수여야 떨어지는 순간의 자세가 이어집니다. */
+const THROW_TURNS = 2;
 /** 이 지점부터 눈이 읽힙니다. 결과 글자도 이때 띄웁니다. */
 const SETTLE_MARK = 0.9;
 /** 이 지점(벽에 맞은 때)부터는 건너뛸 수 있습니다. */
@@ -177,6 +190,12 @@ interface RollPlan {
   /** 굴러간 거리를 회전각으로 바꾸는 값. 작은 주사위는 같은 거리에 더 많이 돕니다. */
   spinPerUnit: number;
   toss: number;
+  /** 솟았다 떨어지는 구간의 길이(ms). 이 구간 뒤로는 duration의 나머지(1 - T_LAND)만큼 굴러갑니다. */
+  throwMs: number;
+  /** 높이 던질 때 더 솟는 높이. 0이면 여백처럼 낮게 떨어뜨립니다. */
+  high: number;
+  /** 공중에서 도는 축 */
+  airAxis: THREE.Vector3;
   contacts: number;
   settled: boolean;
 }
@@ -226,6 +245,11 @@ export function createTableStage(container: HTMLElement, callbacks: TableCallbac
   const cameraHome = new THREE.Vector3();
   const cameraTarget = new THREE.Vector3();
   let elevation = VIEW_ELEVATION.margin;
+  /** 지금 보는 자리와 판 위로 비워 둔 높이(판 높이에 대한 비율) */
+  let view: TableView = 'margin';
+  let headroom = 0;
+  /** 높이 던질 때 더 솟는 높이. 전체 화면에서 캔버스 위의 빈 곳에 맞춰 fitCamera가 정합니다. 0이면 낮게 떨어뜨립니다. */
+  let throwHeight = 0;
   /** 반사에 쓰는 환경. 테마가 바뀌면 새로 굽고 예전 것을 풀어 줍니다. */
   let envLook: DieLook = skin.env;
   let envMap = createProceduralEnvMap(renderer, envLook);
@@ -556,6 +580,8 @@ export function createTableStage(container: HTMLElement, callbacks: TableCallbac
     const inward = wall.clone().sub(start);
     if (inward.lengthSq() < 0.04) inward.set(path.side, 0, 0);
     const outward = end.clone().sub(wall);
+    const duration = rollDuration(i, lineup);
+    const high = die.mode === 'hover' ? throwHeight : 0;
     return {
       startedAt: now,
       from,
@@ -570,9 +596,12 @@ export function createTableStage(container: HTMLElement, callbacks: TableCallbac
       outLength: outward.length(),
       target: (model.faceTargets[face - 1] as THREE.Quaternion).clone(),
       face,
-      duration: rollDuration(i, lineup),
+      duration,
       spinPerUnit: SPIN_PER_UNIT / die.size,
       toss: die.mode === 'hover' ? 0.6 : 1.1,
+      throwMs: duration * T_LAND + (high > 0 ? THROW_EXTRA_MS : 0),
+      high,
+      airAxis: die.spin.lengthSq() > 1e-6 ? die.spin.clone().normalize() : new THREE.Vector3(1, 0.3, 0.4).normalize(),
       contacts: 0,
       settled: false,
     };
@@ -602,9 +631,19 @@ export function createTableStage(container: HTMLElement, callbacks: TableCallbac
       duration: ROLL_MS,
       spinPerUnit: SPIN_PER_UNIT / die.size,
       toss: 0.15,
+      throwMs: ROLL_MS * T_LAND,
+      high: 0,
+      airAxis: UP,
       contacts: 3, // 내려놓을 때는 닿는 소리를 내지 않습니다.
       settled: true,
     };
+  }
+
+  /** 굴림이 얼마나 갔는지(0~1). 솟았다 떨어지는 구간은 throwMs에 걸쳐 0~T_LAND를, 나머지는 원래 빠르기로 T_LAND~1을 갑니다. */
+  function progress(plan: RollPlan, now: number): number {
+    const t = now - plan.startedAt;
+    if (t < plan.throwMs) return (T_LAND * Math.max(0, t)) / plan.throwMs;
+    return Math.min(1, T_LAND + (t - plan.throwMs) / plan.duration);
   }
 
   /** 굴림의 u(0~1) 지점에서 주사위의 자리와 자세를 정합니다. */
@@ -615,7 +654,7 @@ export function createTableStage(container: HTMLElement, callbacks: TableCallbac
     if (u < T_LAND) {
       p = u / T_LAND;
       position.lerpVectors(tmpV.set(plan.from.x, 0, plan.from.z), plan.land, p);
-      arc = Math.sin(p * Math.PI) * plan.toss;
+      arc = plan.high > 0 ? 0 : Math.sin(p * Math.PI) * plan.toss;
     } else if (u < T_WALL) {
       p = (u - T_LAND) / (T_WALL - T_LAND);
       position.lerpVectors(plan.land, plan.wall, p);
@@ -640,16 +679,26 @@ export function createTableStage(container: HTMLElement, callbacks: TableCallbac
       q.setFromAxisAngle(plan.axisOut, -position.distanceTo(plan.end) * plan.spinPerUnit).multiply(plan.target);
     }
     // 떠서 돌던 자세에서 튀지 않게, 떨어지는 동안 이어 붙입니다.
-    if (u < T_LAND) q.copy(tmpQ2.copy(plan.fromQuat).slerp(q, easeOutCubic(u / T_LAND)));
+    if (u < T_LAND) {
+      q.copy(tmpQ2.copy(plan.fromQuat).slerp(q, easeOutCubic(u / T_LAND)));
+      // 높이 던질 때는 공중에서 몇 바퀴 더 돕니다. 바퀴 수가 정수라 떨어지는 순간에는 원래 자세와 같아집니다.
+      if (plan.high > 0) q.premultiply(tmpQ.setFromAxisAngle(plan.airAxis, (u / T_LAND) * THROW_TURNS * Math.PI * 2));
+    }
 
     const ground = groundHeight(q) * die.size;
     // 처음에는 떠 있던 높이에서 내려오고, 그 뒤로는 바닥에 닿은 채 조금씩 튑니다.
-    position.y = u < T_LAND ? THREE.MathUtils.lerp(plan.from.y, ground, (u / T_LAND) ** 2) + arc * die.size : ground + arc * die.size;
+    // 높이 던질 때는 떠 있던 높이에서 위로 솟았다가 떨어지는 포물선을 그립니다(시간에 대해 2차식이라 던진 것처럼 보입니다).
+    if (u < T_LAND && plan.high > 0) {
+      const t = u / T_LAND;
+      position.y = THREE.MathUtils.lerp(plan.from.y, ground, t) + 4 * plan.high * t * (1 - t) * die.size;
+    } else {
+      position.y = u < T_LAND ? THREE.MathUtils.lerp(plan.from.y, ground, (u / T_LAND) ** 2) + arc * die.size : ground + arc * die.size;
+    }
   }
 
   function stepRoll(die: Die, i: number, now: number): void {
     const plan = die.plan as RollPlan;
-    const u = Math.min(1, (now - plan.startedAt) / plan.duration);
+    const u = progress(plan, now);
     poseAt(die, plan, u);
     const contacts = u >= T_HOP ? 3 : u >= T_WALL ? 2 : u >= T_LAND ? 1 : 0;
     if (contacts > plan.contacts) {
@@ -781,7 +830,13 @@ export function createTableStage(container: HTMLElement, callbacks: TableCallbac
 
   let viewSize = { width: 480, height: 300 };
 
-  function fitCamera(width: number, height: number): void {
+  /**
+   * 판 전체가 캔버스에 들어오게 카메라를 맞춥니다. headroom이 있으면 캔버스의 아래쪽(판 높이만큼)에 판을 맞추고,
+   * 그 위의 빈 곳까지 보이게 그리는 범위를 위로 늘립니다. 그리고 높이 던진 주사위가 그 빈 곳 안에 들도록 던질 높이를 정합니다.
+   */
+  function fitCamera(width: number, canvasHeight: number): void {
+    const height = canvasHeight / (1 + headroom);
+    camera.clearViewOffset();
     camera.aspect = Math.max(1, width) / Math.max(1, height);
     camera.updateProjectionMatrix();
     const direction = new THREE.Vector3(0, Math.sin(elevation), Math.cos(elevation));
@@ -810,6 +865,19 @@ export function createTableStage(container: HTMLElement, callbacks: TableCallbac
     camera.position.copy(cameraTarget).addScaledVector(direction, distance);
     camera.lookAt(cameraTarget);
     cameraHome.copy(camera.position);
+    if (headroom > 0) camera.setViewOffset(width, height, 0, -(canvasHeight - height), width, canvasHeight);
+    camera.updateMatrixWorld();
+    throwHeight = view === 'full' ? fitThrow() : 0;
+  }
+
+  /** 캔버스 위 끝에서 조금 떨어진 데까지만 솟도록 던질 높이를 고릅니다. 솟는 자리는 판의 좌우 칸 위, 조금 먼 쪽으로 어림합니다. */
+  function fitThrow(): number {
+    const hoverY = model.restY + HOVER_HEIGHT;
+    for (let high = THROW_MAX; high > 0.6; high -= 0.1) {
+      const apex = (hoverY + model.restY) / 2 + high + DIE_RADIUS;
+      if (tmpV.set(Math.min(2.3, FELT_X - 0.9), apex, -0.4).project(camera).y < 0.9) return high;
+    }
+    return 0.6;
   }
 
   function resize(): void {
@@ -993,10 +1061,11 @@ export function createTableStage(container: HTMLElement, callbacks: TableCallbac
         });
     },
 
-    setView(view) {
-      const next = VIEW_ELEVATION[view] ?? VIEW_ELEVATION.margin;
-      if (disposed || next === elevation) return;
-      elevation = next;
+    setView(next, room = 0) {
+      if (disposed || (next === view && room === headroom)) return;
+      view = next;
+      headroom = next === 'full' ? Math.max(0, room) : 0;
+      elevation = VIEW_ELEVATION[next] ?? VIEW_ELEVATION.margin;
       fitCamera(viewSize.width, viewSize.height);
       draw();
     },
@@ -1069,7 +1138,7 @@ export function createTableStage(container: HTMLElement, callbacks: TableCallbac
       // 대성공과 대실패는 끝까지 봅니다.
       if (fxOf(rolling.roll)) return false;
       const rollers = active().filter((die) => die.mode === 'roll' && die.plan);
-      if (rollers.some((die) => (performance.now() - (die.plan as RollPlan).startedAt) / (die.plan as RollPlan).duration < SKIP_FROM)) {
+      if (rollers.some((die) => progress(die.plan as RollPlan, performance.now()) < SKIP_FROM)) {
         return false;
       }
       for (const die of rollers) placeAtRest(die, (die.plan as RollPlan).end, (die.plan as RollPlan).face);

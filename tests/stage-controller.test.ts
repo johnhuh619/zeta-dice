@@ -42,14 +42,17 @@ const ROLL: StageRoll = {
   big: false,
 };
 
-/** 부른 순서를 적어 두는 가짜 판. settle은 finishSettle을 부를 때 끝납니다. */
-function fakeView() {
+/** 부른 순서를 적어 두는 가짜 판. settle은 finishSettle을 부를 때 끝납니다. 전체 화면의 도입은 introMs만큼 걸립니다. */
+function fakeView(introMs = 0) {
   const calls: string[] = [];
+  const intros: number[] = [];
   let finishSettle = () => {};
   const view: StageView = {
     setLineup: (sides) => void calls.push('dice:' + sides.length),
     setGrown: (grown) => void calls.push(grown ? 'grow' : 'shrink'),
     setFull: (full) => void calls.push(full ? 'full' : 'unfull'),
+    intro: () => (intros.push(introMs), introMs),
+    endIntro: () => void calls.push('endIntro'),
     kick: (combo) => void calls.push('kick:' + combo),
     settle: (roll) => {
       calls.push('settle:' + roll.final);
@@ -66,13 +69,13 @@ function fakeView() {
     beckon: () => void calls.push('beckon'),
     render: (state) => void calls.push(state ? 'render' : 'hide'),
   };
-  return { view, calls, finishSettle: () => finishSettle() };
+  return { view, calls, intros, finishSettle: () => finishSettle() };
 }
 
 /** reply가 null이면 프레임이 답하지 않는 경우입니다. */
-function setup(reply: RollReply | null = { ok: true, roll: ROLL }, reduced = false) {
+function setup(reply: RollReply | null = { ok: true, roll: ROLL }, reduced = false, introMs = 0) {
   const sent: ExtMessage[] = [];
-  const fake = fakeView();
+  const fake = fakeView(introMs);
   let clock = 10_000;
   const controller = new StageController(
     fake.view,
@@ -498,3 +501,97 @@ describe('전체 화면', () => {
     expect(calls.filter((c) => c === 'full')).toHaveLength(1);
   });
 });
+
+describe('전체 화면의 도입', () => {
+  const INTRO = 1900;
+
+  it('와이드로 열리면 도입을 시작하고, 눈이 먼저 정해져도 도입이 끝날 때까지 던지지 않아요', async () => {
+    const { controller, calls, intros, sent } = setup(undefined, false, INTRO);
+    controller.setState(WIDE);
+    controller.press();
+    expect(intros).toEqual([INTRO]);
+    await vi.advanceTimersByTimeAsync(SETTLE_AFTER_MS);
+    expect(sent).toEqual([{ type: 'stage-roll' }]);
+    expect(calls).not.toContain('settle:9');
+    await vi.advanceTimersByTimeAsync(INTRO - SETTLE_AFTER_MS - 1);
+    expect(calls).not.toContain('settle:9');
+    await vi.advanceTimersByTimeAsync(1);
+    expect(calls.at(-1)).toBe('settle:9');
+  });
+
+  it('도입 중의 연타는 도입을 건너뛰지 않고 주사위를 다시 돌리기만 해요', async () => {
+    const { controller, calls, sent, finishSettle } = setup(undefined, false, INTRO);
+    controller.setState(WIDE);
+    controller.press();
+    await vi.advanceTimersByTimeAsync(SETTLE_AFTER_MS);
+    // 눈은 이미 정해졌고 도입을 기다리는 중입니다.
+    for (let i = 0; i < 3; i++) {
+      controller.press();
+      await vi.advanceTimersByTimeAsync(200);
+    }
+    expect(calls.filter((c) => c.startsWith('kick'))).toEqual(['kick:1', 'kick:2', 'kick:3', 'kick:4']);
+    expect(calls).not.toContain('skip');
+    expect(calls).not.toContain('endIntro');
+    expect(calls).not.toContain('settle:9');
+    expect(sent.filter((m) => m.type === 'stage-roll')).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(INTRO - SETTLE_AFTER_MS - 600);
+    expect(calls.at(-1)).toBe('settle:9');
+    // 던진 뒤의 연타는 지금처럼 건너뛰기만 하고 닫지 않습니다.
+    controller.press();
+    finishSettle();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(controller.isFull()).toBe(true);
+    await vi.advanceTimersByTimeAsync(FULL_HOLD_MS);
+    expect(controller.isFull()).toBe(false);
+  });
+
+  it('도입 중에 키를 누르면 도입을 끊고 바로 던진 뒤, 결과가 나오자마자 닫아요', async () => {
+    const { controller, calls, finishSettle } = setup(undefined, false, INTRO);
+    controller.setState(WIDE);
+    controller.press();
+    await vi.advanceTimersByTimeAsync(SETTLE_AFTER_MS);
+    controller.dismiss();
+    expect(calls).toContain('endIntro');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(calls.at(-1)).toBe('settle:9');
+    finishSettle();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(controller.isFull()).toBe(false);
+  });
+
+  it('패널에서 굴려도 도입이 끝난 뒤에 던져요', async () => {
+    const { controller, calls, intros } = setup(undefined, false, INTRO);
+    controller.setState(WIDE);
+    expect(controller.playFromPanel(ROLL)).toBe(true);
+    expect(intros).toEqual([INTRO]);
+    await vi.advanceTimersByTimeAsync(PANEL_SPIN_MS);
+    expect(calls).not.toContain('settle:9');
+    expect(calls.filter((c) => c.startsWith('kick'))).toEqual(['kick:1', 'kick:2']);
+    // 패널의 굴림이 도입을 기다리는 동안 판을 눌러도 다시 돌 뿐입니다.
+    controller.press();
+    expect(calls.at(-1)).toBe('kick:3');
+    await vi.advanceTimersByTimeAsync(INTRO - PANEL_SPIN_MS);
+    expect(calls.at(-1)).toBe('settle:9');
+  });
+
+  it('우측(여백)에서는 도입이 없어요', async () => {
+    const { controller, calls, intros } = setup(undefined, false, INTRO);
+    controller.setState(READY);
+    controller.press();
+    await vi.advanceTimersByTimeAsync(SETTLE_AFTER_MS);
+    expect(intros).toEqual([]);
+    expect(calls.at(-1)).toBe('settle:9');
+  });
+
+  it('도입 중에 판을 걷으면 기다리던 굴림을 던지지 않아요', async () => {
+    const { controller, calls } = setup(undefined, false, INTRO);
+    controller.setState(WIDE);
+    controller.press();
+    await vi.advanceTimersByTimeAsync(SETTLE_AFTER_MS);
+    controller.setState(null);
+    await vi.advanceTimersByTimeAsync(INTRO);
+    expect(calls).not.toContain('settle:9');
+    expect(controller.isFull()).toBe(false);
+  });
+});
+

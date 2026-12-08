@@ -10,8 +10,8 @@ const extensionPath = resolve('dist');
 const fakeZeta = readFileSync('harness/build/fake-zeta.js', 'utf8');
 const harnessCss = readFileSync('harness/harness.css', 'utf8');
 const ROOM_URL = 'https://zeta-ai.io/ko/rooms/test-room-1';
-/** 전체 화면이 스스로 닫히기까지(FULL_HOLD_MS)보다 넉넉한 시간 */
-const FULL_HOLD_CHECK_MS = 2000;
+/** 전체 화면이 스스로 닫히기까지(FULL_HOLD_MS, 2.1초)보다 넉넉한 시간 */
+const FULL_HOLD_CHECK_MS = 2600;
 
 const outerPage = `<!doctype html><html><head><meta charset="utf-8"><title>가짜 제타</title>
 <style>html,body{margin:0;height:100%;background:#000}iframe{border:0;display:block;margin:0 auto;width:min(100%,480px);height:100%}</style></head>
@@ -257,6 +257,7 @@ try {
   await wideText.fill(attempt);
   await wide.waitForTimeout(500);
   check(await stage.locator('.coach').isVisible(), '처음 굴리기 전에는 판 위에 "눌러서 굴리기"가 보여요');
+  const firstPressAt = Date.now();
   for (let i = 0; i < 4; i++) {
     await pad.dispatchEvent('pointerdown', { button: 0 });
     await wide.waitForTimeout(150);
@@ -281,6 +282,21 @@ try {
   const foeEmpty = await stage.locator('.foe-f').getAttribute('data-empty');
   check(foeEmpty === 'false', '상대 그림(가짜 제타의 프로필 그림)이 그려져요', 'data-empty=' + foeEmpty);
   await wide.screenshot({ path: 'artifacts/stage-full-rolling.png' });
+  // 도입: 상대의 말이 한 글자씩 써지고, 내 말풍선이 깜빡이고, 잠깐 쉰 뒤에 던집니다. 그 전에는 결과가 나오지 않습니다.
+  const foeSay = stage.locator('.foe-say');
+  const flashed = await stage.locator('.me-say[data-flash="true"]').waitFor({ state: 'attached', timeout: 3000 }).then(() => Date.now() - firstPressAt, () => -1);
+  const typed = await foeSay.evaluate((el) => {
+    const letters = [...el.querySelectorAll('.ch')].filter((ch) => ch.textContent.trim());
+    return { stage: el.dataset.stage, letters: letters.length, shown: letters.filter((ch) => ch.dataset.on).length, text: el.textContent.trim() };
+  });
+  check(typed.stage === 'open' && typed.letters > 0 && typed.shown === typed.letters, '상대의 말이 말풍선에 한 글자씩 다 써진 뒤', JSON.stringify(typed));
+  check(flashed >= 0, '내 말풍선이 깜빡여요', flashed + 'ms');
+  check((await stage.locator('.sr').textContent()) === '상대의 말: ' + typed.text, '화면 낭독기에는 상대의 말을 한 번에 읽어 줘요', await stage.locator('.sr').textContent());
+  check(!(await caption.isVisible()), '도입이 끝나기 전에는 결과가 나오지 않아요');
+  await stage.locator('.root[data-vfx]').waitFor({ state: 'attached', timeout: 8000 }).catch(() => {});
+  const resultAt = Date.now() - firstPressAt;
+  // 도입(말 쓰기, 깜빡임, 쉼)이 1.6초 이상이고 높이 던진 굴림이 1.4초쯤이라, 처음 누르고 2.4초 안에는 결과가 나오지 않습니다.
+  check(resultAt > 2400, '도입이 끝난 뒤에 높이 던져 굴러가요', '결과 ' + resultAt + 'ms');
   await stripDone();
   const firstRoll = (await stored('wide-room'))?.pending;
   check(Boolean(firstRoll), '멈추면 프레임이 눈을 뽑아 저장해요', JSON.stringify(firstRoll));
@@ -290,8 +306,8 @@ try {
   const foeNum = (await stage.locator('.foe-num.f').textContent()) ?? '';
   check(firstRoll?.foeFinal == null ? foeNum === '' : foeNum === String(firstRoll.foeFinal), '상대의 눈이 상대 그림 아래에 보여요', foeNum + ' / ' + firstRoll?.foeFinal);
   await wide.screenshot({ path: 'artifacts/stage-full-result.png' });
-  const closedAfter = await waitFull(false, 3000);
-  check(closedAfter > 600 && closedAfter < 2200, '결과를 보여 주고 1.5초쯤 지나면 스스로 여백으로 돌아가요', closedAfter + 'ms');
+  const closedAfter = await waitFull(false, 3600);
+  check(closedAfter > 1000 && closedAfter < 2800, '결과를 보여 주고 2초쯤 지나면 스스로 여백으로 돌아가요', closedAfter + 'ms');
   await wide.waitForTimeout(400);
   const restBox = await stage.locator('.board').boundingBox();
   check(restBox && box && Math.abs(restBox.width - box.width) < 2, '닫히면 여백의 작은 판으로 바로 돌아가요', JSON.stringify(restBox));
@@ -520,3 +536,5 @@ try {
 
 console.log(failures ? `\n실패 ${failures}개` : '\n모두 통과했어요.');
 process.exit(failures ? 1 : 0);
+
+

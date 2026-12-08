@@ -8,7 +8,7 @@ import { createShadowHost } from '../frame/shadow';
 import type { DiceSound, TableMark, TableRoll, TableStage } from '../stage3d/main';
 import type { StageView } from './stage-controller';
 import { curseIcon, journeyDot, soundIcon } from './stage-icons';
-import { PAD, fullLayoutFor, type StageLayout } from './stage-layout';
+import { FULL_HEADROOM, PAD, fullLayoutFor, type StageLayout } from './stage-layout';
 import type { StageLib } from './stage-loader';
 import { STAGE_CSS } from './stage-styles';
 import { lookOf, mePortraitFile } from './stage-themes';
@@ -59,6 +59,33 @@ const card = (name: string, alt: string) =>
 
 /** 누르지 않고 키만 누른 것으로 보지 않는 키 */
 const MODIFIERS = new Set(['Shift', 'Control', 'Alt', 'Meta', 'CapsLock']);
+
+/*
+ * 전체 화면의 도입. 전체 화면이 열리면 배경과 두 인물 그림이 떠오르고,
+ * 1) 상대의 말풍선이 열려 상대의 말이 한 글자씩 써지고, 2) 내 말풍선이 두세 번 깜빡이고, 3) 잠깐 쉰 뒤에 주사위를 던집니다.
+ * 말이 없으면 그 단계를 건너뜁니다. 둘 다 없으면 도입 없이 바로 던집니다.
+ */
+/** 전체 화면이 열린 뒤 상대의 말풍선이 열리기까지. 상대 그림이 먼저 내려앉습니다. */
+export const SAY_OPEN_MS = 200;
+/** 말풍선이 열리고 첫 글자가 써지기까지 */
+export const TYPE_START_MS = 120;
+/** 한 글자에 드는 시간과 말 전체를 쓰는 시간의 범위. 짧은 말도 0.3초는 걸리고, 긴 말(64자)도 0.72초 안에 다 써집니다. */
+export const TYPE_STEP_MS = 42;
+export const TYPE_MIN_MS = 300;
+export const TYPE_MAX_MS = 720;
+/** 다 쓴 뒤 내 말풍선이 깜빡이기까지 */
+export const TYPE_BEAT_MS = 140;
+/** 상대의 말이 없을 때 내 말풍선이 깜빡이기 시작하는 때. 내 그림과 말풍선이 다 떠오른 뒤입니다. */
+export const FLASH_ALONE_MS = 440;
+/** 내 말풍선이 세 번 깜빡이는 시간 */
+export const ME_FLASH_MS = 520;
+/** 깜빡임이 끝나고 주사위를 던지기까지 쉬는 시간. 주사위는 그동안 떠서 돕니다. */
+export const THROW_REST_MS = 300;
+
+/** 글자 수에 맞춘 쓰는 시간 */
+export function typeMs(count: number): number {
+  return Math.min(TYPE_MAX_MS, Math.max(TYPE_MIN_MS, count * TYPE_STEP_MS));
+}
 
 /**
  * 오른쪽 여백의 주사위 판과 전체 화면을 그립니다. 무엇을 언제 할지는 StageController가 정하고,
@@ -116,6 +143,9 @@ export class MarginStageView implements StageView {
   private foePortrait: string | null | undefined;
   private mePortrait: string | undefined;
   private readonly handlers: StageHandlers;
+  /** 상대의 말을 한 글자씩 감싼 것. 도입에서 차례로 드러냅니다. */
+  private typing: HTMLElement[] = [];
+  private introTimers: ReturnType<typeof setTimeout>[] = [];
   private readonly onKey = (event: KeyboardEvent) => {
     if (event.repeat || MODIFIERS.has(event.key)) return;
     // 판(누르는 자리)에서 누른 스페이스와 엔터는 판이 받습니다.
@@ -139,8 +169,9 @@ export class MarginStageView implements StageView {
       '<div class="backdrop tall" aria-hidden="true"></div>' +
       '<div class="scene-m" aria-hidden="true">' + card('foe-m', '') + '<p class="foe-num m" hidden></p></div>' +
       '<div class="full" aria-hidden="true"><div class="backdrop wide"></div>' +
-      card('foe-f', '') + '<div class="say foe-say" hidden><p></p></div><p class="foe-num f" hidden></p>' +
-      card('me-f', '') + '<div class="say me-say" hidden><p></p></div></div>' +
+      card('foe-f', '') + '<div class="say foe-say" hidden><p></p></div>' +
+      card('me-f', '') + '<div class="say me-say" hidden><p></p></div>' +
+      '<div class="vfx"></div><p class="foe-num f" hidden></p></div>' +
       '<div class="flash" aria-hidden="true"></div>' +
       '<div class="aura" aria-hidden="true"></div>' +
       '<p class="caption" hidden><b></b><span class="word"><i class="vs"></i><span></span></span></p>' +
@@ -230,6 +261,7 @@ export class MarginStageView implements StageView {
 
   remove(): void {
     clearTimeout(this.hintTimer);
+    this.stopIntro();
     this.listenKeys(false);
     this.table.dispose();
     this.host.remove();
@@ -274,6 +306,8 @@ export class MarginStageView implements StageView {
   setFull(full: boolean): void {
     if (full === this.full) return;
     this.full = full;
+    this.stopIntro();
+    delete this.root.dataset.vfx;
     if (full) {
       // 말풍선은 띄우는 순간의 글로 채우고, 떠 있는 동안에는 바꾸지 않습니다. 지문이 붙어 글이 바뀌어도 흔들리지 않습니다.
       this.fillSays(this.state?.scene ?? null);
@@ -284,7 +318,7 @@ export class MarginStageView implements StageView {
     this.root.dataset.full = String(full);
     this.host.dataset.full = String(full);
     this.applySize();
-    this.table.setView(full ? 'full' : 'margin');
+    this.table.setView(full ? 'full' : 'margin', full ? FULL_HEADROOM : 0);
     this.table.resize();
     this.listenKeys(full);
     this.syncCoach();
@@ -301,6 +335,37 @@ export class MarginStageView implements StageView {
     this.clearHint();
     this.table.kick();
     this.sound.chatter(combo);
+  }
+
+  intro(): number {
+    if (!this.full) return 0;
+    const later = (ms: number, fn: () => void) => this.introTimers.push(setTimeout(fn, ms));
+    const chars = this.typing;
+    let at = FLASH_ALONE_MS;
+    if (chars.length > 0) {
+      // 상대의 말풍선이 열리고 말이 한 글자씩 써집니다. 화면 낭독기에는 다 쓴 말을 한 번에 줍니다.
+      later(SAY_OPEN_MS, () => {
+        this.foeSay.dataset.stage = 'open';
+        this.live.textContent = '상대의 말: ' + (this.foeSay.textContent ?? '').trim();
+      });
+      const total = typeMs(chars.length);
+      const step = total / chars.length;
+      chars.forEach((ch, i) => later(SAY_OPEN_MS + TYPE_START_MS + Math.round(i * step), () => (ch.dataset.on = 'true')));
+      at = SAY_OPEN_MS + TYPE_START_MS + total + TYPE_BEAT_MS;
+    }
+    if (!this.meSay.hidden) {
+      later(at, () => retrigger(this.meSay, 'flash', 'true'));
+      at += ME_FLASH_MS;
+    } else if (chars.length === 0) {
+      return 0;
+    }
+    return at + THROW_REST_MS;
+  }
+
+  endIntro(): void {
+    this.stopIntro();
+    if (this.typing.length > 0) this.foeSay.dataset.stage = 'open';
+    for (const ch of this.typing) ch.dataset.on = 'true';
   }
 
   async settle(roll: StageRoll): Promise<void> {
@@ -327,6 +392,7 @@ export class MarginStageView implements StageView {
     this.shownId = null;
     this.caption.hidden = true;
     for (const num of this.foeNums) num.hidden = true;
+    delete this.root.dataset.vfx;
     this.table.clear();
     this.applyMark();
   }
@@ -429,9 +495,20 @@ export class MarginStageView implements StageView {
 
   /** 전체 화면의 두 말풍선을 채웁니다. 글이 없으면 말풍선을 두지 않습니다. */
   private fillSays(scene: StageScene | null): void {
-    this.foeSay.hidden = !fillSay(this.foeSay.firstElementChild as HTMLElement, scene?.foe.line ?? '');
+    const foeLine = this.foeSay.firstElementChild as HTMLElement;
+    this.foeSay.hidden = !fillSay(foeLine, scene?.foe.line ?? '');
+    // 상대의 말은 도입에서 한 글자씩 써집니다. 다 쓴 글로 말풍선의 크기와 줄바꿈을 먼저 잡아 두고 글자만 감춰 둡니다.
+    this.typing = this.foeSay.hidden ? [] : splitChars(foeLine);
+    if (this.typing.length > 0) this.foeSay.dataset.stage = 'wait';
+    else delete this.foeSay.dataset.stage;
+    delete this.meSay.dataset.flash;
     // 시도에 이미 지문이 붙어 있으면 걷어 내고 유저가 쓴 글만 보여 줍니다.
     this.meSay.hidden = !fillSay(this.meSay.firstElementChild as HTMLElement, stripVerdicts(scene?.me.attempt ?? ''));
+  }
+
+  private stopIntro(): void {
+    for (const timer of this.introTimers) clearTimeout(timer);
+    this.introTimers = [];
   }
 
   private listenKeys(on: boolean): void {
@@ -542,6 +619,7 @@ export class MarginStageView implements StageView {
     for (const num of this.foeNums) {
       num.textContent = duel ? String(roll.foeFinal) : '';
       num.hidden = !duel;
+      if (duel && fresh) retrigger(num, 'fresh', 'true');
     }
     const said = resultText(roll);
     this.caption.title = said;
@@ -554,12 +632,18 @@ export class MarginStageView implements StageView {
     }
     retrigger(this.caption, 'fresh', 'true');
     this.live.textContent = said;
+    const kind = roll.answerId === 'yes-and' ? 'crit' : roll.answerId === 'no-and' ? 'fumble' : roll.answerId.startsWith('yes') ? 'good' : 'bad';
+    if (this.full) {
+      // 전체 화면에서는 성패가 한눈에 느껴지게 화면 전체가 반응합니다. 성공 쪽은 밝게 번쩍이고, 실패 쪽은 어두워지며 흔들립니다.
+      retrigger(this.root, 'vfx', kind);
+      this.sound.accent(kind === 'crit' || kind === 'good' ? 'good' : 'bad');
+    }
     // 대성공과 대실패의 소리와 빛은 눈이 아니라 등급으로 정합니다. 맞굴림에서는 12가 나와도 대성공이 아닐 수 있습니다.
     this.sound.settle(roll.answerId === 'yes-and' ? 12 : roll.answerId === 'no-and' ? 1 : Math.min(11, Math.max(2, roll.final)));
     if (roll.answerId === 'yes-and') retrigger(this.flash, 'kind', 'crit');
     if (roll.answerId === 'no-and') {
       retrigger(this.flash, 'kind', 'fumble');
-      retrigger(this.board, 'nudge', 'true');
+      if (!this.full) retrigger(this.board, 'nudge', 'true');
     }
   }
 }
@@ -618,6 +702,33 @@ export function fillSay(el: HTMLElement, text: string): boolean {
     }
   });
   return (el.textContent ?? '').trim() !== '';
+}
+
+/**
+ * 채운 말풍선의 글을 한 글자씩 span으로 감싸 돌려줍니다. 기울인 지문(em) 안의 글자도 감쌉니다.
+ * 글자는 CSS로 감춰 두었다가 data-on을 붙여 드러냅니다. 자리는 처음부터 다 쓴 글만큼 차지하므로 써지는 동안 줄바꿈이 흔들리지 않습니다.
+ */
+export function splitChars(el: HTMLElement): HTMLElement[] {
+  const doc = el.ownerDocument;
+  const out: HTMLElement[] = [];
+  const walk = (node: Node) => {
+    for (const child of Array.from(node.childNodes)) {
+      if (child.nodeType === 3) {
+        const pieces = Array.from(child.textContent ?? '').map((letter) => {
+          const span = doc.createElement('span');
+          span.className = 'ch';
+          span.textContent = letter;
+          if (letter.trim()) out.push(span);
+          return span;
+        });
+        child.replaceWith(...pieces);
+      } else {
+        walk(child);
+      }
+    }
+  };
+  walk(el);
+  return out;
 }
 
 /** 상대 그림의 주소는 http, https, 그림 data 주소만 받습니다(프레임이 읽는 규칙과 같음). 그 밖의 것은 그림이 없는 것으로 봅니다. */

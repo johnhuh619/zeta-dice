@@ -45,6 +45,11 @@ export interface DiceSound {
   hit(strength: number): void;
   /** 멈춘 순간. 12와 1만 따로 소리를 냅니다. */
   settle(face: number): void;
+  /**
+   * 전체 화면에서 결과가 나온 순간의 짧은 소리. 성공 쪽은 밝게 올라가는 두 음, 실패 쪽은 낮게 떨어지는 울림입니다.
+   * 대성공과 대실패는 settle의 소리에 이것이 겹쳐 한 단계 더 커집니다.
+   */
+  accent(tone: 'good' | 'bad'): void;
 }
 
 export function createDiceSound(): DiceSound {
@@ -152,6 +157,16 @@ export function createDiceSound(): DiceSound {
       } else if (face === 1) {
         chime(92, 0, 0.6, 0.4);
         chime(69, 0.05, 0.75, 0.32, 'triangle');
+      }
+    },
+    accent(tone) {
+      if (tone === 'good') {
+        chime(659, 0, 0.32, 0.07);
+        chime(988, 0.07, 0.45, 0.07);
+        chime(1976, 0.07, 0.3, 0.025, 'triangle');
+      } else {
+        chime(147, 0, 0.32, 0.2);
+        chime(98, 0.06, 0.5, 0.2, 'triangle');
       }
     },
   };

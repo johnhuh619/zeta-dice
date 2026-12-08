@@ -12,6 +12,10 @@ import type { ExtMessage, RollReply } from '../messages';
  * 전체 화면: 설정(장면의 full)에 따라 굴림을 창 전체로 띄웁니다. 결과가 나오고 조금 지나면 스스로 닫히고,
  * 결과를 본 뒤 누르거나 키를 누르면 바로 닫힙니다. 닫히면 여백의 작은 판으로 돌아가 결과를 남깁니다.
  * 움직임 줄이기를 켠 사람에게는 쓰지 않고 여백에서 굴립니다.
+ *
+ * 전체 화면이 열리면 먼저 도입을 봅니다. 상대의 말이 말풍선에 한 글자씩 써지고, 내 말풍선이 깜빡이고, 잠깐 쉽니다.
+ * 그동안 주사위는 떠서 돌며 기다립니다. 눈이 먼저 정해져도 도입이 끝나기 전에는 던지지 않습니다(holding).
+ * 도입 중의 누름은 도입을 건너뛰지 않고 주사위를 다시 빠르게 돌릴 뿐입니다. 키를 누르면 도입을 끊고 결과가 나오자마자 닫습니다.
  */
 
 export interface StageView {
@@ -21,6 +25,10 @@ export interface StageView {
   setGrown(grown: boolean): void;
   /** 굴림을 창 전체로 띄우거나 닫습니다. */
   setFull(full: boolean): void;
+  /** 막 연 전체 화면의 도입(상대의 말, 내 말풍선 깜빡임, 쉼)을 시작하고 그 길이(ms)를 돌려줍니다. 보여 줄 것이 없으면 0입니다. */
+  intro(): number;
+  /** 도입을 끊고 남은 글을 한 번에 보여 줍니다. */
+  endIntro(): void;
   /** 주사위를 한 번 튕깁니다. 처음이면 떠서 돌고, 도는 중이면 다시 빨라집니다. combo는 이번 굴림에서 몇 번째 누름인지입니다. */
   kick(combo: number): void;
   /** 그 눈으로 떨어뜨려 멈추고 결과를 보여 줍니다. 다 멎으면 끝납니다. */
@@ -52,7 +60,7 @@ export const AFTER_RESULT_QUIET_MS = 450;
 /** 결과를 보여 준 뒤 판이 다시 작아지기까지 */
 export const SHRINK_AFTER_MS = 1400;
 /** 전체 화면에서 결과를 보여 준 뒤 스스로 닫히기까지 */
-export const FULL_HOLD_MS = 1500;
+export const FULL_HOLD_MS = 2100;
 /**
  * 멎는 동안의 누름이 마지막 누름에서 이만큼 안이면 연타하던 손으로 봅니다. 그 누름은 연출만 건너뛰고 전체 화면을 닫지 않습니다.
  * 이보다 늦은 누름은 "그만 보겠다"는 뜻으로 보고, 결과가 나오면 바로 닫습니다.
@@ -78,8 +86,11 @@ function prefersReducedMotion(): boolean {
   return typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
 
-/** idle: 놓여 있음 · spinning: 떠서 도는 중 · asking: 프레임에 눈을 묻는 중 · settling: 눈이 정해져 멎는 중 */
-type Phase = 'idle' | 'spinning' | 'asking' | 'settling';
+/**
+ * idle: 놓여 있음 · spinning: 떠서 도는 중 · asking: 프레임에 눈을 묻는 중
+ * holding: 눈은 정해졌지만 도입이 끝나기를 기다리며 떠서 도는 중 · settling: 눈이 정해져 멎는 중
+ */
+type Phase = 'idle' | 'spinning' | 'asking' | 'holding' | 'settling';
 
 export class StageController {
   private state: StageState | null = null;
@@ -97,6 +108,10 @@ export class StageController {
   private settleTimer: ReturnType<typeof setTimeout> | undefined;
   private shrinkTimer: ReturnType<typeof setTimeout> | undefined;
   private fullTimer: ReturnType<typeof setTimeout> | undefined;
+  private introTimer: ReturnType<typeof setTimeout> | undefined;
+  /** 도입이 끝나면 부를 것. 도입 중이 아니면 null입니다. */
+  private introEnd: (() => void) | null = null;
+  private introDone: Promise<void> = Promise.resolve();
 
   constructor(
     private readonly view: StageView,
@@ -134,6 +149,13 @@ export class StageController {
     const state = this.state;
     if (!state || this.phase === 'asking') return;
     const now = this.now();
+    if (this.phase === 'holding') {
+      // 도입을 기다리는 동안의 누름은 주사위를 다시 빠르게 돌릴 뿐입니다.
+      this.presses += 1;
+      this.pressedAt = now;
+      this.view.kick(this.presses);
+      return;
+    }
     if (this.phase === 'settling') {
       this.view.skip();
       if (this.full && now - this.pressedAt >= MASH_GRACE_MS) this.closeWhenDone = true;
@@ -168,10 +190,15 @@ export class StageController {
   /**
    * 판 바깥에서 키를 눌렀습니다(전체 화면일 때만 불립니다). 멎는 중이면 남은 연출을 건너뛰고 결과가 나오면 닫고,
    * 결과를 띄워 둔 채면 바로 닫습니다. 도는 중에는 아무 일도 하지 않습니다. 눈은 아직 정해지지 않았습니다.
+   * 도입 중이면 도입을 끊고, 결과가 나오자마자 닫습니다.
    */
   dismiss(): void {
     if (!this.full) return;
-    if (this.phase === 'settling') {
+    if (this.introEnd && this.phase !== 'idle') {
+      this.view.endIntro();
+      this.finishIntro();
+      this.closeWhenDone = true;
+    } else if (this.phase === 'settling') {
       this.view.skip();
       this.closeWhenDone = true;
     } else if (this.phase === 'idle') {
@@ -184,11 +211,11 @@ export class StageController {
    * 판이 맡을 수 없으면 false를 돌려주고, 프레임이 패널 안에서 굴립니다.
    */
   playFromPanel(roll: StageRoll): boolean {
-    if (!this.state || this.phase === 'asking' || this.phase === 'settling') return false;
+    if (!this.state || this.phase === 'asking' || this.phase === 'holding' || this.phase === 'settling') return false;
     clearTimeout(this.settleTimer);
     const spinning = this.phase === 'spinning';
     if (!spinning) this.begin();
-    this.phase = 'settling';
+    this.phase = 'holding';
     this.view.clearResult();
     this.view.setLineup(roll.sides);
     this.view.setGrown(true);
@@ -198,8 +225,13 @@ export class StageController {
     } else {
       const turn = this.turn;
       this.view.kick(1);
-      setTimeout(() => turn === this.turn && this.phase === 'settling' && this.view.kick(2), PANEL_SPIN_MS / 2);
-      setTimeout(() => turn === this.turn && this.phase === 'settling' && void this.play(roll), PANEL_SPIN_MS);
+      this.presses = 1;
+      setTimeout(() => {
+        if (turn !== this.turn || this.phase !== 'holding') return;
+        this.presses += 1;
+        this.view.kick(this.presses);
+      }, PANEL_SPIN_MS / 2);
+      setTimeout(() => turn === this.turn && this.phase === 'holding' && void this.play(roll), PANEL_SPIN_MS);
     }
     return true;
   }
@@ -210,6 +242,7 @@ export class StageController {
     this.closeWhenDone = false;
     clearTimeout(this.shrinkTimer);
     clearTimeout(this.fullTimer);
+    this.finishIntro();
     if (this.full) {
       this.full = false;
       this.view.setFull(false);
@@ -233,11 +266,17 @@ export class StageController {
   }
 
   private async play(roll: StageRoll): Promise<void> {
-    this.phase = 'settling';
+    this.phase = 'holding';
     const turn = this.turn;
     this.view.setLineup(roll.sides);
     // 굴리기 전의 어림과 달리 큰 승부였으면 여기서 전체 화면으로 띄웁니다.
     if (this.state) this.openFull(wantsFull(this.state.scene.full, roll.big, this.reducedMotion()));
+    // 도입이 끝나기 전에는 던지지 않습니다. 주사위는 그동안 떠서 돕니다.
+    if (this.introEnd) {
+      await this.introDone;
+      if (this.phase !== 'holding' || turn !== this.turn) return;
+    }
+    this.phase = 'settling';
     await this.view.settle(roll);
     if (this.phase !== 'settling' || turn !== this.turn) return;
     this.resultAt = this.now();
@@ -265,11 +304,26 @@ export class StageController {
     if (!on || this.full) return;
     this.full = true;
     this.view.setFull(true);
+    const ms = this.view.intro();
+    if (ms <= 0) return;
+    this.introDone = new Promise<void>((resolve) => {
+      this.introEnd = resolve;
+    });
+    this.introTimer = setTimeout(() => this.finishIntro(), ms);
+  }
+
+  /** 도입을 끝냅니다. 기다리던 굴림이 있으면 이제 던집니다. */
+  private finishIntro(): void {
+    clearTimeout(this.introTimer);
+    const end = this.introEnd;
+    this.introEnd = null;
+    end?.();
   }
 
   /** 전체 화면을 닫고 여백의 작은 판으로 바로 돌아갑니다. 결과는 작은 판 아래에 남습니다. */
   private closeFull(): void {
     clearTimeout(this.fullTimer);
+    this.finishIntro();
     if (!this.full) return;
     this.full = false;
     this.view.setFull(false);
@@ -296,6 +350,7 @@ export class StageController {
     this.phase = 'idle';
     this.presses = 0;
     this.turn += 1;
+    this.finishIntro();
     this.closeWhenDone = false;
     if (this.full) {
       this.full = false;

@@ -1,4 +1,4 @@
-import { CAPTION_ROOM, CARD_TOP, HUD_HEIGHT, PAD, TABLE_ASPECT } from './stage-layout';
+import { CAPTION_ROOM, CARD_TOP, FULL_HEADROOM, HUD_HEIGHT, PAD, TABLE_ASPECT } from './stage-layout';
 
 /**
  * 오른쪽 여백에 놓이는 주사위 판의 스타일입니다. 제타의 어두운 화면에 맞춥니다.
@@ -9,6 +9,7 @@ import { CAPTION_ROOM, CARD_TOP, HUD_HEIGHT, PAD, TABLE_ASPECT } from './stage-l
  * 상태는 .root의 속성으로 나눕니다.
  *   data-grown="true": 굴리는 동안과 결과. 여백에 배경이 떠오르고 판이 커지며 상대 그림이 나옵니다.
  *   data-full="true": 전체 화면. 창 전체에 가로 배경, 상대와 내 그림, 말풍선, 가운데의 넓은 판을 둡니다.
+ *   data-vfx: 전체 화면에서 결과가 나온 순간의 반응(good 성공 쪽, bad 실패 쪽, crit 대성공, fumble 대실패).
  * 나타날 때는 부드럽게 떠오르고, 전체 화면이 닫힐 때는 기다리지 않고 바로 걷힙니다(data-snap).
  */
 export const STAGE_CSS = `
@@ -223,7 +224,8 @@ button:focus-visible { outline: 2px solid var(--violet); outline-offset: 2px; }
 
 .full { display: none; position: absolute; inset: 0; }
 .root[data-full="true"] .full { display: block; }
-.backdrop.wide { background-position: center; animation: fade-in 360ms var(--ease) both; }
+/* 실패 쪽 결과에서 화면이 흔들려도 가장자리가 비지 않게 배경을 창보다 조금 크게 깝니다. */
+.backdrop.wide { inset: -16px; background-position: center; animation: fade-in 360ms var(--ease) both; }
 .backdrop.wide::after {
   background: radial-gradient(120% 90% at 50% 50%, rgba(14, 14, 16, 0) 40%, rgba(14, 14, 16, 0.55) 100%),
     linear-gradient(to bottom, rgba(14, 14, 16, 0.3) 0, rgba(14, 14, 16, 0.1) 40%, rgba(14, 14, 16, 0.62) 100%);
@@ -250,15 +252,34 @@ button:focus-visible { outline: 2px solid var(--violet); outline-offset: 2px; }
 .foe-say {
   left: calc(var(--edge-x) + var(--card-f) + 18px); top: calc(var(--edge-y) + var(--card-f) / 2); transform: translateY(-50%);
   max-width: min(440px, calc(var(--vw) - 2 * var(--edge-x) - var(--card-f) - 18px)); background: rgba(35, 35, 37, 0.96);
-  animation: say-left 280ms var(--ease) 140ms both;
+  transform-origin: 0 50%;
 }
 .foe-say::before { left: -5px; }
+/*
+ * 상대의 말은 채팅에서 메시지가 오듯 나타납니다. 말풍선은 처음에 숨어 있다가(wait) 왼쪽에서 살짝 밀려 들어오며 커지고(open),
+ * 글자가 한 자씩 드러납니다. 글자는 처음부터 제자리를 차지하고 있어서 써지는 동안 말풍선의 크기와 줄바꿈이 바뀌지 않습니다.
+ */
+.foe-say[data-stage="wait"] { visibility: hidden; }
+.foe-say[data-stage="open"] { animation: say-pop 240ms var(--ease) both; }
+@keyframes say-pop { from { opacity: 0; translate: -14px 0; scale: 0.88; } }
+.say .ch { opacity: 0; transition: opacity 90ms ease-out; }
+.say .ch[data-on] { opacity: 1; }
 .me-say {
   right: calc(var(--edge-x) + var(--card-f) + 18px); bottom: calc(var(--edge-y) + var(--card-f) / 2); transform: translateY(50%);
   max-width: min(380px, calc(var(--vw) / 2 - var(--card-f) - var(--edge-x) - 18px - 130px)); background: rgba(72, 49, 178, 0.96);
   animation: say-right 280ms var(--ease) 140ms both;
 }
 .me-say::before { right: -5px; }
+/* 내 시도가 점멸등처럼 세 번 깜빡입니다. 말풍선의 테두리와 빛이 밝아졌다 꺼지기를 되풀이합니다. */
+.me-say::after {
+  content: ""; position: absolute; inset: -3px; border-radius: 17px; pointer-events: none; opacity: 0;
+  background: rgba(196, 182, 255, 0.12);
+  box-shadow: 0 0 0 2px rgba(222, 214, 255, 0.95), 0 0 28px 6px rgba(152, 125, 255, 0.85);
+}
+.me-say[data-flash="true"]::after { animation: me-blink 520ms linear both; }
+@keyframes me-blink {
+  0% { opacity: 0; } 12% { opacity: 1; } 30% { opacity: 0.12; } 46% { opacity: 1; } 64% { opacity: 0.12; } 80% { opacity: 1; } 100% { opacity: 0; }
+}
 @keyframes say-left { from { opacity: 0; translate: -8px 0; } }
 @keyframes say-right { from { opacity: 0; translate: 8px 0; } }
 
@@ -284,11 +305,53 @@ button:focus-visible { outline: 2px solid var(--violet); outline-offset: 2px; }
   filter: drop-shadow(0 22px 26px rgba(0, 0, 0, 0.6)); animation: tray-in 420ms var(--ease) both;
 }
 .root[data-full="true"] .board[data-nudge="true"] { animation: nudge 260ms cubic-bezier(0.3, 0.1, 0.3, 1); }
-.root[data-full="true"] .stage { width: var(--fw); height: var(--fh); transform: none; transition: none; }
+/* 3D 그림은 판 위로 판 높이의 FULL_HEADROOM만큼 더 그립니다. 판은 아래쪽에 그대로 있고, 높이 던진 주사위가 그 빈 곳까지 솟습니다. */
+.root[data-full="true"] .stage {
+  top: calc(var(--fh) * -${FULL_HEADROOM}); width: var(--fw); height: calc(var(--fh) * ${1 + FULL_HEADROOM}); transform: none; transition: none;
+}
 .root[data-full="true"] .pad { left: 0; top: 0; bottom: auto; width: 100%; height: 100%; border-radius: 0; cursor: default; }
 .root[data-full="true"] .hud, .root[data-full="true"] .aura, .root[data-full="true"] .enc,
 .root[data-full="true"] .hint, .root[data-full="true"] .coach { display: none; }
 @keyframes tray-in { from { opacity: 0; transform: translateY(8px) scale(0.96); } }
+
+/*
+ * 결과가 나온 순간(전체 화면). 등급 낱말이 크게 튀어나왔다가 자리 잡고, 두 눈의 숫자도 튀어나옵니다.
+ * 성공 쪽은 화면에 테마 색의 밝은 빛이 번쩍이고, 실패 쪽은 화면이 잠깐 어두워지며 짧게 흔들립니다.
+ * 대성공과 대실패는 한 단계 더 셉니다. 빛과 어둠은 숫자와 낱말 아래에 깔려 글은 늘 읽힙니다.
+ */
+.vfx { position: absolute; inset: 0; opacity: 0; pointer-events: none; }
+.root[data-vfx="good"] .vfx {
+  background: radial-gradient(72% 82% at 50% 50%, color-mix(in srgb, var(--accent) 60%, #fff 40%) 0, color-mix(in srgb, var(--accent) 45%, transparent) 48%, transparent 82%);
+  mix-blend-mode: screen; animation: vfx-flash 640ms ease-out both;
+}
+.root[data-vfx="crit"] .vfx {
+  background: radial-gradient(75% 85% at 50% 50%, #fff3cf 0, color-mix(in srgb, var(--gold) 70%, var(--accent) 30%) 34%, transparent 78%);
+  mix-blend-mode: screen; animation: vfx-flash 980ms ease-out both;
+}
+.root[data-vfx="bad"] .vfx { background: radial-gradient(90% 90% at 50% 50%, rgba(6, 6, 10, 0.35), rgba(6, 6, 10, 0.78)); animation: vfx-dim 780ms ease-out both; }
+.root[data-vfx="fumble"] .vfx { background: radial-gradient(90% 90% at 50% 50%, rgba(40, 4, 12, 0.5), rgba(6, 2, 4, 0.9)); animation: vfx-dim 1100ms ease-out both; }
+@keyframes vfx-flash { 0% { opacity: 0; } 14% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes vfx-dim { 0% { opacity: 0; } 12% { opacity: 1; } 55% { opacity: 0.85; } 100% { opacity: 0; } }
+.root[data-full="true"][data-vfx="good"] .board { animation: board-glow 640ms ease-out; }
+.root[data-full="true"][data-vfx="crit"] .board { animation: board-glow 980ms ease-out, board-pop 420ms var(--ease); }
+@keyframes board-glow { 14% { filter: drop-shadow(0 22px 26px rgba(0, 0, 0, 0.6)) brightness(1.3); } }
+@keyframes board-pop { 30% { scale: 1.03; } }
+.root[data-vfx="bad"] .full, .root[data-full="true"][data-vfx="bad"] .board { animation: shake 320ms cubic-bezier(0.3, 0.1, 0.3, 1); }
+.root[data-vfx="fumble"] .full, .root[data-full="true"][data-vfx="fumble"] .board { animation: shake-hard 480ms cubic-bezier(0.3, 0.1, 0.3, 1); }
+@keyframes shake { 0%, 100% { translate: 0 0; } 20% { translate: -7px 2px; } 42% { translate: 6px -2px; } 64% { translate: -4px 1px; } 84% { translate: 2px 0; } }
+@keyframes shake-hard {
+  0%, 100% { translate: 0 0; } 12% { translate: -12px 4px; } 26% { translate: 11px -3px; } 40% { translate: -9px 2px; }
+  56% { translate: 7px -2px; } 72% { translate: -4px 1px; } 86% { translate: 2px 0; }
+}
+.root[data-full="true"] .caption[data-fresh="true"] .word { animation: punch 480ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.root[data-full="true"] .caption[data-fresh="true"] b, .root[data-full="true"] .foe-num.f[data-fresh="true"] { animation: num-pop 420ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.root[data-vfx="crit"] .caption[data-fresh="true"] .word, .root[data-vfx="fumble"] .caption[data-fresh="true"] .word { animation: punch-big 640ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+@keyframes punch { 0% { opacity: 0; scale: 2.2; } 45% { opacity: 1; scale: 0.9; } 72% { scale: 1.06; } 100% { scale: 1; } }
+@keyframes punch-big { 0% { opacity: 0; scale: 3; } 40% { opacity: 1; scale: 0.86; } 66% { scale: 1.12; } 84% { scale: 0.97; } 100% { scale: 1; } }
+@keyframes num-pop { 0% { opacity: 0; scale: 1.8; } 55% { opacity: 1; scale: 0.92; } 100% { scale: 1; } }
+.root[data-vfx="good"] .caption .word { text-shadow: 0 0 22px color-mix(in srgb, var(--accent) 75%, transparent), 0 2px 18px rgba(0, 0, 0, 0.8); }
+.root[data-vfx="crit"] .caption .word { text-shadow: 0 0 26px rgba(244, 210, 122, 0.9), 0 0 60px rgba(244, 210, 122, 0.5), 0 2px 18px rgba(0, 0, 0, 0.8); }
+.root[data-vfx="fumble"] .caption .word { text-shadow: 0 0 24px rgba(224, 82, 104, 0.85), 0 2px 18px rgba(0, 0, 0, 0.9); }
 
 @media (prefers-reduced-motion: reduce) {
   .board, .stage, .caption, .backdrop.tall, .scene-m, .foe-m { transition: none; }

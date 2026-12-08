@@ -80,6 +80,11 @@ export const FULL_ASPECT = 2.1;
 const FULL_GAP = 12;
 /** 창이 이보다 좁으면 등급 낱말을 왼쪽으로 옮겨 내 말풍선에 자리를 내줍니다. */
 export const FULL_NARROW = 1000;
+/**
+ * 전체 화면에서 3D 그림을 판 위로 더 그리는 높이(판 높이에 대한 비율). 높이 던진 주사위가 이 빈 곳까지 솟습니다.
+ * 판은 창의 가운데에 있고 그 위로 상대 그림의 줄이 있어서, 창 높이가 어떻든 판 위에는 판 높이의 절반쯤이 비어 있습니다.
+ */
+export const FULL_HEADROOM = 0.45;
 
 export interface FullLayout {
   width: number;

@@ -1,10 +1,22 @@
 // @vitest-environment happy-dom
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { DEFAULT_SCENE, type DieSide, type StageRoll, type StageState } from '../src/core/stage-state';
 import type { TableRoll, TableStage } from '../src/stage3d/main';
 import { layoutFor } from '../src/page/stage-layout';
 import type { StageLib } from '../src/page/stage-loader';
-import { MarginStageView, fillSay, resultText, safePortrait } from '../src/page/stage-view';
+import {
+  FLASH_ALONE_MS,
+  ME_FLASH_MS,
+  MarginStageView,
+  SAY_OPEN_MS,
+  THROW_REST_MS,
+  TYPE_BEAT_MS,
+  TYPE_START_MS,
+  fillSay,
+  resultText,
+  safePortrait,
+  typeMs,
+} from '../src/page/stage-view';
 
 const DUEL: StageRoll = {
   id: 'r1',
@@ -53,7 +65,7 @@ function fakeLib() {
   };
   const lib: StageLib = {
     createTableStage: () => table,
-    createDiceSound: () => ({ unlock() {}, setEnabled() {}, chatter() {}, hit() {}, settle() {} }) as never,
+    createDiceSound: () => ({ unlock() {}, setEnabled() {}, chatter() {}, hit() {}, settle() {}, accent() {} }) as never,
   };
   return { lib, calls, rolls };
 }
@@ -169,3 +181,106 @@ describe('장면', () => {
     expect($('.root').dataset.full).toBe('false');
   });
 });
+
+describe('전체 화면의 도입', () => {
+  const LINE = '*잔을 내려놓는다* 세 번은 안 묻는다.';
+  const scene = (line: string | null, attempt: string | null) => ({
+    ...STATE,
+    scene: { ...DEFAULT_SCENE, foe: { portrait: null, line }, me: { portrait: 'f' as const, attempt } },
+  });
+
+  it('상대의 말은 다 쓴 글로 자리를 잡고 숨겨 두었다가 한 글자씩 드러내고, 그다음 내 말풍선이 깜빡여요', () => {
+    vi.useFakeTimers();
+    try {
+      const { view, $ } = makeView();
+      view.render(scene(LINE, '문을 연다'));
+      view.setFull(true);
+      const say = $('.foe-say');
+      // 다 쓴 글이 처음부터 들어 있어 말풍선의 크기와 줄바꿈이 바뀌지 않습니다. 글자만 감춰 둡니다.
+      expect(say.textContent).toBe('잔을 내려놓는다 세 번은 안 묻는다.');
+      expect(say.dataset.stage).toBe('wait');
+      const chars = Array.from(say.querySelectorAll<HTMLElement>('.ch')).filter((ch) => ch.textContent?.trim());
+      expect(chars.length).toBe(15);
+      expect(chars.some((ch) => ch.dataset.on)).toBe(false);
+      expect(say.querySelector('em .ch')).not.toBeNull();
+
+      const total = view.intro();
+      const typing = typeMs(chars.length);
+      const flashAt = SAY_OPEN_MS + TYPE_START_MS + typing + TYPE_BEAT_MS;
+      expect(total).toBe(flashAt + ME_FLASH_MS + THROW_REST_MS);
+      expect(typing).toBeGreaterThanOrEqual(600);
+      expect(typing).toBeLessThanOrEqual(800);
+
+      vi.advanceTimersByTime(SAY_OPEN_MS);
+      expect(say.dataset.stage).toBe('open');
+      // 화면 낭독기에는 다 쓴 말을 한 번에 줍니다.
+      expect($('.sr').textContent).toBe('상대의 말: 잔을 내려놓는다 세 번은 안 묻는다.');
+      expect(chars.filter((ch) => ch.dataset.on)).toHaveLength(0);
+      vi.advanceTimersByTime(TYPE_START_MS + typing / 2);
+      const half = chars.filter((ch) => ch.dataset.on).length;
+      expect(half).toBeGreaterThan(5);
+      expect(half).toBeLessThan(chars.length);
+      // 앞 글자부터 차례로 드러납니다.
+      expect(chars.slice(0, half).every((ch) => ch.dataset.on)).toBe(true);
+      vi.advanceTimersByTime(typing / 2);
+      expect(chars.every((ch) => ch.dataset.on)).toBe(true);
+      expect($('.me-say').dataset.flash).toBeUndefined();
+      vi.advanceTimersByTime(TYPE_BEAT_MS);
+      expect($('.me-say').dataset.flash).toBe('true');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('짧은 말도 너무 빨리 끝나지 않고, 말이 없으면 그 단계를 건너뛰어요', () => {
+    expect(typeMs(3)).toBe(300);
+    expect(typeMs(64)).toBe(720);
+    const alone = makeView();
+    alone.view.render(scene(null, '문을 연다'));
+    alone.view.setFull(true);
+    expect(alone.view.intro()).toBe(FLASH_ALONE_MS + ME_FLASH_MS + THROW_REST_MS);
+    const quiet = makeView();
+    quiet.view.render(scene('그래.', null));
+    quiet.view.setFull(true);
+    expect(quiet.view.intro()).toBe(SAY_OPEN_MS + TYPE_START_MS + typeMs(3) + TYPE_BEAT_MS + THROW_REST_MS);
+    const none = makeView();
+    none.view.render(scene(null, null));
+    none.view.setFull(true);
+    expect(none.view.intro()).toBe(0);
+    none.view.setFull(false);
+    expect(none.view.intro()).toBe(0);
+  });
+
+  it('도입을 끊으면 남은 글자를 한 번에 보여 주고, 닫으면 남은 타이머가 돌지 않아요', () => {
+    vi.useFakeTimers();
+    try {
+      const { view, $ } = makeView();
+      view.render(scene(LINE, '문을 연다'));
+      view.setFull(true);
+      view.intro();
+      view.endIntro();
+      expect($('.foe-say').dataset.stage).toBe('open');
+      expect(Array.from($('.foe-say').querySelectorAll<HTMLElement>('.ch')).filter((ch) => ch.textContent?.trim()).every((ch) => ch.dataset.on)).toBe(true);
+      vi.advanceTimersByTime(3000);
+      expect($('.me-say').dataset.flash).toBeUndefined();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('전체 화면에서 결과가 나오면 성패에 맞춰 화면이 반응하고, 다음 굴림 전에 걷어요', async () => {
+    const { view, $ } = makeView();
+    view.render(STATE);
+    view.setFull(true);
+    await view.settle(DUEL);
+    expect($('.root').dataset.vfx).toBe('good');
+    expect($('.foe-num.f').dataset.fresh).toBe('true');
+    view.clearResult();
+    expect($('.root').dataset.vfx).toBeUndefined();
+    await view.settle({ ...DUEL, id: 'r2', answerId: 'no-and' });
+    expect($('.root').dataset.vfx).toBe('fumble');
+    view.setFull(false);
+    expect($('.root').dataset.vfx).toBeUndefined();
+  });
+});
+
