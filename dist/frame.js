@@ -256,10 +256,15 @@
   var JOURNEY_DOTS = 8;
   function toStageRoll(pending) {
     const base = { id: pending.id, final: pending.final, answerId: pending.answerId };
-    if (pending.second === void 0) return { ...base, faces: [pending.final], chosen: 0 };
+    if (pending.second === void 0) return { ...base, faces: [pending.final], chosen: 0, mark: "none" };
     const low = pending.cursed === true && !pending.luckUsed;
     const firstWins = low ? pending.face <= pending.second : pending.face >= pending.second;
-    return { ...base, faces: [pending.face, pending.second], chosen: firstWins ? 0 : 1 };
+    return {
+      ...base,
+      faces: [pending.face, pending.second],
+      chosen: firstWins ? 0 : 1,
+      mark: pending.luckUsed ? "bet" : low ? "curse" : "none"
+    };
   }
   function toStageState(room, view) {
     const bet = view.bet && room.luck > 0;
@@ -384,6 +389,7 @@
   var OURS = {
     buttonHost: "zeta-dice-button",
     panelHost: "zeta-dice-panel",
+    stripHost: "zeta-dice-strip",
     badgeHost: "zeta-dice-badge",
     verdictAttr: "data-zeta-dice-verdict",
     verdictWrap: "span[data-zeta-dice-verdict]"
@@ -816,6 +822,137 @@ svg { width: 20px; height: 20px; }
     return `주사위 결과 ${pending.final}${pair}, ${answer.name}. ${answer.note}`;
   }
 
+  // src/frame/result-strip.ts
+  var TEXT = {
+    inserting: "지문을 붙이고 있어요",
+    inserted: "지문을 붙였어요",
+    present: "지문을 붙였어요",
+    missing: "지문이 지워졌어요",
+    blocked: "지금은 입력할 수 없어요",
+    copied: "지문을 붙이지 못했어요",
+    manual: "지문을 붙이지 못했어요"
+  };
+  function stripParts(pending, status) {
+    const answer = answerById(pending.answerId);
+    const action = status === "inserted" || status === "present" ? { id: "ask-drop", label: "내려놓기" } : status === "missing" || status === "copied" || status === "manual" ? { id: "reinsert", label: "다시 붙이기" } : null;
+    return { eyes: String(pending.final), name: answer.name, tier: answer.id, text: TEXT[status], action };
+  }
+  var STRIP_CSS = `
+:host {
+  all: initial;
+  position: absolute; left: 8px; right: 8px; bottom: calc(100% + 4px);
+  display: flex; justify-content: flex-end; pointer-events: none; z-index: 1;
+  font-family: var(--zd-font, -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Pretendard", sans-serif);
+  --muted: rgba(255, 255, 255, 0.6);
+  --hover: rgba(255, 255, 255, 0.08);
+  --rest: 0 0 0 1px rgba(255, 255, 255, 0.06), 0 1px 3px rgba(0, 0, 0, 0.3), 0 8px 20px rgba(0, 0, 0, 0.35);
+}
+* { box-sizing: border-box; }
+.strip {
+  pointer-events: auto; display: inline-flex; align-items: center; gap: 2px; max-width: 100%; height: 36px;
+  padding: 0 4px; border-radius: 12px; background: var(--zd-surface, #232325); color: #fff;
+  box-shadow: var(--rest); font-size: 13px; line-height: 1; white-space: nowrap;
+  animation: strip-in 160ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@keyframes strip-in { from { opacity: 0; transform: translateY(4px); } }
+/* 판정이 걸려 있는데 판을 다시 누르면 한 번 밝아져, 먼저 이 메시지를 보내야 한다는 것을 알립니다. */
+.strip[data-flash="true"] { animation: strip-flash 460ms ease-out; }
+@keyframes strip-flash {
+  0%, 100% { box-shadow: var(--rest); }
+  25% { box-shadow: 0 0 0 2px var(--zd-accent, #5B33F0), 0 8px 20px rgba(0, 0, 0, 0.35); }
+}
+button { font: inherit; color: inherit; cursor: pointer; border: 0; background: transparent; padding: 0; }
+button:focus-visible { outline: 2px solid var(--zd-accent, #5B33F0); outline-offset: 1px; }
+.body {
+  display: inline-flex; align-items: center; gap: 8px; min-width: 0; height: 28px; padding: 0 8px 0 4px;
+  border-radius: 8px; transition: background-color 120ms ease-out;
+}
+.body:hover { background: var(--hover); }
+.die { position: relative; flex: none; width: 24px; height: 24px; color: var(--zd-accent, #5B33F0); }
+.die svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.die b {
+  position: absolute; inset: 0; display: grid; place-items: center; padding-top: 2px;
+  font-size: 11.5px; font-weight: 700; color: #fff; font-variant-numeric: tabular-nums; letter-spacing: -0.03em;
+}
+/* 1은 패널의 결과 화면처럼 어두운 면으로 보입니다. */
+.strip[data-tier="no-and"] .die { color: rgba(255, 255, 255, 0.16); }
+.strip[data-tier="no-and"] .die b { color: rgba(255, 255, 255, 0.85); }
+.name { font-weight: 650; letter-spacing: -0.01em; }
+.text { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--muted); }
+.text::before { content: "·"; margin-right: 8px; color: rgba(255, 255, 255, 0.3); }
+.act {
+  flex: none; height: 28px; padding: 0 10px; border-radius: 8px; color: var(--muted); font-size: 12.5px;
+  transition: background-color 120ms ease-out, color 120ms ease-out;
+}
+.act:hover { background: var(--hover); color: #fff; }
+.act[data-action="reinsert"] { background: rgba(255, 255, 255, 0.1); color: #fff; }
+.act[data-action="reinsert"]:hover { background: rgba(255, 255, 255, 0.16); }
+.sr {
+  position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden;
+  clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap;
+}
+@media (prefers-reduced-motion: reduce) {
+  .strip, .strip[data-flash="true"] { animation: none; }
+  .body, .act { transition: none; }
+}
+`;
+  var ResultStrip = class {
+    host;
+    strip;
+    live;
+    last = "";
+    constructor(doc, onAction) {
+      this.host = createShadowHost(doc, OURS.stripHost, STRIP_CSS);
+      const root = this.host.shadowRoot;
+      this.strip = doc.createElement("div");
+      this.strip.className = "strip";
+      this.live = doc.createElement("div");
+      this.live.className = "sr";
+      this.live.setAttribute("role", "status");
+      this.live.setAttribute("aria-live", "polite");
+      root.append(this.strip, this.live);
+      this.strip.addEventListener("click", (event) => {
+        const button = event.target.closest("button[data-action]");
+        if (button) onAction(button.dataset.action);
+      });
+    }
+    get isShown() {
+      return this.host.isConnected;
+    }
+    /** 입력 영역이 다시 그려졌으면 새 입력 영역으로 옮겨 붙입니다. */
+    mount(dock) {
+      if (this.host.parentElement === dock) return;
+      dock.append(this.host);
+      applyTheme(this.host);
+    }
+    unmount() {
+      if (!this.host.isConnected && this.last === "") return;
+      this.host.remove();
+      this.strip.innerHTML = "";
+      delete this.strip.dataset.flash;
+      this.live.textContent = "";
+      this.last = "";
+    }
+    /** 바뀐 것이 있을 때만 다시 그립니다. */
+    render(pending, status) {
+      const parts = stripParts(pending, status);
+      const key = JSON.stringify(parts);
+      if (key === this.last) return;
+      this.last = key;
+      this.strip.dataset.tier = parts.tier;
+      this.strip.innerHTML = `<button type="button" class="body" data-action="details" title="판정 자세히 보기" aria-label="주사위 ${parts.eyes}, ${parts.name}. ${parts.text}. 눌러서 자세히 보기"><span class="die">${dieFace()}<b>${parts.eyes}</b></span><span class="name">${parts.name}</span><span class="text">${parts.text}</span></button>` + (parts.action ? `<button type="button" class="act" data-action="${parts.action.id}">${parts.action.label}</button>` : "");
+    }
+    /** 한 번 밝아집니다. */
+    flash() {
+      delete this.strip.dataset.flash;
+      void this.strip.offsetWidth;
+      this.strip.dataset.flash = "true";
+    }
+    announce(text) {
+      this.live.textContent = text;
+    }
+  };
+
   // src/frame/panel-styles.ts
   var PANEL_CSS = `
 :host {
@@ -1082,16 +1219,23 @@ button:disabled { cursor: default; opacity: 0.4; }
 
   // src/frame/stage-link.ts
   var NO_STAGE = {
+    isReady: () => false,
     publish() {
     },
     play: () => Promise.resolve(false),
     played: () => Promise.resolve()
   };
   var PLAYED_TIMEOUT_MS = 4e3;
-  function connectStage(requests, republish) {
+  function connectStage(requests, republish, readyChanged = () => {
+  }) {
     let ready = false;
     let lastSent;
     const waiting = /* @__PURE__ */ new Map();
+    const setReady = (next) => {
+      if (next === ready) return;
+      ready = next;
+      readyChanged();
+    };
     const send = (message2) => {
       try {
         return chrome.runtime.sendMessage(message2).catch(() => void 0);
@@ -1112,7 +1256,7 @@ button:disabled { cursor: default; opacity: 0.4; }
       chrome.runtime.onMessage.addListener((message2, _sender, sendResponse) => {
         switch (message2?.type) {
           case "stage-hello":
-            ready = message2.ready;
+            setReady(message2.ready);
             lastSent = void 0;
             republish();
             return;
@@ -1135,12 +1279,13 @@ button:disabled { cursor: default; opacity: 0.4; }
       return NO_STAGE;
     }
     return {
+      isReady: () => ready,
       publish(state) {
         const json = JSON.stringify(state);
         if (json === lastSent) return;
         lastSent = json;
         void send({ type: "dice-state", state }).then((reply) => {
-          ready = reply?.ready === true;
+          setReady(reply?.ready === true);
         });
       },
       async play(roll) {
@@ -1201,6 +1346,7 @@ button:disabled { cursor: default; opacity: 0.4; }
       this.doc = doc;
       this.random = random;
       this.panel = new RollPanel(doc, (action) => void this.onPanelAction(action));
+      this.strip = new ResultStrip(doc, (action) => this.onStripAction(action));
       watchSends(doc, () => this.pendingVerdict(), (rollId) => void this.markSent(rollId, null));
       doc.addEventListener("pointerdown", (event) => this.onPointerDown(event), true);
       doc.addEventListener("keydown", (event) => {
@@ -1208,6 +1354,7 @@ button:disabled { cursor: default; opacity: 0.4; }
       }, true);
       doc.addEventListener("input", () => {
         this.refreshPanel();
+        this.syncStrip();
         this.publish();
       }, true);
     }
@@ -1219,6 +1366,8 @@ button:disabled { cursor: default; opacity: 0.4; }
     mode = "closed";
     bet = false;
     busy = false;
+    /** 굴림의 연출이 아직 끝나지 않았습니다. 그동안에는 띠에 결과를 먼저 보여 주지 않습니다. */
+    rolling = false;
     status = "present";
     confirmDrop = false;
     maxSeenIndex = -1;
@@ -1228,6 +1377,8 @@ button:disabled { cursor: default; opacity: 0.4; }
     /** 내가 저장한 값이 저장소 변경 알림으로 되돌아올 때 무시하려고 기억합니다. */
     ownWrites = /* @__PURE__ */ new Set();
     panel;
+    /** 판이 굴림을 보여 준 뒤 입력창 위에 남는 한 줄 띠 */
+    strip;
     /** 바깥 페이지 여백의 주사위 판. 없으면 패널 안에서 굴립니다. */
     stage = NO_STAGE;
     /* ---------- 바깥에서 부르는 것 ---------- */
@@ -1243,6 +1394,7 @@ button:disabled { cursor: default; opacity: 0.4; }
       if (roomId === this.roomId) return;
       this.roomId = roomId;
       this.close(false);
+      this.strip.unmount();
       this.bet = false;
       this.room = roomId ? await loadRoom(roomId) : emptyRoom();
       this.maxSeenIndex = -1;
@@ -1273,6 +1425,7 @@ button:disabled { cursor: default; opacity: 0.4; }
       }
       const found = scanBadges(this.doc, (key) => recordForMessage(this.room, key));
       this.followMessages(found);
+      this.syncStrip();
       this.publish();
     }
     /* ---------- 여백의 주사위 판 ---------- */
@@ -1281,18 +1434,15 @@ button:disabled { cursor: default; opacity: 0.4; }
       const on = this.enabled && this.roomId !== null;
       this.stage.publish(on ? toStageState(this.room, { bet: this.bet, can: this.canRoll() }) : null);
     }
-    /** 유저가 판을 눌러 굴렸습니다. 눈을 뽑아 돌려주고, 판의 연출이 끝나면 지문을 붙입니다. */
+    /**
+     * 유저가 판을 눌러 굴렸습니다. 눈을 뽑아 돌려주고, 판의 연출이 끝나면 지문을 붙입니다.
+     * 굴리지 못한 이유는 판이 누른 자리에서 알려 주므로 여기서는 패널을 열지 않습니다.
+     */
     async rollFromStage() {
       const pending = this.commitRoll();
-      if (typeof pending === "string") {
-        this.explain(pending);
-        return { ok: false, reason: pending };
-      }
+      if (typeof pending === "string") return { ok: false, reason: pending };
       clearTimeout(this.hintTimer);
-      if (this.mode !== "closed") {
-        this.mode = "result";
-        this.panel.render({ kind: "rolling", dice: pending.second === void 0 ? 1 : 2 });
-      }
+      this.close(false);
       await this.save();
       void this.stage.played(pending.id).then(() => this.finishRoll(pending, true));
       return { ok: true, roll: toStageRoll(pending) };
@@ -1304,11 +1454,23 @@ button:disabled { cursor: default; opacity: 0.4; }
       this.render();
       this.publish();
     }
-    /** 굴릴 수 없을 때 판을 눌렀습니다. 이유를 패널로 알려 줍니다. */
+    /** 보내지 않은 판정이 있는데 판을 눌렀습니다. 입력창 위의 띠를 한 번 밝혀, 이 메시지를 먼저 보내야 한다고 알려 줍니다. */
     pokeFromStage() {
-      if (!this.enabled || !this.roomId || this.busy) return;
-      const can = this.room.pending ? "pending" : this.canRoll();
-      if (can !== "ok") this.explain(can);
+      if (!this.enabled || !this.roomId || this.busy || !this.room.pending) return;
+      this.syncStrip();
+      if (this.strip.isShown) this.strip.flash();
+    }
+    /**
+     * 입력창 위의 띠를 지금 상태에 맞춥니다. 띠는 여백에 판이 있고, 보내지 않은 판정이 있고,
+     * 패널이 닫혀 있을 때만 보입니다. 판이 없는 좁은 화면에서는 예전처럼 패널이 결과를 보여 줍니다.
+     */
+    syncStrip() {
+      const pending = this.room.pending;
+      const dock = findBottomDock(this.doc);
+      const show = this.enabled && this.roomId !== null && pending !== null && !this.rolling && this.mode === "closed" && this.stage.isReady();
+      if (!show || !pending || !dock) return this.strip.unmount();
+      this.strip.mount(dock);
+      this.strip.render(pending, this.stripStatus());
     }
     /* ---------- 버튼과 패널 ---------- */
     onPress() {
@@ -1329,16 +1491,17 @@ button:disabled { cursor: default; opacity: 0.4; }
         this.open("ready");
       }
     }
-    openHint(focus = true) {
-      this.open("hint", focus);
+    openHint() {
+      this.open("hint");
       this.hintTimer = setTimeout(() => this.mode === "hint" && this.close(false), HINT_CLOSE_MS);
     }
-    /** 굴리지 못한 이유를 패널로 보여 줍니다. 판에서 온 요청이므로 초점은 옮기지 않습니다. */
-    explain(reason) {
-      if (reason === "off" || this.busy) return;
-      if (reason === "blank") return this.openHint(false);
-      if (reason === "pending") this.status = this.pendingStatus();
-      this.open(reason === "pending" ? "result" : "ready", false);
+    /** 띠를 눌렀습니다. 다시 붙이기는 바로 하고, 나머지는 결과 패널을 엽니다(내려놓기는 패널에서 한 번 더 확인합니다). */
+    onStripAction(action) {
+      if (!this.room.pending) return;
+      if (action === "reinsert") return void this.reinsert();
+      if (!this.busy) this.status = this.stripStatus();
+      this.confirmDrop = action === "ask-drop";
+      this.open("result");
     }
     async onPanelAction(action) {
       switch (action) {
@@ -1382,6 +1545,7 @@ button:disabled { cursor: default; opacity: 0.4; }
       this.panel.unmount();
       if (this.enabled && this.roomId) ensureDiceButton(this.doc, () => this.onPress(), false);
       if (returnFocus) findTextarea(this.doc)?.focus({ preventScroll: true });
+      this.syncStrip();
     }
     onPointerDown(event) {
       if (this.mode === "closed") return;
@@ -1408,6 +1572,7 @@ button:disabled { cursor: default; opacity: 0.4; }
     }
     render() {
       if (this.mode !== "closed") this.panel.render(this.view());
+      this.syncStrip();
       this.publish();
     }
     /** 입력창이 바뀌면(지문을 지웠거나 입력이 막혔으면) 패널 문구를 맞춥니다. */
@@ -1426,6 +1591,13 @@ button:disabled { cursor: default; opacity: 0.4; }
       if (!pending) return "present";
       if (!textarea || textarea.disabled || textarea.readOnly) return "blocked";
       return textarea.value.includes(answerById(pending.answerId).verdict) ? "present" : "missing";
+    }
+    /** 띠에 보일 지문의 상태. 패널이 닫혀 있어도 입력창을 보고 그때그때 정합니다. */
+    stripStatus() {
+      if (this.busy) return "inserting";
+      const now = this.pendingStatus();
+      if ((this.status === "copied" || this.status === "manual") && now !== "present") return this.status;
+      return now;
     }
     /* ---------- 굴림 ---------- */
     canRoll() {
@@ -1457,6 +1629,7 @@ button:disabled { cursor: default; opacity: 0.4; }
       this.room = outcome.state;
       this.bet = false;
       this.busy = true;
+      this.rolling = true;
       this.status = "inserting";
       this.confirmDrop = false;
       return outcome.pending;
@@ -1468,22 +1641,49 @@ button:disabled { cursor: default; opacity: 0.4; }
       if (typeof pending === "string") return pending === "pending" || pending === "off" ? void 0 : this.render();
       this.mode = "result";
       await this.save();
-      this.panel.render({ kind: "rolling", dice: pending.second === void 0 ? 1 : 2 });
-      const onStage = await this.stage.play(toStageRoll(pending));
-      if (!onStage) await this.panel.playRoll(pending, prefersReducedMotion(this.doc));
-      await this.finishRoll(pending, false);
+      let onStage = false;
+      if (this.stage.isReady()) {
+        this.close(true);
+        onStage = await this.stage.play(toStageRoll(pending));
+      }
+      if (!onStage) {
+        this.showRolling(pending);
+        await this.panel.playRoll(pending, prefersReducedMotion(this.doc));
+      }
+      await this.finishRoll(pending, onStage);
     }
-    /** 연출이 끝났습니다. 결과를 보여 주고 지문을 입력창에 붙입니다. */
-    async finishRoll(pending, reopen) {
+    /** 패널에 굴리는 중인 화면을 띄웁니다. 닫혀 있었으면 결과를 먼저 보이지 않게 이 화면으로 엽니다. */
+    showRolling(pending) {
+      const dock = findBottomDock(this.doc);
+      if (this.mode === "closed") {
+        if (!dock) return;
+        this.mode = "result";
+        this.panel.mount(dock);
+        ensureDiceButton(this.doc, () => this.onPress(), true);
+      }
+      this.panel.render({ kind: "rolling", dice: pending.second === void 0 ? 1 : 2 });
+    }
+    /**
+     * 연출이 끝났습니다. 결과를 보여 주고 지문을 입력창에 붙입니다.
+     * 여백의 판이 굴림을 보여 줬으면(onStage) 결과는 판과 입력창 위의 띠에만 둡니다. 패널은 유저가 열 때만 엽니다.
+     */
+    async finishRoll(pending, onStage) {
+      this.rolling = false;
       if (this.room.pending?.id !== pending.id) {
         this.busy = false;
+        this.syncStrip();
         return;
       }
-      if (reopen && this.mode === "closed") this.open("result", false);
-      this.panel.render(this.view());
-      this.panel.announce(announceText(pending));
+      const quiet = onStage && this.stage.isReady();
+      if (quiet) this.close(false);
+      else if (this.mode === "closed") this.open("result", false);
+      this.render();
+      if (quiet) this.strip.announce(announceText(pending));
+      else this.panel.announce(announceText(pending));
       this.status = await insertVerdict(this.doc, answerById(pending.answerId).verdict);
       this.busy = false;
+      const failed = this.status === "copied" || this.status === "manual";
+      if (quiet && failed && this.mode === "closed" && this.room.pending?.id === pending.id) this.open("result", false);
       this.render();
     }
     async reinsert() {
@@ -1542,6 +1742,7 @@ button:disabled { cursor: default; opacity: 0.4; }
         };
       }
       if (this.mode === "result") this.close(false);
+      this.syncStrip();
       await this.save();
       this.sync();
     }
@@ -1566,6 +1767,7 @@ button:disabled { cursor: default; opacity: 0.4; }
     /** 끄면 버튼, 패널, 배지를 모두 걷어 제타 화면을 원래대로 돌려놓습니다. */
     teardown() {
       this.close(false);
+      this.strip.unmount();
       removeDiceButtons(this.doc);
       removeBadges(this.doc);
     }
@@ -1603,7 +1805,9 @@ button:disabled { cursor: default; opacity: 0.4; }
     app.useStage(
       connectStage(
         { roll: () => app.rollFromStage(), toggleBet: () => app.toggleBet(), poke: () => app.pokeFromStage() },
-        () => app.publish()
+        () => app.publish(),
+        // 판이 생기거나 사라지면 입력창 위의 띠를 맞춥니다.
+        () => app.syncStrip()
       )
     );
     let scheduled = false;

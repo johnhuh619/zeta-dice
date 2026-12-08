@@ -60,7 +60,7 @@ try {
   await shot('3-bet-two-dice');
   await press(4);
   await shot('4-bet-spinning');
-  await frame.locator('zeta-dice-panel .status').filter({ hasNotText: '붙이고 있어요' }).waitFor({ timeout: 8000 });
+  await frame.locator('zeta-dice-strip .text').filter({ hasText: '붙였어요' }).waitFor({ timeout: 8000 });
   await page.waitForTimeout(300);
   await shot('5-bet-result-grown');
   await page.waitForTimeout(1800);
@@ -73,7 +73,7 @@ try {
   await shot('7-cursed-rest');
   await press(3);
   for (let i = 0; i < 10; i++) { await page.waitForTimeout(110); await shot('roll-' + i); }
-  await page.frameLocator('iframe').locator('zeta-dice-panel .status').filter({ hasNotText: '붙이고 있어요' }).waitFor({ timeout: 8000 });
+  await page.frameLocator('iframe').locator('zeta-dice-strip .text').filter({ hasText: '붙였어요' }).waitFor({ timeout: 8000 });
   await page.waitForTimeout(300);
   await shot('8-cursed-result');
   await page.screenshot({ path: 'artifacts/stage/9-full.png' });

@@ -22,8 +22,8 @@ export interface TableCallbacks {
   onSettle?(): void;
 }
 
-/** 판 테두리의 선 색. 운을 걸면 금빛, 액운이 붙으면 붉은빛입니다. */
-export type TableMark = 'none' | 'bet' | 'curse';
+/** 판 테두리의 선 색. 운을 걸면 금빛, 액운이 붙으면 붉은빛입니다. off는 선을 꺼 둔 것으로, 보내지 않은 판정이 걸려 있을 때 씁니다. */
+export type TableMark = 'none' | 'bet' | 'curse' | 'off';
 
 export interface TableRoll {
   /** 주사위마다 멈출 눈. 판 위의 주사위 수와 같아야 합니다. */
@@ -83,7 +83,7 @@ const SKIP_FROM = T_WALL;
 const CAMERA_ELEVATION = THREE.MathUtils.degToRad(64);
 const CAMERA_FOV = 22;
 
-const MARK_COLORS: Record<TableMark, number> = { none: 0x7a63d8, bet: 0xf0c975, curse: 0xe05268 };
+const MARK_COLORS: Record<TableMark, number> = { none: 0x7a63d8, bet: 0xf0c975, curse: 0xe05268, off: 0x2a2358 };
 const CRIT_COLOR = 0xf0c975;
 const FUMBLE_COLOR = 0xe05268;
 const FX_MS = { crit: 850, fumble: 560 };

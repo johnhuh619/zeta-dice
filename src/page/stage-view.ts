@@ -3,7 +3,7 @@ import { MAX_LUCK } from '../core/dice-table';
 import type { CanRoll, StageRoll, StageState } from '../core/stage-state';
 import { luckPip } from '../frame/icons';
 import { createShadowHost } from '../frame/shadow';
-import type { DiceSound, TableStage } from '../stage3d/main';
+import type { DiceSound, TableMark, TableStage } from '../stage3d/main';
 import type { StageView } from './stage-controller';
 import { curseIcon, journeyDot, soundIcon } from './stage-icons';
 import type { StageLayout } from './stage-layout';
@@ -27,6 +27,13 @@ const PAD_TIPS: Record<CanRoll, string> = {
   pending: '이 판정의 메시지를 보내면 다시 굴릴 수 있어요.',
 };
 
+/** 굴릴 수 없을 때 판을 누르면 판 위에 잠깐 보이는 한 줄 */
+const HINTS: Record<Exclude<CanRoll, 'ok' | 'pending'>, string> = {
+  blank: '시도를 먼저 써 주세요',
+  blocked: '지금은 입력할 수 없어요',
+};
+const HINT_MS = 2400;
+
 /**
  * 오른쪽 여백의 주사위 판을 그립니다. 무엇을 언제 할지는 StageController가 정하고,
  * 이 파일은 판의 자리와 크기, 운과 여정 줄, 결과 글자, 소리를 맡습니다.
@@ -38,6 +45,7 @@ export class MarginStageView implements StageView {
   private readonly board: HTMLElement;
   private readonly flash: HTMLElement;
   private readonly caption: HTMLElement;
+  private readonly hintLine: HTMLElement;
   private readonly pad: HTMLButtonElement;
   private readonly luck: HTMLButtonElement;
   private readonly curse: HTMLElement;
@@ -53,6 +61,9 @@ export class MarginStageView implements StageView {
   /** 지금 결과를 보여 주고 있는 굴림의 id */
   private shownId: string | null = null;
   private hud = '';
+  private state: StageState | null = null;
+  private mark: TableMark = 'none';
+  private hintTimer: ReturnType<typeof setTimeout> | undefined;
 
   constructor(doc: Document, lib: StageLib, layout: StageLayout, handlers: StageHandlers) {
     this.layout = layout;
@@ -65,6 +76,7 @@ export class MarginStageView implements StageView {
     this.root.innerHTML =
       '<div class="flash" aria-hidden="true"></div>' +
       '<p class="caption" hidden><b></b><span></span></p>' +
+      '<p class="hint" hidden></p>' +
       '<div class="board"><div class="stage"></div></div>' +
       '<button type="button" class="pad" aria-label="주사위 굴리기. 누를 때마다 다시 돌고, 멈추면 눈이 나와요"></button>' +
       '<div class="hud"><div class="row">' +
@@ -78,6 +90,7 @@ export class MarginStageView implements StageView {
     this.board = find('.board');
     this.flash = find('.flash');
     this.caption = find('.caption');
+    this.hintLine = find('.hint');
     this.pad = find<HTMLButtonElement>('.pad');
     this.luck = find<HTMLButtonElement>('.luck');
     this.curse = find('.curse');
@@ -126,6 +139,7 @@ export class MarginStageView implements StageView {
   }
 
   remove(): void {
+    clearTimeout(this.hintTimer);
     this.table.dispose();
     this.host.remove();
   }
@@ -151,6 +165,7 @@ export class MarginStageView implements StageView {
   }
 
   kick(combo: number): void {
+    this.clearHint();
     this.table.kick();
     this.sound.chatter(combo);
   }
@@ -178,6 +193,7 @@ export class MarginStageView implements StageView {
     this.shownId = null;
     this.caption.hidden = true;
     this.table.clear();
+    this.applyMark();
   }
 
   putDown(): void {
@@ -189,18 +205,28 @@ export class MarginStageView implements StageView {
     retrigger(this.board, 'nudge', 'true');
   }
 
+  hint(reason: Exclude<CanRoll, 'ok' | 'pending'>): void {
+    clearTimeout(this.hintTimer);
+    this.hintLine.textContent = HINTS[reason];
+    this.hintLine.hidden = false;
+    retrigger(this.hintLine, 'fresh', 'true');
+    this.live.textContent = HINTS[reason];
+    this.hintTimer = setTimeout(() => this.clearHint(), HINT_MS);
+  }
+
   render(state: StageState | null): void {
     this.host.dataset.on = String(state !== null);
-    if (!state) return;
+    this.state = state;
+    if (!state) return this.clearHint();
     this.root.dataset.can = state.can;
     this.pad.title = PAD_TIPS[state.can];
+    // 굴릴 수 있게 됐으면 안내를 바로 걷습니다.
+    if (state.can === 'ok' || state.can === 'pending') this.clearHint();
+    this.applyMark();
 
     const key = JSON.stringify([state.luck, state.bet, state.cursed, state.pending !== null, state.journey]);
     if (key === this.hud) return;
     this.hud = key;
-
-    // 운을 걸면 판 테두리가 금빛, 액운이 붙으면 붉은빛입니다. 둘이 겹치면 서로 지워지므로 평소 색입니다.
-    this.table.setMark(state.bet === state.cursed ? 'none' : state.bet ? 'bet' : 'curse');
 
     this.luck.innerHTML = Array.from({ length: MAX_LUCK }, (_, i) => luckPip(i < state.luck)).join('');
     this.luck.disabled = state.luck < 1 || state.pending !== null;
@@ -225,6 +251,28 @@ export class MarginStageView implements StageView {
 
   /* ---------- 안에서 쓰는 것 ---------- */
 
+  private clearHint(): void {
+    clearTimeout(this.hintTimer);
+    this.hintLine.hidden = true;
+  }
+
+  /**
+   * 판 테두리 선의 색을 정합니다.
+   * 굴리기 전에는 운을 걸면 금빛, 액운이 붙으면 붉은빛입니다. 둘이 겹치면 서로 지워지므로 평소 색입니다.
+   * 굴린 뒤에는 결과가 나올 때까지 그 굴림의 색을 그대로 두고, 결과를 보여 주는 동안(보내지 않은 판정)에는 선을 끕니다.
+   */
+  private applyMark(): void {
+    const state = this.state;
+    if (!state) return;
+    const pending = state.pending;
+    let mark: TableMark;
+    if (pending) mark = this.shownId === pending.id ? 'off' : (pending.mark ?? 'none');
+    else mark = state.bet === state.cursed ? 'none' : state.bet ? 'bet' : 'curse';
+    if (mark === this.mark) return;
+    this.mark = mark;
+    this.table.setMark(mark);
+  }
+
   private applySize(): void {
     const { layout } = this;
     const width = this.grown ? layout.grown : layout.rest;
@@ -240,6 +288,8 @@ export class MarginStageView implements StageView {
   private showResult(roll: StageRoll, fresh: boolean): void {
     if (this.shownId === roll.id) return;
     this.shownId = roll.id;
+    this.clearHint();
+    this.applyMark();
     const answer = answerById(roll.answerId);
     // 주사위가 둘이면 두 눈을 함께 적고, 쓰인 눈과 등급을 보여 줍니다. 예: "3 · 10 → 10 성공"
     const eyes = roll.faces.length > 1 ? roll.faces.join(' · ') + ' → ' + roll.final : String(roll.final);

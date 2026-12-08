@@ -11,7 +11,7 @@ import {
 } from '../src/page/stage-controller';
 
 const READY: StageState = { luck: 1, bet: false, cursed: false, dice: 1, can: 'ok', pending: null, journey: [] };
-const ROLL: StageRoll = { id: 'r1', faces: [9], chosen: 0, final: 9, answerId: 'yes' };
+const ROLL: StageRoll = { id: 'r1', faces: [9], chosen: 0, final: 9, answerId: 'yes', mark: 'none' };
 
 /** 부른 순서를 적어 두는 가짜 판. settle은 finishSettle을 부를 때 끝납니다. */
 function fakeView() {
@@ -32,6 +32,7 @@ function fakeView() {
     clearResult: () => void calls.push('clear'),
     putDown: () => void calls.push('putDown'),
     nudge: () => void calls.push('nudge'),
+    hint: (reason) => void calls.push('hint:' + reason),
     render: (state) => void calls.push(state ? 'render' : 'hide'),
   };
   return { view, calls, finishSettle: () => finishSettle() };
@@ -120,23 +121,34 @@ describe('주사위 판 누르기', () => {
     expect(calls.filter((c) => c.startsWith('kick'))).toEqual(['kick:1', 'kick:1']);
   });
 
-  it('굴릴 수 없을 때 누르면 돌지 않고, 이유는 프레임이 알려 주게 해요', () => {
-    for (const can of ['blank', 'blocked', 'pending'] as const) {
+  it('굴릴 수 없을 때 누르면 돌지 않고, 이유를 판에서 알려 줘요. 프레임의 패널은 부르지 않아요', () => {
+    for (const can of ['blank', 'blocked'] as const) {
       const { controller, calls, sent } = setup();
-      controller.setState({ ...READY, can, pending: can === 'pending' ? ROLL : null });
+      controller.setState({ ...READY, can });
       controller.press();
       expect(calls).toContain('nudge');
+      expect(calls).toContain('hint:' + can);
       expect(calls.some((c) => c.startsWith('kick'))).toBe(false);
-      expect(sent).toEqual([{ type: 'stage-poke' }]);
+      expect(sent).toEqual([]);
     }
   });
 
-  it('프레임이 굴림을 거절하면 주사위를 내려놓아요', async () => {
+  it('보내지 않은 판정이 있을 때 누르면 돌지 않고, 프레임이 입력창 위의 띠로 알려 주게 해요', () => {
+    const { controller, calls, sent } = setup();
+    controller.setState({ ...READY, can: 'pending', pending: ROLL });
+    controller.press();
+    expect(calls).toContain('nudge');
+    expect(calls.some((c) => c.startsWith('hint') || c.startsWith('kick'))).toBe(false);
+    expect(sent).toEqual([{ type: 'stage-poke' }]);
+  });
+
+  it('프레임이 굴림을 거절하면 주사위를 내려놓고, 이유를 판에서 알려 줘요', async () => {
     const { controller, calls, sent } = setup({ ok: false, reason: 'blank' });
     controller.setState(READY);
     controller.press();
     await vi.advanceTimersByTimeAsync(SETTLE_AFTER_MS);
     expect(calls).toContain('putDown');
+    expect(calls).toContain('hint:blank');
     expect(calls.some((c) => c.startsWith('settle'))).toBe(false);
     expect(sent.some((m) => m.type === 'stage-played')).toBe(false);
   });

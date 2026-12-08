@@ -21,6 +21,8 @@ function boot(): void {
     connectStage(
       { roll: () => app.rollFromStage(), toggleBet: () => app.toggleBet(), poke: () => app.pokeFromStage() },
       () => app.publish(),
+      // 판이 생기거나 사라지면 입력창 위의 띠를 맞춥니다.
+      () => app.syncStrip(),
     ),
   );
 

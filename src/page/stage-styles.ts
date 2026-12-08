@@ -72,13 +72,23 @@ button:focus-visible { outline: 2px solid var(--violet); outline-offset: 2px; }
 .caption[data-tier="no-but"], .caption[data-tier="no"] { color: rgba(255, 255, 255, 0.78); }
 .caption[data-tier="no-and"] { color: #ff8295; }
 
-/* 누르는 자리. 평소 판의 크기만큼이고, 판이 커져도 그 자리에 있어 손을 옮기지 않고 계속 누를 수 있습니다. */
+/* 굴릴 수 없을 때 판을 누르면 결과 글자 자리에 잠깐 보이는 안내. 누른 자리에서 이유를 알려 줍니다. */
+.hint {
+  position: absolute; left: ${PAD + 6}px; bottom: calc(${HUD_HEIGHT}px + var(--h) + 6px); margin: 0;
+  height: ${CAPTION_ROOM - 10}px; display: flex; align-items: center; white-space: nowrap;
+  font-size: 13px; font-weight: 600; letter-spacing: -0.01em; color: rgba(255, 255, 255, 0.88);
+}
+.hint[hidden] { display: none; }
+.hint[data-fresh="true"] { animation: caption-in 180ms var(--ease); }
+
+/* 누르는 자리. 평소에는 판의 크기만큼이고, 판이 커져 있는 동안에는 커진 판 전체입니다. 떠 있는 주사위를 바로 눌러도 눌립니다. */
 .pad {
   position: absolute; left: ${PAD}px; bottom: ${HUD_HEIGHT}px;
   width: var(--pad-w); height: calc(var(--pad-w) / ${TABLE_ASPECT});
   pointer-events: auto; border-radius: 18px; -webkit-tap-highlight-color: transparent;
   user-select: none; -webkit-user-select: none;
 }
+.root[data-grown="true"] .pad { width: var(--w); height: var(--h); }
 
 .hud {
   position: absolute; left: ${PAD + 4}px; bottom: 18px; height: ${HUD_HEIGHT - 30}px;
@@ -111,6 +121,6 @@ button:focus-visible { outline: 2px solid var(--violet); outline-offset: 2px; }
 
 @media (prefers-reduced-motion: reduce) {
   .board, .stage, .caption { transition: none; }
-  .flash[data-kind], .board[data-nudge], .caption[data-fresh] { animation: none; }
+  .flash[data-kind], .board[data-nudge], .caption[data-fresh], .hint[data-fresh] { animation: none; }
 }
 `;

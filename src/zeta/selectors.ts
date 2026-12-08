@@ -26,6 +26,7 @@ export const SAVED_MESSAGE_KEY_PREFIX = 'message-';
 export const OURS = {
   buttonHost: 'zeta-dice-button',
   panelHost: 'zeta-dice-panel',
+  stripHost: 'zeta-dice-strip',
   badgeHost: 'zeta-dice-badge',
   verdictAttr: 'data-zeta-dice-verdict',
   verdictWrap: 'span[data-zeta-dice-verdict]',

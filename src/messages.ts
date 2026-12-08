@@ -24,7 +24,7 @@ export type ExtMessage =
   | { type: 'stage-roll' }
   /** 판 → 프레임: 운 걸기를 켜거나 꺼 주세요. */
   | { type: 'stage-bet' }
-  /** 판 → 프레임: 굴릴 수 없을 때 판을 눌렀어요. 이유를 패널로 알려 주세요. */
+  /** 판 → 프레임: 보내지 않은 판정이 있는데 판을 눌렀어요. 입력창 위의 띠로 알려 주세요. */
   | { type: 'stage-poke' }
   /** 판 → 프레임: 굴림 연출이 끝났어요. */
   | { type: 'stage-played'; rollId: string };

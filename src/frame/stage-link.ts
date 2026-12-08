@@ -7,6 +7,8 @@ import type { ExtMessage, PlayReply, RollReply, StageReady } from '../messages';
  * 판이 없으면 play가 false를 돌려주고, 프레임은 패널 안에서 숫자를 굴리는 예전 연출을 씁니다.
  */
 export interface StageLink {
+  /** 판이 떠 있어 연출을 맡을 수 있는지 */
+  isReady(): boolean;
   /** 방의 상태를 판에 알립니다. 지난번과 같으면 보내지 않습니다. null이면 판을 걷습니다. */
   publish(state: StageState | null): void;
   /** 패널에서 굴린 눈을 판에서 굴려 보여 줍니다. 판이 연출을 끝까지 맡았으면 true입니다. */
@@ -20,12 +22,13 @@ export interface StageRequests {
   /** 유저가 판을 눌러 굴렸습니다. 눈을 뽑아 돌려줍니다. */
   roll(): Promise<RollReply>;
   toggleBet(): void;
-  /** 굴릴 수 없을 때 판을 눌렀습니다. */
+  /** 보내지 않은 판정이 있는데 판을 눌렀습니다. */
   poke(): void;
 }
 
 /** 판이 없을 때 쓰는 빈 통로 */
 export const NO_STAGE: StageLink = {
+  isReady: () => false,
   publish() {},
   play: () => Promise.resolve(false),
   played: () => Promise.resolve(),
@@ -34,10 +37,19 @@ export const NO_STAGE: StageLink = {
 /** 연출이 끝났다는 소식을 이만큼 기다립니다. 가장 긴 연출(1과 12)이 2초쯤입니다. */
 const PLAYED_TIMEOUT_MS = 4000;
 
-export function connectStage(requests: StageRequests, republish: () => void): StageLink {
+/**
+ * republish는 판이 새로 떴을 때 지금 상태를 다시 보내 달라는 부탁이고,
+ * readyChanged는 판이 생겼거나 사라졌으니 화면(입력창 위의 띠)을 맞춰 달라는 알림입니다.
+ */
+export function connectStage(requests: StageRequests, republish: () => void, readyChanged: () => void = () => {}): StageLink {
   let ready = false;
   let lastSent: string | undefined;
   const waiting = new Map<string, () => void>();
+  const setReady = (next: boolean) => {
+    if (next === ready) return;
+    ready = next;
+    readyChanged();
+  };
 
   const send = <T>(message: ExtMessage): Promise<T | undefined> => {
     try {
@@ -64,7 +76,7 @@ export function connectStage(requests: StageRequests, republish: () => void): St
       switch (message?.type) {
         case 'stage-hello':
           // 판이 새로 떴거나 사라졌습니다. 지금 상태를 다시 보냅니다.
-          ready = message.ready;
+          setReady(message.ready);
           lastSent = undefined;
           republish();
           return;
@@ -87,13 +99,14 @@ export function connectStage(requests: StageRequests, republish: () => void): St
   }
 
   return {
+    isReady: () => ready,
     publish(state) {
       const json = JSON.stringify(state);
       if (json === lastSent) return;
       lastSent = json;
       // 판은 상태를 받을 때마다 자기가 준비됐는지 답합니다. 프레임이 판보다 늦게 떠도 이렇게 알게 됩니다.
       void send<StageReady>({ type: 'dice-state', state }).then((reply) => {
-        ready = reply?.ready === true;
+        setReady(reply?.ready === true);
       });
     },
     async play(roll) {

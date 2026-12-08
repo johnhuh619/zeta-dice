@@ -117,6 +117,11 @@ try {
   const stage = wide.locator('zeta-dice-stage');
   const pad = stage.locator('.pad');
   const caption = stage.locator('.caption');
+  const hint = stage.locator('.hint');
+  const strip = wideFrame.locator('zeta-dice-strip .strip');
+  const panelCount = () => wideFrame.locator('zeta-dice-panel').count();
+  // 판에서 굴리면 결과 패널 대신 입력창 위의 띠가 뜹니다. 지문을 다 붙일 때까지 기다립니다.
+  const stripDone = () => strip.locator('.text').filter({ hasText: '붙였어요' }).waitFor({ timeout: 8000 });
   await wideFrame.locator('zeta-dice-button button').waitFor({ timeout: 10000 });
   const stageOn = await wide.locator('zeta-dice-stage[data-on="true"]').waitFor({ timeout: 10000 }).then(() => true, () => false);
   check(stageOn, '넓은 창에서는 오른쪽 여백에 주사위 판이 떠요');
@@ -125,10 +130,12 @@ try {
   const chat = await wide.locator('iframe').boundingBox();
   check(box && chat && box.x >= chat.x + chat.width, '판은 채팅 칸을 가리지 않고 오른쪽 여백 안에 있어요', JSON.stringify(box));
 
-  // 시도를 쓰지 않고 누르면 굴리지 않고, 프레임이 이유를 알려 줍니다.
+  // 시도를 쓰지 않고 누르면 굴리지 않고, 판이 누른 자리에서 이유를 알려 줍니다. 채팅 칸에는 아무것도 뜨지 않습니다.
   await pad.dispatchEvent('pointerdown', { button: 0 });
-  await wideFrame.locator('zeta-dice-panel .message').waitFor({ timeout: 3000 }).catch(() => {});
-  check(/시도를 먼저/.test((await wideFrame.locator('zeta-dice-panel .message').textContent().catch(() => '')) ?? ''), '시도를 쓰지 않고 판을 누르면 패널이 알려 줘요');
+  await hint.waitFor({ state: 'visible', timeout: 3000 }).catch(() => {});
+  check(/시도를 먼저/.test((await hint.textContent().catch(() => '')) ?? ''), '시도를 쓰지 않고 판을 누르면 판 위에서 알려 줘요');
+  await wide.waitForTimeout(300);
+  check((await panelCount()) === 0, '그때 채팅 칸에는 패널이 뜨지 않아요');
   check((await stored('wide-room'))?.pending == null, '그때는 눈을 뽑지 않아요');
 
   // 시도를 쓰고 판을 여러 번 누릅니다. 누르는 동안에는 눈이 정해지지 않고, 멈추면 한 번만 굴립니다.
@@ -141,36 +148,53 @@ try {
   check((await stored('wide-room'))?.pending == null, '누르는 동안에는 눈이 정해지지 않아요');
   const grownBox = await stage.locator('.board').boundingBox();
   check(grownBox && box && grownBox.width > box.width * 1.5, '굴리는 동안 판이 여백으로 커져요', box?.width + ' → ' + grownBox?.width);
+  const padBox = await pad.boundingBox();
+  check(padBox && grownBox && Math.abs(padBox.width - grownBox.width) < 2, '판이 커져 있는 동안에는 커진 판 어디를 눌러도 눌려요', padBox?.width + ' / ' + grownBox?.width);
+  check((await hint.isVisible()) === false, '굴리기 시작하면 안내가 사라져요');
   await wide.screenshot({ path: 'artifacts/stage-rolling.png' });
-  await wideFrame.locator('zeta-dice-panel .status').filter({ hasNotText: '붙이고 있어요' }).waitFor({ timeout: 8000 });
+  await stripDone();
   const firstRoll = (await stored('wide-room'))?.pending;
   check(Boolean(firstRoll), '멈추면 프레임이 눈을 뽑아 저장해요', JSON.stringify(firstRoll));
   check(/ \[판정: 이 시도는 (성공|실패)한다/.test(await wideText.inputValue()), '판의 연출이 끝나면 지문이 입력창에 붙어요');
     // 결과 글자는 주사위가 하나면 "9성공", 둘이면 "3 · 10 → 10성공"처럼 적힙니다. 판정에 쓰인 눈을 읽습니다.
   const shownFinal = async () => Number(/(\d+)\D*$/.exec((await caption.textContent()) ?? '')?.[1]);
   check((await shownFinal()) === firstRoll?.final, '판에 나온 눈이 저장된 눈과 같아요', await caption.textContent());
+  check((await panelCount()) === 0, '판에서 굴리면 결과 패널이 채팅을 가리지 않아요');
+  const stripBox = await strip.boundingBox();
+  check(stripBox && stripBox.height <= 40, '결과는 입력창 위의 한 줄 띠로만 보여요', JSON.stringify(stripBox));
+  check((await strip.locator('.die b').textContent()) === String(firstRoll?.final), '띠의 눈이 저장된 눈과 같아요', await strip.textContent());
   await wide.screenshot({ path: 'artifacts/stage-result.png' });
 
-  // 이미 굴린 판정이 있으면 판을 눌러도 다시 굴리지 않습니다.
+  // 이미 굴린 판정이 있으면 판을 눌러도 다시 굴리지 않습니다. 패널을 여는 대신 띠가 한 번 밝아집니다.
   await wide.waitForTimeout(600);
   await pad.dispatchEvent('pointerdown', { button: 0 });
   await wide.waitForTimeout(700);
   check((await stored('wide-room'))?.pending?.id === firstRoll?.id, '보내지 않은 판정이 있으면 판을 눌러도 다시 굴리지 않아요');
+  check((await strip.getAttribute('data-flash')) === 'true' && (await panelCount()) === 0, '그때는 패널을 열지 않고 띠가 알려 줘요');
+
+  // 띠를 누르면 자세한 결과 패널이 열리고, 닫으면 띠가 돌아옵니다.
+  await strip.locator('.body').click();
+  check((await wideFrame.locator('zeta-dice-panel .answer').count()) === 1 && (await strip.count()) === 0, '띠를 누르면 자세한 결과 패널이 열려요');
+  await wide.keyboard.press('Escape');
+  await wide.waitForTimeout(200);
+  check((await panelCount()) === 0 && (await strip.count()) === 1, '패널을 닫으면 띠가 돌아와요');
 
   // 보낸 뒤 패널의 굴리기 버튼으로 굴려도 판이 그 눈으로 굴러갑니다.
-  await wide.keyboard.press('Escape');
   await wideFrame.locator('[data-testid="chat-send-button"]').click();
   await wide.waitForTimeout(600);
   check((await stage.locator('.journey svg').count()) === 1, '보낸 판정이 여정 줄에 점으로 남아요');
+  check((await strip.count()) === 0, '메시지를 보내면 띠가 사라져요');
   await wideText.fill('한 번 더 시도한다');
   await wideFrame.locator('zeta-dice-button button').click();
   await wideFrame.locator('zeta-dice-panel [data-action="roll"]').click();
-  await wideFrame.locator('zeta-dice-panel .status').filter({ hasNotText: '붙이고 있어요' }).waitFor({ timeout: 8000 });
+  await wide.waitForTimeout(300);
+  check((await panelCount()) === 0, '패널에서 굴려도 판이 있으면 패널을 닫고 판에서 굴려요');
+  await stripDone();
   const secondRoll = (await stored('wide-room'))?.pending;
   check((await shownFinal()) === secondRoll?.final, '패널에서 굴려도 판이 같은 눈으로 멈춰요', await caption.textContent());
+  check((await panelCount()) === 0, '그 굴림이 끝나도 결과 패널은 뜨지 않아요');
 
   // 창을 좁히면 판이 사라지고, 예전처럼 패널 안에서 굴립니다.
-  await wide.keyboard.press('Escape');
   await wideFrame.locator('[data-testid="chat-send-button"]').click();
   await wide.waitForTimeout(500);
   await wide.setViewportSize({ width: 760, height: 820 });

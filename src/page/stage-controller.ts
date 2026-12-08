@@ -1,4 +1,4 @@
-import type { StageRoll, StageState } from '../core/stage-state';
+import type { CanRoll, StageRoll, StageState } from '../core/stage-state';
 import type { ExtMessage, RollReply } from '../messages';
 
 /**
@@ -29,6 +29,8 @@ export interface StageView {
   putDown(): void;
   /** 굴릴 수 없을 때 눌렀습니다. 짧게 흔들어 알려 줍니다. */
   nudge(): void;
+  /** 굴릴 수 없는 이유를 판 위에 한 줄로 잠깐 보여 줍니다. */
+  hint(reason: Exclude<CanRoll, 'ok' | 'pending'>): void;
   /** 운, 액운, 여정 줄을 그립니다. null이면 판을 숨깁니다. */
   render(state: StageState | null): void;
 }
@@ -81,7 +83,9 @@ export class StageController {
       if (this.now() - this.resultAt < AFTER_RESULT_QUIET_MS) return;
       if (state.can !== 'ok') {
         this.view.nudge();
-        void this.send({ type: 'stage-poke' });
+        // 이유는 누른 자리에서 알려 줍니다. 판정이 걸려 있을 때만 프레임이 입력창 위의 띠를 강조합니다.
+        if (state.can === 'pending') void this.send({ type: 'stage-poke' });
+        else this.view.hint(state.can);
         return;
       }
       this.view.clearResult();
@@ -124,8 +128,9 @@ export class StageController {
     const reply = await this.send<RollReply>({ type: 'stage-roll' });
     if (this.phase !== 'asking') return; // 답을 기다리는 사이 판이 걷혔습니다.
     if (!reply?.ok) {
-      // 그 사이 굴릴 수 없게 됐습니다(입력창을 비웠거나 프레임이 사라짐). 이유는 프레임이 패널로 알려 줍니다.
+      // 그 사이 굴릴 수 없게 됐습니다(입력창을 비웠거나 프레임이 사라짐).
       this.view.putDown();
+      if (reply && (reply.reason === 'blank' || reply.reason === 'blocked')) this.view.hint(reply.reason);
       this.toIdle();
       return;
     }

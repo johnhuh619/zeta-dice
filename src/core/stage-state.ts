@@ -10,6 +10,9 @@ import type { PendingRoll, RoomState } from './room-state';
 /** 지금 굴릴 수 있는지. blank는 시도를 아직 쓰지 않음, blocked는 입력창을 쓸 수 없음, pending은 이미 굴린 판정이 있음 */
 export type CanRoll = 'ok' | 'blank' | 'blocked' | 'pending';
 
+/** 굴릴 때 걸려 있던 것. 운을 걸었으면 bet, 액운이 붙었으면 curse입니다. 둘이 겹쳐 지워졌으면 none입니다. */
+export type RollMark = 'none' | 'bet' | 'curse';
+
 export interface StageRoll {
   id: string;
   /** 굴린 순서대로의 눈. 주사위를 하나만 굴렸으면 하나입니다. */
@@ -18,6 +21,8 @@ export interface StageRoll {
   chosen: number;
   final: number;
   answerId: AnswerId;
+  /** 판은 결과가 나올 때까지 이 굴림의 테두리 선 색(금빛, 붉은빛)을 그대로 둡니다. */
+  mark: RollMark;
 }
 
 export interface JourneyDot {
@@ -44,11 +49,17 @@ export const JOURNEY_DOTS = 8;
 export function toStageRoll(pending: PendingRoll): StageRoll {
   const base = { id: pending.id, final: pending.final, answerId: pending.answerId };
   // 눈에 1을 더하던 예전 기록은 주사위가 하나이고 final이 face와 다릅니다. 판정에 쓰인 눈을 보여 줍니다.
-  if (pending.second === undefined) return { ...base, faces: [pending.final], chosen: 0 };
+  // 운과 액운이 겹쳐 주사위 하나만 굴린 굴림도 여기로 옵니다. 서로 지워졌으므로 표식이 없습니다.
+  if (pending.second === undefined) return { ...base, faces: [pending.final], chosen: 0, mark: 'none' };
   // 액운이 붙은 굴림(운을 걸지 않음)은 낮은 눈을, 운을 건 굴림은 높은 눈을 씁니다. 같으면 먼저 굴린 쪽입니다.
   const low = pending.cursed === true && !pending.luckUsed;
   const firstWins = low ? pending.face <= pending.second : pending.face >= pending.second;
-  return { ...base, faces: [pending.face, pending.second], chosen: firstWins ? 0 : 1 };
+  return {
+    ...base,
+    faces: [pending.face, pending.second],
+    chosen: firstWins ? 0 : 1,
+    mark: pending.luckUsed ? 'bet' : low ? 'curse' : 'none',
+  };
 }
 
 export function toStageState(room: RoomState, view: { bet: boolean; can: CanRoll }): StageState {

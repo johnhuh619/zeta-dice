@@ -18,17 +18,22 @@ function rolled(state: RoomState, face: number, opts: { luckUsed?: boolean; seco
 describe('판에 보내는 굴림', () => {
   it('주사위 하나면 눈 하나를 보내요', () => {
     const room = rolled(emptyRoom(), 9);
-    expect(toStageRoll(room.pending!)).toEqual({ id: 'r1', faces: [9], chosen: 0, final: 9, answerId: 'yes' });
+    expect(toStageRoll(room.pending!)).toEqual({ id: 'r1', faces: [9], chosen: 0, final: 9, answerId: 'yes', mark: 'none' });
   });
 
   it('운을 건 굴림은 높은 눈의 주사위가 쓰여요', () => {
     const room = rolled({ ...emptyRoom(), luck: 1 }, 3, { luckUsed: true, second: 10 });
-    expect(toStageRoll(room.pending!)).toMatchObject({ faces: [3, 10], chosen: 1, final: 10 });
+    expect(toStageRoll(room.pending!)).toMatchObject({ faces: [3, 10], chosen: 1, final: 10, mark: 'bet' });
   });
 
   it('액운이 붙은 굴림은 낮은 눈의 주사위가 쓰여요', () => {
     const room = rolled({ ...emptyRoom(), curse: true }, 3, { second: 10 });
-    expect(toStageRoll(room.pending!)).toMatchObject({ faces: [3, 10], chosen: 0, final: 3 });
+    expect(toStageRoll(room.pending!)).toMatchObject({ faces: [3, 10], chosen: 0, final: 3, mark: 'curse' });
+  });
+
+  it('운으로 액운을 씻은 굴림은 주사위가 하나이고 표식이 없어요', () => {
+    const room = rolled({ ...emptyRoom(), luck: 1, curse: true }, 7, { luckUsed: true });
+    expect(toStageRoll(room.pending!)).toMatchObject({ faces: [7], chosen: 0, final: 7, mark: 'none' });
   });
 
   it('두 눈이 같으면 먼저 굴린 주사위가 쓰여요', () => {

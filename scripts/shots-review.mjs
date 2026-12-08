@@ -57,14 +57,16 @@ try {
   const stage = page.locator('zeta-dice-stage');
   const pad = stage.locator('.pad');
   const press = async (n) => { for (let i = 0; i < n; i++) { await pad.dispatchEvent('pointerdown', { button: 0 }); await page.waitForTimeout(140); } };
-  const settled = (frame) => frame.locator('zeta-dice-panel .status').filter({ hasNotText: '붙이고 있어요' }).waitFor({ timeout: 8000 });
+  // 판에서 굴리면 결과 패널 대신 입력창 위의 띠가 뜹니다. 지문을 다 붙일 때까지 기다립니다.
+  const settled = (frame) => frame.locator('zeta-dice-strip .text').filter({ hasText: '붙였어요' }).waitFor({ timeout: 8000 });
 
   // 주사위 하나
   let { frame, text } = await open('one');
   await shot('01-rest-blank');
   await pad.dispatchEvent('pointerdown', { button: 0 });
-  await frame.locator('zeta-dice-panel .message').waitFor({ timeout: 3000 });
-  await shot('02-hint-popup');
+  await stage.locator('.hint').waitFor({ state: 'visible', timeout: 3000 });
+  await page.waitForTimeout(300);
+  await shot('02-hint-on-stage');
   await page.waitForTimeout(2700);
   await text.fill('*조심스럽게 문고리를 돌려 본다.*');
   await page.waitForTimeout(300);

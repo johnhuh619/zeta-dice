@@ -56,7 +56,8 @@
         if (this.now() - this.resultAt < AFTER_RESULT_QUIET_MS) return;
         if (state.can !== "ok") {
           this.view.nudge();
-          void this.send({ type: "stage-poke" });
+          if (state.can === "pending") void this.send({ type: "stage-poke" });
+          else this.view.hint(state.can);
           return;
         }
         this.view.clearResult();
@@ -98,6 +99,7 @@
       if (this.phase !== "asking") return;
       if (!reply?.ok) {
         this.view.putDown();
+        if (reply && (reply.reason === "blank" || reply.reason === "blocked")) this.view.hint(reply.reason);
         this.toIdle();
         return;
       }
@@ -407,13 +409,23 @@ button:focus-visible { outline: 2px solid var(--violet); outline-offset: 2px; }
 .caption[data-tier="no-but"], .caption[data-tier="no"] { color: rgba(255, 255, 255, 0.78); }
 .caption[data-tier="no-and"] { color: #ff8295; }
 
-/* 누르는 자리. 평소 판의 크기만큼이고, 판이 커져도 그 자리에 있어 손을 옮기지 않고 계속 누를 수 있습니다. */
+/* 굴릴 수 없을 때 판을 누르면 결과 글자 자리에 잠깐 보이는 안내. 누른 자리에서 이유를 알려 줍니다. */
+.hint {
+  position: absolute; left: ${PAD + 6}px; bottom: calc(${HUD_HEIGHT}px + var(--h) + 6px); margin: 0;
+  height: ${CAPTION_ROOM - 10}px; display: flex; align-items: center; white-space: nowrap;
+  font-size: 13px; font-weight: 600; letter-spacing: -0.01em; color: rgba(255, 255, 255, 0.88);
+}
+.hint[hidden] { display: none; }
+.hint[data-fresh="true"] { animation: caption-in 180ms var(--ease); }
+
+/* 누르는 자리. 평소에는 판의 크기만큼이고, 판이 커져 있는 동안에는 커진 판 전체입니다. 떠 있는 주사위를 바로 눌러도 눌립니다. */
 .pad {
   position: absolute; left: ${PAD}px; bottom: ${HUD_HEIGHT}px;
   width: var(--pad-w); height: calc(var(--pad-w) / ${TABLE_ASPECT});
   pointer-events: auto; border-radius: 18px; -webkit-tap-highlight-color: transparent;
   user-select: none; -webkit-user-select: none;
 }
+.root[data-grown="true"] .pad { width: var(--w); height: var(--h); }
 
 .hud {
   position: absolute; left: ${PAD + 4}px; bottom: 18px; height: ${HUD_HEIGHT - 30}px;
@@ -446,7 +458,7 @@ button:focus-visible { outline: 2px solid var(--violet); outline-offset: 2px; }
 
 @media (prefers-reduced-motion: reduce) {
   .board, .stage, .caption { transition: none; }
-  .flash[data-kind], .board[data-nudge], .caption[data-fresh] { animation: none; }
+  .flash[data-kind], .board[data-nudge], .caption[data-fresh], .hint[data-fresh] { animation: none; }
 }
 `;
 
@@ -458,12 +470,18 @@ button:focus-visible { outline: 2px solid var(--violet); outline-offset: 2px; }
     blocked: "지금은 입력할 수 없어요.",
     pending: "이 판정의 메시지를 보내면 다시 굴릴 수 있어요."
   };
+  var HINTS = {
+    blank: "시도를 먼저 써 주세요",
+    blocked: "지금은 입력할 수 없어요"
+  };
+  var HINT_MS = 2400;
   var MarginStageView = class {
     host;
     root;
     board;
     flash;
     caption;
+    hintLine;
     pad;
     luck;
     curse;
@@ -479,6 +497,9 @@ button:focus-visible { outline: 2px solid var(--violet); outline-offset: 2px; }
     /** 지금 결과를 보여 주고 있는 굴림의 id */
     shownId = null;
     hud = "";
+    state = null;
+    mark = "none";
+    hintTimer;
     constructor(doc, lib, layout, handlers) {
       this.layout = layout;
       this.sound = lib.createDiceSound();
@@ -487,12 +508,13 @@ button:focus-visible { outline: 2px solid var(--violet); outline-offset: 2px; }
       const shadow = this.host.shadowRoot;
       this.root = doc.createElement("div");
       this.root.className = "root";
-      this.root.innerHTML = '<div class="flash" aria-hidden="true"></div><p class="caption" hidden><b></b><span></span></p><div class="board"><div class="stage"></div></div><button type="button" class="pad" aria-label="주사위 굴리기. 누를 때마다 다시 돌고, 멈추면 눈이 나와요"></button><div class="hud"><div class="row"><button type="button" class="luck" aria-pressed="false"></button><span class="curse" role="img" hidden>' + curseIcon() + '</span><button type="button" class="sound" aria-pressed="true"></button></div><div class="journey" role="img"></div></div><div class="sr" role="status" aria-live="polite"></div>';
+      this.root.innerHTML = '<div class="flash" aria-hidden="true"></div><p class="caption" hidden><b></b><span></span></p><p class="hint" hidden></p><div class="board"><div class="stage"></div></div><button type="button" class="pad" aria-label="주사위 굴리기. 누를 때마다 다시 돌고, 멈추면 눈이 나와요"></button><div class="hud"><div class="row"><button type="button" class="luck" aria-pressed="false"></button><span class="curse" role="img" hidden>' + curseIcon() + '</span><button type="button" class="sound" aria-pressed="true"></button></div><div class="journey" role="img"></div></div><div class="sr" role="status" aria-live="polite"></div>';
       shadow.append(this.root);
       const find = (selector) => this.root.querySelector(selector);
       this.board = find(".board");
       this.flash = find(".flash");
       this.caption = find(".caption");
+      this.hintLine = find(".hint");
       this.pad = find(".pad");
       this.luck = find(".luck");
       this.curse = find(".curse");
@@ -535,6 +557,7 @@ button:focus-visible { outline: 2px solid var(--violet); outline-offset: 2px; }
       if (resized) this.table.resize();
     }
     remove() {
+      clearTimeout(this.hintTimer);
       this.table.dispose();
       this.host.remove();
     }
@@ -555,6 +578,7 @@ button:focus-visible { outline: 2px solid var(--violet); outline-offset: 2px; }
       this.applySize();
     }
     kick(combo) {
+      this.clearHint();
       this.table.kick();
       this.sound.chatter(combo);
     }
@@ -577,6 +601,7 @@ button:focus-visible { outline: 2px solid var(--violet); outline-offset: 2px; }
       this.shownId = null;
       this.caption.hidden = true;
       this.table.clear();
+      this.applyMark();
     }
     putDown() {
       this.settling = null;
@@ -585,15 +610,25 @@ button:focus-visible { outline: 2px solid var(--violet); outline-offset: 2px; }
     nudge() {
       retrigger(this.board, "nudge", "true");
     }
+    hint(reason) {
+      clearTimeout(this.hintTimer);
+      this.hintLine.textContent = HINTS[reason];
+      this.hintLine.hidden = false;
+      retrigger(this.hintLine, "fresh", "true");
+      this.live.textContent = HINTS[reason];
+      this.hintTimer = setTimeout(() => this.clearHint(), HINT_MS);
+    }
     render(state) {
       this.host.dataset.on = String(state !== null);
-      if (!state) return;
+      this.state = state;
+      if (!state) return this.clearHint();
       this.root.dataset.can = state.can;
       this.pad.title = PAD_TIPS[state.can];
+      if (state.can === "ok" || state.can === "pending") this.clearHint();
+      this.applyMark();
       const key = JSON.stringify([state.luck, state.bet, state.cursed, state.pending !== null, state.journey]);
       if (key === this.hud) return;
       this.hud = key;
-      this.table.setMark(state.bet === state.cursed ? "none" : state.bet ? "bet" : "curse");
       this.luck.innerHTML = Array.from({ length: MAX_LUCK }, (_, i) => luckPip(i < state.luck)).join("");
       this.luck.disabled = state.luck < 1 || state.pending !== null;
       this.luck.setAttribute("aria-pressed", String(state.bet));
@@ -609,6 +644,26 @@ button:focus-visible { outline: 2px solid var(--violet); outline-offset: 2px; }
       );
     }
     /* ---------- 안에서 쓰는 것 ---------- */
+    clearHint() {
+      clearTimeout(this.hintTimer);
+      this.hintLine.hidden = true;
+    }
+    /**
+     * 판 테두리 선의 색을 정합니다.
+     * 굴리기 전에는 운을 걸면 금빛, 액운이 붙으면 붉은빛입니다. 둘이 겹치면 서로 지워지므로 평소 색입니다.
+     * 굴린 뒤에는 결과가 나올 때까지 그 굴림의 색을 그대로 두고, 결과를 보여 주는 동안(보내지 않은 판정)에는 선을 끕니다.
+     */
+    applyMark() {
+      const state = this.state;
+      if (!state) return;
+      const pending = state.pending;
+      let mark;
+      if (pending) mark = this.shownId === pending.id ? "off" : pending.mark ?? "none";
+      else mark = state.bet === state.cursed ? "none" : state.bet ? "bet" : "curse";
+      if (mark === this.mark) return;
+      this.mark = mark;
+      this.table.setMark(mark);
+    }
     applySize() {
       const { layout } = this;
       const width = this.grown ? layout.grown : layout.rest;
@@ -623,6 +678,8 @@ button:focus-visible { outline: 2px solid var(--violet); outline-offset: 2px; }
     showResult(roll, fresh) {
       if (this.shownId === roll.id) return;
       this.shownId = roll.id;
+      this.clearHint();
+      this.applyMark();
       const answer = answerById(roll.answerId);
       const eyes = roll.faces.length > 1 ? roll.faces.join(" · ") + " → " + roll.final : String(roll.final);
       this.caption.querySelector("b").textContent = eyes;
