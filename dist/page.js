@@ -552,6 +552,11 @@ button:focus-visible { outline: 2px solid var(--violet); outline-offset: 2px; }
         this.sound.unlock();
         handlers.press();
       });
+      this.pad.addEventListener("click", (event) => {
+        if (event.detail !== 0) return;
+        this.sound.unlock();
+        handlers.press();
+      });
       this.pad.addEventListener("contextmenu", (event) => event.preventDefault());
       this.luck.addEventListener("click", () => handlers.toggleBet());
       this.soundButton.addEventListener("click", () => handlers.toggleSound());

@@ -118,6 +118,12 @@ export class MarginStageView implements StageView {
       this.sound.unlock();
       handlers.press();
     });
+    // 화면 낭독기나 음성 제어는 누르는 동작 없이 click만 보냅니다(detail이 0). 그때도 굴릴 수 있어야 합니다.
+    this.pad.addEventListener('click', (event) => {
+      if (event.detail !== 0) return;
+      this.sound.unlock();
+      handlers.press();
+    });
     this.pad.addEventListener('contextmenu', (event) => event.preventDefault());
     this.luck.addEventListener('click', () => handlers.toggleBet());
     this.soundButton.addEventListener('click', () => handlers.toggleSound());

@@ -24,32 +24,46 @@ const check = (ok, label, detail = '') => {
   console.log(`${ok ? '통과' : '실패'}  ${label}${detail ? ` (${detail})` : ''}`);
 };
 
-const userDataDir = mkdtempSync(join(tmpdir(), 'zeta-dice-'));
-const context = await chromium.launchPersistentContext(userDataDir, {
-  channel: 'chromium',
-  headless: true,
-  viewport: { width: 760, height: 820 },
-  // 입체 주사위 판은 WebGL을 씁니다. 화면 없는 Chromium에서는 소프트웨어 렌더러로 그리게 합니다.
-  args: [
-    '--disable-extensions-except=' + extensionPath,
-    '--load-extension=' + extensionPath,
-    '--use-angle=swiftshader',
-    '--enable-unsafe-swiftshader',
-  ],
-});
 const blocked = [];
-await context.route('**/*', (route) => {
-  const url = route.request().url();
-  if (url.startsWith('chrome-extension://')) return route.continue();
-  if (url.startsWith('https://zeta-ai.io/')) return route.fulfill({ contentType: 'text/html', body: outerPage });
-  if (url.startsWith('https://frame.pingpong.ai/')) return route.fulfill({ contentType: 'text/html', body: framePage });
-  blocked.push(url);
-  return route.abort();
-});
+/**
+ * dist를 익스텐션으로 올린 Chromium을 그 창 크기로 띄웁니다.
+ * 화면 없는 Chromium은 창 크기를 바꾼 뒤에 다른 출처 프레임 안의 마우스 클릭을 전하지 못할 때가 있어서,
+ * 좁은 창과 넓은 창을 각각 처음부터 그 크기로 띄웁니다.
+ */
+async function launch(viewport) {
+  const dir = mkdtempSync(join(tmpdir(), 'zeta-dice-'));
+  const launched = await chromium.launchPersistentContext(dir, {
+    channel: 'chromium',
+    headless: true,
+    viewport,
+    // 입체 주사위 판은 WebGL을 씁니다. 화면 없는 Chromium에서는 소프트웨어 렌더러로 그리게 합니다.
+    args: [
+      '--disable-extensions-except=' + extensionPath,
+      '--load-extension=' + extensionPath,
+      '--use-angle=swiftshader',
+      '--enable-unsafe-swiftshader',
+    ],
+  });
+  await launched.route('**/*', (route) => {
+    const url = route.request().url();
+    if (url.startsWith('chrome-extension://')) return route.continue();
+    if (url.startsWith('https://zeta-ai.io/')) return route.fulfill({ contentType: 'text/html', body: outerPage });
+    if (url.startsWith('https://frame.pingpong.ai/')) return route.fulfill({ contentType: 'text/html', body: framePage });
+    blocked.push(url);
+    return route.abort();
+  });
+  let [serviceWorker] = launched.serviceWorkers();
+  serviceWorker ??= await launched.waitForEvent('serviceworker', { timeout: 10000 });
+  return { context: launched, worker: serviceWorker, dir };
+}
+const opened = [];
+const narrow = await launch({ width: 760, height: 820 });
+opened.push(narrow);
+const context = narrow.context;
 
 try {
-  let [worker] = context.serviceWorkers();
-  worker ??= await context.waitForEvent('serviceworker', { timeout: 10000 });
+  // 아래의 stored()는 이 변수를 읽습니다. 넓은 창을 띄운 뒤에는 그 창의 서비스 워커로 바꿉니다.
+  let worker = narrow.worker;
   const extensionId = new URL(worker.url()).host;
   check(Boolean(extensionId), 'dist를 익스텐션으로 로드했고 서비스 워커가 떠요', extensionId);
   const manifest = await worker.evaluate(() => chrome.runtime.getManifest());
@@ -109,9 +123,11 @@ try {
   await page.close();
 
   // ── 넓은 창: 오른쪽 여백에 입체 주사위 판이 뜨고, 판을 눌러 굴립니다 ──
-  const wide = await context.newPage();
+  const wideBrowser = await launch({ width: 1400, height: 860 });
+  opened.push(wideBrowser);
+  worker = wideBrowser.worker;
+  const wide = await wideBrowser.context.newPage();
   wide.on('pageerror', (e) => errors.push('넓은 창: ' + e.message));
-  await wide.setViewportSize({ width: 1400, height: 860 });
   await wide.goto('https://zeta-ai.io/ko/rooms/wide-room');
   const wideFrame = wide.frameLocator('iframe');
   const wideText = wideFrame.locator('[data-testid="composer-input-box"] textarea');
@@ -178,7 +194,8 @@ try {
 
   // 띠를 누르면 자세한 결과 패널이 열리고, 닫으면 띠가 돌아옵니다.
   await strip.locator('.body').click();
-  check((await wideFrame.locator('zeta-dice-panel .answer').count()) === 1 && (await strip.count()) === 0, '띠를 누르면 자세한 결과 패널이 열려요');
+  const afterClick = { answer: await wideFrame.locator('zeta-dice-panel .answer').count(), strip: await strip.count() };
+  check(afterClick.answer === 1 && afterClick.strip === 0, '띠를 누르면 자세한 결과 패널이 열려요', JSON.stringify(afterClick));
   await wide.keyboard.press('Escape');
   await wide.waitForTimeout(200);
   check((await panelCount()) === 0 && (await strip.count()) === 1, '패널을 닫으면 띠가 돌아와요');
@@ -227,12 +244,14 @@ try {
   failures++;
   console.log('실패  확인 중 오류:', error.message);
   // 어디서 멈췄는지 볼 수 있게 열려 있는 화면을 남깁니다.
-  for (const [i, open] of context.pages().entries()) {
+  for (const [i, open] of opened.flatMap((o) => o.context.pages()).entries()) {
     await open.screenshot({ path: 'artifacts/failure-' + i + '.png' }).catch(() => {});
   }
 } finally {
-  await context.close();
-  rmSync(userDataDir, { recursive: true, force: true });
+  for (const o of opened) {
+    await o.context.close();
+    rmSync(o.dir, { recursive: true, force: true });
+  }
 }
 
 console.log(failures ? `\n실패 ${failures}개` : '\n모두 통과했어요.');

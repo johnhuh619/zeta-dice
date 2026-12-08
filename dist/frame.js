@@ -852,8 +852,7 @@ svg { width: 20px; height: 20px; }
   var STRIP_CSS = `
 :host {
   all: initial;
-  position: absolute; left: 8px; right: 8px; bottom: calc(100% + 4px);
-  display: flex; justify-content: flex-end; pointer-events: none; z-index: 1;
+  order: -1; display: flex; justify-content: flex-end; padding: 2px 8px 0; pointer-events: none;
   font-family: var(--zd-font, -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Pretendard", sans-serif);
   --muted: rgba(255, 255, 255, 0.6);
   --hover: rgba(255, 255, 255, 0.08);

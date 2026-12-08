@@ -8,10 +8,14 @@ import { applyTheme } from './theme';
 import { OURS } from '../zeta/selectors';
 
 /**
- * 입력창 바로 위에 뜨는 한 줄 띠입니다. 여백의 주사위 판이 굴림을 보여 준 뒤에는
+ * 입력창 바로 위에 놓이는 한 줄 띠입니다. 여백의 주사위 판이 굴림을 보여 준 뒤에는
  * 결과 패널을 띄우지 않고 이 띠만 둡니다. 띠에는 눈과 등급, 지문을 붙였다는 안내, 동작 하나가 있습니다.
- * 채팅을 가리는 높이가 36px이고, 메시지를 보내거나 판정을 내려놓을 때까지 남아 있습니다.
+ * 높이는 36px이고, 메시지를 보내거나 판정을 내려놓을 때까지 남아 있습니다.
  * 띠를 누르면 자세한 결과 패널이 열립니다.
+ *
+ * 띠는 채팅 위에 떠 있지 않고 입력 영역 안의 한 줄로 들어갑니다. 실제 제타에서는 입력 영역 바로 위에
+ * 마지막 답변의 동작 버튼(신고, 수정, 다시 생성)이 있어서, 띠를 띄우면 그 버튼들을 가리기 때문입니다.
+ * 입력 영역(chat-bottom-dock)은 세로로 쌓는 flex 상자이므로 order로 입력 상자 위에 놓습니다.
  */
 
 /** details: 띠를 눌러 결과 패널 열기 · ask-drop: 판정 내려놓기(패널에서 한 번 더 확인) · reinsert: 지문 다시 붙이기 */
@@ -50,8 +54,7 @@ export function stripParts(pending: PendingRoll, status: ResultStatus): StripPar
 const STRIP_CSS = `
 :host {
   all: initial;
-  position: absolute; left: 8px; right: 8px; bottom: calc(100% + 4px);
-  display: flex; justify-content: flex-end; pointer-events: none; z-index: 1;
+  order: -1; display: flex; justify-content: flex-end; padding: 2px 8px 0; pointer-events: none;
   font-family: var(--zd-font, -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Pretendard", sans-serif);
   --muted: rgba(255, 255, 255, 0.6);
   --hover: rgba(255, 255, 255, 0.08);
