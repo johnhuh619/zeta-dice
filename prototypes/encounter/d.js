@@ -65,7 +65,43 @@ const state = {
   soundOn: false,
   narrowSim: false,
   luckArmed: false,
+  // 켜면 열두 연출을 정말 구별되는 일곱 가지로 묶어 재생한다.
+  grouped: true,
 };
+
+/*
+ * 일곱 묶음. 장르마다 어느 연출을 쓰는지 정한다. 고칠 때는 이 표만 바꾸면 된다.
+ * 스쳐 지나가도 한눈에 구별되는 연출만 남겼다(상태창, 붓획, 봉랍, 두근, 컷인, 균열, 장 전환).
+ * 빠진 것: 스포트라이트(미스테리), 세 갈래 분할(다각관계), 조임과 붉은 실(집착/피폐), 두 색 스밈(BL), 기본 오각형.
+ */
+const FX_GROUP = {
+  romance: 'romance', // 두근
+  bl: 'romance',
+  'modern-fantasy': 'modern-fantasy', // 상태창
+  mystery: 'modern-fantasy',
+  wuxia: 'wuxia', // 붓획
+  rofan: 'rofan', // 봉랍
+  school: 'school', // 컷인
+  coldwar: 'coldwar', // 균열
+  obsession: 'coldwar',
+  polygon: 'coldwar',
+  vn: 'vn', // 장 전환
+  default: 'vn',
+};
+const FX_GROUP_NAME = {
+  romance: '두근',
+  'modern-fantasy': '상태창',
+  wuxia: '붓획',
+  rofan: '봉랍',
+  school: '컷인',
+  coldwar: '균열',
+  vn: '장 전환',
+};
+
+/** 지금 장르에서 실제로 재생할 연출의 장르 키 */
+function fxKeyFor(genreKey) {
+  return state.grouped ? FX_GROUP[genreKey] || 'vn' : genreKey;
+}
 
 let fxTimer = null;
 let playAllTimer = null;
@@ -215,15 +251,19 @@ function syncSwitcher() {
   const reducedBtn = switcher.querySelector('button[data-toggle="reduced-motion"]');
   const soundBtn = switcher.querySelector('button[data-toggle="sound"]');
   const narrowBtn = switcher.querySelector('button[data-toggle="narrow"]');
+  const groupedBtn = switcher.querySelector('button[data-toggle="grouped"]');
   if (reducedBtn) reducedBtn.setAttribute('aria-pressed', String(state.reducedMotion));
   if (soundBtn) soundBtn.setAttribute('aria-pressed', String(state.soundOn));
   if (narrowBtn) narrowBtn.setAttribute('aria-pressed', String(state.narrowSim));
+  if (groupedBtn) groupedBtn.setAttribute('aria-pressed', String(state.grouped));
 
+  const fxGenre = GENRES[fxKeyFor(genre.key)] || genre;
+  const fxName = state.grouped ? ` · ${FX_GROUP_NAME[fxGenre.key] || fxGenre.shortName}` : '';
   if (state.playAllActive) {
-    switcherStatus.textContent = `${state.playAllIndex + 1} / ${GENRE_ORDER.length} · ${genre.shortName}`;
+    switcherStatus.textContent = `${state.playAllIndex + 1} / ${GENRE_ORDER.length} · ${genre.shortName}${fxName}`;
   } else {
-    const sec = (genre.durationMs / 1000).toFixed(2);
-    switcherStatus.textContent = `${genre.shortName} · ${enc.name} · ${sec}초`;
+    const sec = (fxGenre.durationMs / 1000).toFixed(2);
+    switcherStatus.textContent = `${genre.shortName}${fxName} · ${enc.name} · ${sec}초`;
   }
 }
 
@@ -242,7 +282,8 @@ function stopFx(withDockPulse = true) {
 
 function playFx({ onComplete = null } = {}) {
   stopFx(false);
-  const genre = GENRES[state.genre] || GENRES.vn;
+  // 가짜 채팅은 고른 장르의 것을 그대로 두고, 연출만 묶음표에 따라 바꾼다.
+  const genre = GENRES[fxKeyFor(state.genre)] || GENRES.vn;
   const enc = ENCOUNTERS[state.kind] || ENCOUNTERS.opportunity;
   applyEncounterTheme(enc.key);
 
@@ -413,6 +454,11 @@ switcher.addEventListener('click', (e) => {
       state.narrowSim = !state.narrowSim;
       renderLayout();
       syncSwitcher();
+    } else if (key === 'grouped') {
+      state.grouped = !state.grouped;
+      stopPlayAll();
+      syncSwitcher();
+      playFx();
     }
   }
 });
