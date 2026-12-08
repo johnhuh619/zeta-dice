@@ -15,6 +15,8 @@ export type ExtMessage =
   | { type: 'get-room' }
   /** 백그라운드 → 채팅 프레임: 이 탭의 방 id예요. */
   | { type: 'room'; roomId: string | null }
+  /** 팝업 → 백그라운드: 이 탭(팝업을 연 창의 활성 탭)의 방 id를 알려 주세요. 답은 RoomReply입니다. 방의 테마를 고를 때 씁니다. */
+  | { type: 'get-tab-room'; tabId: number }
   /** 프레임 → 판: 지금 방의 상태예요. null이면 판을 걷어 주세요(꺼졌거나 방이 아님). */
   | { type: 'dice-state'; state: StageState | null }
   /** 프레임 → 판: 패널에서 굴렸어요. 이 눈으로 굴려 보여 주세요. 답은 PlayReply입니다. */

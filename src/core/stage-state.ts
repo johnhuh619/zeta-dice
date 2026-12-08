@@ -1,7 +1,7 @@
-import { pickFor } from './dice';
+import { diceCount, pickFor } from './dice';
 import type { AnswerId } from './dice-table';
 import type { ActiveEncounter, EncounterKind, EncounterLevel } from './encounter';
-import type { PendingRoll, RoomState } from './room-state';
+import { diceOf, type PendingRoll, type RoomState } from './room-state';
 
 /**
  * 바깥 페이지의 주사위 판(src/page)에 보내는 정보입니다.
@@ -24,7 +24,10 @@ export type DieSide = 'foe' | 'me';
 export const THEME_IDS = ['default', 'romance', 'academy', 'fantasy', 'battle', 'noir', 'east'] as const;
 export type ThemeId = (typeof THEME_IDS)[number];
 
-/** 전체 화면을 언제 쓰는지. big은 큰 승부(StageRoll.big)에만, always는 매번, off는 쓰지 않음입니다. */
+/**
+ * 전체 화면을 언제 쓰는지. always는 매번(팝업의 "와이드", 처음 값), off는 쓰지 않고 오른쪽 여백에서만(팝업의 "우측")입니다.
+ * big은 큰 승부(StageRoll.big)에만 쓰는 값으로, 팝업에는 없고 판이 읽을 줄만 압니다.
+ */
 export type FullMode = 'big' | 'always' | 'off';
 
 /**
@@ -42,7 +45,7 @@ export interface StageScene {
 
 export const DEFAULT_SCENE: StageScene = {
   theme: 'default',
-  full: 'big',
+  full: 'always',
   foe: { portrait: null, line: null },
   me: { portrait: 'f', attempt: null },
 };
@@ -70,6 +73,8 @@ export interface StageRoll {
 
 export interface JourneyDot {
   final: number;
+  /** 상대 쪽에서 쓰인 눈. 예전 규칙(혼자 굴림)의 기록은 null입니다. */
+  foeFinal?: number | null;
   answerId: AnswerId;
 }
 
@@ -87,7 +92,7 @@ export interface StageState {
   /** 다음 굴림에 운을 걸어 두었는지 */
   bet: boolean;
   cursed: boolean;
-  /** 다음 굴림에 굴릴 주사위 수(lineup.length와 같음). 예전 판이 읽는 값입니다. */
+  /** 예전 판이 읽는 주사위 수. 맞굴림에서는 lineup.length >= 2 ? 2 : 1 입니다. 판은 lineup을 봅니다. */
   dice: 1 | 2;
   /** 다음 굴림에 굴릴 주사위의 주인을 faces 순서대로. 판은 쉬는 동안 이만큼의 주사위를 놓아 둡니다. */
   lineup: DieSide[];
@@ -104,28 +109,31 @@ export interface StageState {
 export const JOURNEY_DOTS = 8;
 
 export function toStageRoll(pending: PendingRoll): StageRoll {
-  // 지금은 혼자 굴리는 규칙이라 상대의 주사위가 없습니다. 맞굴림 규칙이 들어오면 상대의 눈을 앞에 둡니다.
-  const base = {
-    id: pending.id,
-    final: pending.final,
-    answerId: pending.answerId,
-    foeChosen: null,
-    foeFinal: null,
-    big: pending.luckUsed || pending.cursed === true,
-  };
-  // 눈에 1을 더하던 예전 기록은 주사위가 하나이고 final이 face와 다릅니다. 판정에 쓰인 눈을 보여 줍니다.
-  // 운과 액운이 겹쳐 주사위 하나만 굴린 굴림도 여기로 옵니다. 서로 지워졌으므로 표식이 없습니다.
-  if (pending.second === undefined) return { ...base, faces: [pending.final], sides: ['me'], chosen: 0, mark: 'none' };
-  // 액운이 붙은 굴림(운을 걸지 않음)은 낮은 눈을, 운을 건 굴림은 높은 눈을 씁니다. 같으면 먼저 굴린 쪽입니다.
-  const low = pending.cursed === true && !pending.luckUsed;
-  const firstWins = low ? pending.face <= pending.second : pending.face >= pending.second;
+  // 상대의 주사위를 앞에, 내 주사위를 뒤에 둡니다. 예전 규칙(혼자 굴림)의 기록은 내 주사위만 있습니다.
+  // 눈에 1을 더하던 더 예전 기록은 주사위 하나로, 판정에 쓰인 눈을 보여 줍니다.
+  const dice = diceOf(pending);
+  const foeCount = dice.foe.length;
+  // 표식은 실제로 주사위가 하나 더 올라간 쪽을 따릅니다. 운과 액운이 겹쳐 지워졌으면 표식이 없습니다.
+  const pick = pickFor(pending.luckUsed, pending.cursed === true);
+  const extra = dice.me.length + foeCount > (foeCount > 0 ? 2 : 1);
   return {
-    ...base,
-    faces: [pending.face, pending.second],
-    sides: ['me', 'me'],
-    chosen: firstWins ? 0 : 1,
-    mark: pending.luckUsed ? 'bet' : low ? 'curse' : 'none',
+    id: pending.id,
+    faces: [...dice.foe, ...dice.me],
+    sides: [...dice.foe.map(() => 'foe' as const), ...dice.me.map(() => 'me' as const)],
+    chosen: foeCount + dice.meChosen,
+    foeChosen: dice.foeChosen,
+    final: pending.final,
+    foeFinal: pending.foe ? (pending.foeFinal ?? null) : null,
+    answerId: pending.answerId,
+    mark: !extra ? 'none' : pick === 'high' ? 'bet' : pick === 'low' ? 'curse' : 'none',
+    big: pending.luckUsed || pending.cursed === true || pending.encounter === true,
   };
+}
+
+/** 다음 굴림에 굴릴 주사위의 주인을 faces 순서대로(상대가 먼저). */
+export function lineupFor(bet: boolean, cursed: boolean): DieSide[] {
+  const count = diceCount(pickFor(bet, cursed));
+  return [...Array<DieSide>(count.foe).fill('foe'), ...Array<DieSide>(count.me).fill('me')];
 }
 
 export function toStageState(
@@ -135,19 +143,20 @@ export function toStageState(
   const bet = view.bet && room.luck > 0;
   const cursed = room.curse === true;
   const encounter = view.encounter ?? null;
-  const dice = pickFor(bet, cursed) === 'one' ? 1 : 2;
+  const lineup = lineupFor(bet, cursed);
   return {
     luck: room.luck,
     bet,
     cursed,
-    dice,
-    lineup: dice === 1 ? ['me'] : ['me', 'me'],
+    // 예전 판이 읽는 값입니다. 맞굴림에서는 늘 둘 이상이라 2입니다. 판은 lineup으로 옮겨 갑니다.
+    dice: lineup.length >= 2 ? 2 : 1,
+    lineup,
     can: room.pending ? 'pending' : view.can,
     pending: room.pending ? toStageRoll(room.pending) : null,
     journey: room.history
       .filter((record) => record.outcome === 'sent')
       .slice(-JOURNEY_DOTS)
-      .map((record) => ({ final: record.final, answerId: record.answerId })),
+      .map((record) => ({ final: record.final, foeFinal: record.foe ? (record.foeFinal ?? null) : null, answerId: record.answerId })),
     encounter: encounter
       ? { id: encounter.id, kind: encounter.kind, level: encounter.level, fx: encounter.fx, raisedAt: encounter.raisedAt }
       : null,

@@ -121,6 +121,22 @@ export function messageText(item: Element): string {
     .join('\n');
 }
 
+/** 말풍선 안의 마지막 프로필 그림. 인물이 여럿인 말풍선이면 가장 뒤에 말한 인물의 그림입니다. 없으면 null입니다. */
+export function lastAvatar(item: Element): HTMLImageElement | null {
+  const images = item.querySelectorAll<HTMLImageElement>(ZETA.avatarImage);
+  return images[images.length - 1] ?? null;
+}
+
+/**
+ * 프로필 그림의 주소. 채팅 프레임 밖(바깥 페이지)에서도 그릴 수 있게 절대 주소로 돌려줍니다.
+ * 주소가 비었거나 http(s), data:image가 아니면 null입니다.
+ */
+export function avatarUrl(img: HTMLImageElement): string | null {
+  if ((img.getAttribute('src') ?? '').trim() === '' && !img.currentSrc) return null;
+  const url = img.currentSrc || img.src;
+  return /^(https?:|data:image\/)/i.test(url) ? url : null;
+}
+
 /** 요소 안의 비어 있지 않은 글 노드를 문서 순서대로 돌려줍니다. */
 function textNodes(root: Element): Text[] {
   const walker = root.ownerDocument.createTreeWalker(root, 4 /* NodeFilter.SHOW_TEXT */);

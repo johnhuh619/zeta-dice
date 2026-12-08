@@ -99,11 +99,11 @@ export class RollPanel {
 
   /**
    * 주사위를 굴리는 연출입니다. 숫자가 점점 느리게 바뀌다가 멈춥니다. 연출을 줄이는 설정이면 건너뜁니다.
-   * 운을 건 굴림(second가 있음)은 주사위 두 개가 함께 돕니다.
+   * 상대와 내 주사위 하나씩, 숫자 둘이 함께 돕니다. 하나 더 올라간 주사위는 결과 화면에서 보여 줍니다.
    */
-  async playRoll(roll: { final: number; second?: number }, reducedMotion: boolean): Promise<void> {
+  async playRoll(roll: { final: number }, reducedMotion: boolean): Promise<void> {
     if (reducedMotion) return;
-    this.render({ kind: 'rolling', dice: roll.second === undefined ? 1 : 2 });
+    this.render({ kind: 'rolling' });
     const numbers = [...this.main.querySelectorAll('.die b')];
     let shown = roll.final;
     let due = performance.now();

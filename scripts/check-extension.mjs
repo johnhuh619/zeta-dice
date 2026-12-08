@@ -139,6 +139,39 @@ try {
   });
   await popup.waitForTimeout(200);
   await popup.screenshot({ path: 'artifacts/popup.png' });
+
+  // 굴릴 때의 장면: 내 그림과 전체 화면은 어디서나, 테마는 제타 대화방이 활성 탭일 때만 고릅니다.
+  // 팝업을 탭으로 열었으므로 지금 활성 탭은 팝업 자신이고, 테마 줄은 비활성이어야 합니다.
+  const sceneSettings = () => worker.evaluate(() => chrome.storage.local.get(null));
+  await popup.locator('#theme-select option').first().waitFor({ state: 'attached', timeout: 3000 }).catch(() => {});
+  check(await popup.locator('#theme-select').isDisabled(), '제타 대화방이 아닌 탭에서는 테마를 고를 수 없어요');
+  check(/제타 대화방에서/.test((await popup.locator('#theme-state').textContent()) ?? ''), '테마 줄이 대화방에서 고르라고 알려 줘요');
+  check(
+    (await popup.locator('#portrait-pick input[value="f"]').isChecked()) && (await popup.locator('#full-pick input[value="always"]').isChecked()),
+    '내 그림은 기본 여자, 굴림 화면은 와이드가 처음 값이에요',
+  );
+  check((await popup.locator('#full-pick input').count()) === 2, '굴림 화면은 와이드와 우측 둘만 골라요');
+  await popup.locator('#portrait-pick label', { hasText: '기본 남자' }).click();
+  await popup.locator('#full-pick label', { hasText: '우측' }).click();
+  await popup.waitForTimeout(200);
+  let scene = await sceneSettings();
+  check(scene['me-portrait'] === 'm' && scene['stage-full'] === 'off', '내 그림과 굴림 화면을 고르면 저장돼요', JSON.stringify([scene['me-portrait'], scene['stage-full']]));
+  check(/넘기지 않아요/.test((await popup.locator('#full-state').textContent()) ?? ''), '우측을 고르면 글을 넘기지 않는다고 알려 줘요');
+  // 대화방 탭을 앞으로 가져온 뒤 팝업을 다시 열면, 백그라운드가 기억한 그 탭의 방 id로 테마를 고릅니다.
+  await page.bringToFront();
+  await popup.reload();
+  await popup.locator('#theme-select:not([disabled])').waitFor({ timeout: 3000 }).catch(() => {});
+  check(await popup.locator('#theme-select').isEnabled(), '제타 대화방이 활성 탭이면 이 방의 테마를 고를 수 있어요');
+  check(await popup.locator('#portrait-pick input[value="m"]').isChecked(), '다시 열어도 고른 내 그림이 보여요');
+  await popup.locator('#theme-select').selectOption('noir');
+  await popup.waitForTimeout(200);
+  scene = await sceneSettings();
+  check(scene['theme:test-room-2'] === 'noir' && scene['theme:test-room-1'] === undefined, '테마는 그 방(test-room-2)에만 저장돼요', scene['theme:test-room-2']);
+  await popup.screenshot({ path: 'artifacts/popup-scene.png' });
+  await popup.locator('#portrait-pick label', { hasText: '기본 여자' }).click();
+  await popup.locator('#full-pick label', { hasText: '와이드' }).click();
+  await popup.waitForTimeout(200);
+
   await popup.locator('#toggle').click();
   await page.waitForTimeout(400);
   check((await frame.locator('zeta-dice-button, zeta-dice-badge').count()) === 0, '팝업에서 끄면 버튼과 배지가 사라져요');
@@ -206,7 +239,8 @@ try {
   check((await panelCount()) === 0, '판에서 굴리면 결과 패널이 채팅을 가리지 않아요');
   const stripBox = await strip.boundingBox();
   check(stripBox && stripBox.height <= 40, '결과는 입력창 위의 한 줄 띠로만 보여요', JSON.stringify(stripBox));
-  check((await strip.locator('.die b').textContent()) === String(firstRoll?.final), '띠의 눈이 저장된 눈과 같아요', await strip.textContent());
+  check((await strip.locator('.die[data-side="me"] b').textContent()) === String(firstRoll?.final), '띠의 내 눈이 저장된 눈과 같아요', await strip.textContent());
+  check((await strip.locator('.die[data-side="foe"] b').textContent()) === String(firstRoll?.foeFinal), '띠의 상대 눈이 저장된 눈과 같아요', await strip.textContent());
   check((await caption.locator('b').textContent()) === String(firstRoll?.final), '판 아래에 판정에 쓰인 눈이 크게 보여요');
   check((await worker.evaluate(() => chrome.storage.local.get('stage-rolled')))['stage-rolled'] === true, '한 번 굴리면 "눌러서 굴리기" 안내를 다시 보여 주지 않아요');
   await wide.screenshot({ path: 'artifacts/stage-result.png' });

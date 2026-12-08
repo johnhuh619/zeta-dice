@@ -1,5 +1,21 @@
+import { diffRange, successChance } from '../core/dice';
 import { ANSWERS, MAX_LUCK } from '../core/dice-table';
 import { ENCOUNTER_COPY, type EncounterKind, type EncounterLevel } from '../core/encounter';
+import {
+  FULL_LABELS,
+  FULL_MODES,
+  ME_PORTRAITS,
+  ME_PORTRAIT_KEY,
+  PORTRAIT_LABELS,
+  STAGE_FULL_KEY,
+  THEME_LABELS,
+  readScenePrefs,
+  scenePrefKeys,
+  themeKey,
+  type FullChoice,
+} from '../core/scene-prefs';
+import { THEME_IDS, type ThemeId } from '../core/stage-state';
+import type { ExtMessage, RoomReply } from '../messages';
 
 /** 익스텐션 아이콘을 누르면 열리는 팝업입니다. 켜고 끄기와 규칙 요약을 보여 줍니다. */
 
@@ -23,22 +39,34 @@ const encounterKeyRow = document.querySelector<HTMLElement>('#encounter-key-row'
 const encounterLast = document.querySelector<HTMLElement>('#encounter-last');
 const encounterKey = document.querySelector<HTMLInputElement>('#encounter-key');
 const rules = document.querySelector<HTMLOListElement>('#rules');
+const rulesHow = document.querySelector<HTMLElement>('#rules-how');
 const luck = document.querySelector<HTMLElement>('#luck');
+const themeSelect = document.querySelector<HTMLSelectElement>('#theme-select');
+const themeState = document.querySelector<HTMLElement>('#theme-state');
+const portraitPick = document.querySelector<HTMLElement>('#portrait-pick');
+const fullPick = document.querySelector<HTMLElement>('#full-pick');
+const fullState = document.querySelector<HTMLElement>('#full-state');
+
+/** 확률을 반올림한 퍼센트로 적습니다. */
+const percent = (chance: number) => `${Math.round(chance * 100)}%`;
 
 function renderRules(): void {
   if (!rules) return;
   rules.innerHTML = [...ANSWERS]
     .reverse()
-    .map((a) => {
-      const faces = a.from === a.to ? `${a.from}` : `${a.from}~${a.to}`;
-      return `<li><span class="faces">${faces}</span><span class="name">${a.name}</span><span class="note">${a.note}</span></li>`;
-    })
+    .map((a) => `<li><span class="faces">${diffRange(a)}</span><span class="name">${a.name}</span><span class="note">${a.note}</span></li>`)
     .join('');
+  if (rulesHow) {
+    rulesHow.textContent =
+      `상대(직전 캐릭터)와 내가 주사위를 하나씩 굴려, 내 눈에서 상대 눈을 뺀 차이로 정해요. ` +
+      `같은 눈이면 겨우 성공이고, 성공할 확률은 ${percent(successChance('one'))}예요.`;
+  }
   if (luck) {
     luck.textContent =
       `운은 날마다 하나 채워지고, 아까운 실패나 대성공이 나온 메시지를 보내면 하나 더 얻어요(최대 ${MAX_LUCK}개). ` +
-      `굴리기 전에 운을 걸면 주사위를 하나 더 굴려 높은 눈을 써요. ` +
-      `대실패가 나온 메시지를 보내면 다음 굴림에 액운이 붙어, 주사위 둘 가운데 낮은 눈을 써요. 운을 걸면 액운을 씻을 수 있어요.`;
+      `굴리기 전에 운을 걸면 내 주사위를 하나 더 굴려 높은 눈을 써요(성공 ${percent(successChance('high'))}). ` +
+      `대실패가 나온 메시지를 보내면 다음 굴림에 액운이 붙어, 상대 주사위가 하나 더 올라와요(성공 ${percent(successChance('low'))}). ` +
+      `운을 걸면 액운을 씻을 수 있어요.`;
   }
 }
 
@@ -106,8 +134,91 @@ function renderEncounter(on: boolean, hasKey: boolean, status: EncounterStatus |
   }
 }
 
+/* ---------- 굴릴 때의 장면 ---------- */
+
+const FULL_LINES: Record<FullChoice, string> = {
+  always: '굴릴 때마다 화면 가득 장면을 보여 줘요. 상대의 말과 내 시도가 말풍선으로 붙어요.',
+  off: '오른쪽 여백의 판에서만 굴려요. 상대의 말과 내 시도는 판에 넘기지 않아요.',
+};
+
+/**
+ * 팝업을 연 창의 활성 탭이 제타 대화방이면 그 방 id를 돌려줍니다.
+ * 탭의 주소는 읽지 않습니다(tabs 권한이 없습니다). 백그라운드가 탭마다 기억한 방 id를 물어봅니다.
+ */
+async function activeRoom(): Promise<string | null> {
+  try {
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    if (tab?.id === undefined) return null;
+    const ask: ExtMessage = { type: 'get-tab-room', tabId: tab.id };
+    const reply = (await chrome.runtime.sendMessage(ask)) as RoomReply | undefined;
+    return reply?.roomId ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/** 나란한 단추(라디오)를 그립니다. 고르면 onPick을 부릅니다. */
+function renderSeg<T extends string>(host: HTMLElement | null, name: string, values: readonly T[], labels: Record<T, string>, current: T, onPick: (value: T) => void): void {
+  if (!host) return;
+  host.replaceChildren(
+    ...values.map((value) => {
+      const label = document.createElement('label');
+      const input = document.createElement('input');
+      input.type = 'radio';
+      input.name = name;
+      input.value = value;
+      input.checked = value === current;
+      input.addEventListener('change', () => input.checked && onPick(value));
+      const text = document.createElement('span');
+      text.textContent = labels[value];
+      label.append(input, text);
+      return label;
+    }),
+  );
+}
+
+async function setupScene(): Promise<void> {
+  const roomId = await activeRoom();
+  const prefs = readScenePrefs(await chrome.storage.local.get(scenePrefKeys(roomId)), roomId);
+
+  if (themeSelect) {
+    themeSelect.replaceChildren(
+      ...THEME_IDS.map((id) => {
+        const option = document.createElement('option');
+        option.value = id;
+        option.textContent = THEME_LABELS[id];
+        return option;
+      }),
+    );
+    themeSelect.value = prefs.theme;
+    themeSelect.disabled = roomId === null;
+    themeSelect.addEventListener('change', () => {
+      if (!roomId) return;
+      void chrome.storage.local.set({ [themeKey(roomId)]: themeSelect.value as ThemeId });
+    });
+  }
+  if (themeState) {
+    themeState.textContent = roomId
+      ? '이 방에서 굴릴 때 배경과 판이 이 테마로 바뀌어요.'
+      : '제타 대화방에서 고를 수 있어요.';
+  }
+
+  renderSeg(portraitPick, 'me-portrait', ME_PORTRAITS, PORTRAIT_LABELS, prefs.portrait, (value) => {
+    void chrome.storage.local.set({ [ME_PORTRAIT_KEY]: value });
+  });
+  const paintFull = (mode: FullChoice) => {
+    if (fullState) fullState.textContent = FULL_LINES[mode];
+  };
+  paintFull(prefs.full);
+  renderSeg(fullPick, 'stage-full', FULL_MODES, FULL_LABELS, prefs.full, (value) => {
+    paintFull(value);
+    void chrome.storage.local.set({ [STAGE_FULL_KEY]: value });
+  });
+}
+
 async function main(): Promise<void> {
   renderRules();
+  void setupScene();
   const items = await chrome.storage.local.get([ENABLED_KEY, STAGE_KEY, ENCOUNTER_KEY, ENCOUNTER_KEY_KEY, ENCOUNTER_STATUS_KEY]);
   let on = items[ENABLED_KEY] !== false;
   renderToggle(on);
