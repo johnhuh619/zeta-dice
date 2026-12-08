@@ -11,20 +11,26 @@ function polygon(sides: number, radius: number, cx: number, cy: number): Point[]
 
 const points = (ps: Point[]) => ps.map(([x, y]) => `${x.toFixed(2)},${y.toFixed(2)}`).join(' ');
 
-/** 12면체를 위에서 본 모양: 바깥 10각형, 가운데 5각형, 둘을 잇는 다섯 선 */
+/**
+ * 12면체를 비스듬히 위에서 본 모양: 바깥 윤곽(10각형), 위쪽에 놓인 윗면 5각형, 윗면에서 아래로 내려가는 두 모서리.
+ * 가운데 5각형에서 다섯 선이 고르게 뻗으면 축구공처럼 보여서, 윗면을 위로 올리고 아래의 두 선만 그립니다.
+ */
 export function diceIcon(): string {
   const outer = polygon(10, 10, 12, 12);
-  const inner = polygon(5, 5, 12, 12);
-  const spokes = inner
-    .map(([x, y], i) => {
-      const [ox, oy] = outer[i * 2] ?? [x, y];
+  const top = polygon(5, 5.4, 12, 10.4);
+  // 윗면의 아래 두 꼭짓점과 그 아래 윤곽의 꼭짓점을 잇습니다.
+  const edges: [number, number][] = [[2, 4], [3, 6]];
+  const spokes = edges
+    .map(([from, to]) => {
+      const [x, y] = top[from] as Point;
+      const [ox, oy] = outer[to] as Point;
       return `M${x.toFixed(2)} ${y.toFixed(2)}L${ox.toFixed(2)} ${oy.toFixed(2)}`;
     })
     .join('');
   return (
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" ' +
     'stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">' +
-    `<polygon points="${points(outer)}"/><polygon points="${points(inner)}"/><path d="${spokes}"/></svg>`
+    `<polygon points="${points(outer)}"/><polygon points="${points(top)}"/><path d="${spokes}"/></svg>`
   );
 }
 

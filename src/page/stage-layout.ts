@@ -18,8 +18,8 @@ export interface StageLayout {
 /** 판의 가로세로 비율. 높이는 너비를 이 값으로 나눈 것입니다. */
 export const TABLE_ASPECT = 1.6;
 
-/** 여백이 이보다 좁으면 판을 그리지 않고, 프레임이 패널 안에서 굴립니다. */
-export const MIN_MARGIN = 280;
+/** 여백이 이보다 좁으면 판을 그리지 않고, 프레임이 패널 안에서 굴립니다. 이보다 좁으면 굴릴 때 판이 거의 커지지 않습니다. */
+export const MIN_MARGIN = 320;
 export const MIN_HEIGHT = 480;
 
 /** 여백 가장자리와 판 사이 */

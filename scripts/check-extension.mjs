@@ -97,6 +97,7 @@ try {
   await popup.goto(`chrome-extension://${extensionId}/popup.html`);
   await popup.locator('#toggle[aria-checked="true"]').waitFor({ timeout: 3000 }).catch(() => {});
   check((await popup.locator('#rules li').count()) === 6, '팝업에 규칙 여섯 줄이 보여요');
+  check((await popup.locator('#stage-toggle[aria-checked="true"]').count()) === 1, '팝업에 여백의 주사위 판만 접는 스위치가 있어요');
   await popup.screenshot({ path: 'artifacts/popup.png' });
   await popup.locator('#toggle').click();
   await page.waitForTimeout(400);
@@ -200,6 +201,15 @@ try {
   // 창을 좁히면 판이 사라지고, 예전처럼 패널 안에서 굴립니다.
   await wideFrame.locator('[data-testid="chat-send-button"]').click();
   await wide.waitForTimeout(500);
+
+  // 팝업의 "여백의 주사위 판" 스위치를 끄면 판만 걷히고, 다시 켜면 돌아옵니다.
+  await worker.evaluate(() => chrome.storage.local.set({ 'stage-enabled': false }));
+  await wide.waitForTimeout(500);
+  check((await stage.count()) === 0 && (await wideFrame.locator('zeta-dice-button').count()) === 1, '판만 접으면 판은 사라지고 주사위 버튼은 남아요');
+  await worker.evaluate(() => chrome.storage.local.set({ 'stage-enabled': true }));
+  const stageBack = await wide.locator('zeta-dice-stage[data-on="true"]').waitFor({ timeout: 5000 }).then(() => true, () => false);
+  check(stageBack, '다시 켜면 판이 돌아와요');
+
   await wide.setViewportSize({ width: 760, height: 820 });
   await wide.waitForTimeout(500);
   check((await stage.count()) === 0, '창을 좁히면 판을 걷어요');

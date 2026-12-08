@@ -13,16 +13,20 @@ export type PanelAction = 'close' | 'roll' | 'toggle-bet' | 'reinsert' | 'ask-dr
  */
 const ROLL_TICKS = [40, 40, 45, 50, 55, 65, 80, 95, 115, 135];
 
+/** 패널 머리의 기본 글. 굴리기 전 화면은 이 자리에 성공과 실패의 확률을 보여 줍니다. */
+const PANEL_TITLE = '운명의 주사위';
+
 /**
  * 입력 영역 바로 위에 뜨는 굴림 패널입니다. 무엇을 보여 줄지는 dice-app.ts가 정하고,
  * 이 파일은 그리기와 연출만 맡습니다.
  */
 export class RollPanel {
   readonly host: HTMLElement;
+  private readonly title: HTMLElement;
   private readonly main: HTMLElement;
   private readonly foot: HTMLElement;
   private readonly live: HTMLElement;
-  private last: { main: string; foot: string } = { main: '', foot: '' };
+  private last: { title: string; main: string; foot: string } = { title: '', main: '', foot: '' };
 
   constructor(doc: Document, onAction: (action: PanelAction) => void) {
     this.host = createShadowHost(doc, OURS.panelHost, PANEL_CSS);
@@ -32,10 +36,11 @@ export class RollPanel {
     panel.setAttribute('role', 'dialog');
     panel.setAttribute('aria-label', '운명의 주사위');
     panel.innerHTML =
-      `<header><h2 class="title">운명의 주사위</h2>` +
+      `<header><h2 class="title">${PANEL_TITLE}</h2>` +
       `<button type="button" class="icon-btn" data-action="close" aria-label="닫기">${closeIcon()}</button></header>` +
       `<div class="main"></div><div class="foot"></div><div class="sr" role="status" aria-live="polite"></div>`;
     root.append(panel);
+    this.title = panel.querySelector('.title') as HTMLElement;
     this.main = panel.querySelector('.main') as HTMLElement;
     this.foot = panel.querySelector('.foot') as HTMLElement;
     this.live = panel.querySelector('.sr') as HTMLElement;
@@ -62,13 +67,16 @@ export class RollPanel {
     // "바뀐 것 없음"으로 판단해, 지난 결과의 문구와 버튼이 그대로 남습니다.
     this.main.innerHTML = '';
     this.foot.innerHTML = '';
-    this.last = { main: '', foot: '' };
+    this.title.textContent = PANEL_TITLE;
+    this.last = { title: '', main: '', foot: '' };
     this.live.textContent = '';
   }
 
   /** 바뀐 부분만 다시 그립니다. 결과의 눈이 그대로면 연출도 다시 돌지 않습니다. */
   render(view: PanelView): void {
-    const parts = renderView(view);
+    const rendered = renderView(view);
+    const parts = { title: rendered.title ?? PANEL_TITLE, main: rendered.main, foot: rendered.foot };
+    if (parts.title !== this.last.title) this.title.innerHTML = parts.title;
     if (parts.main !== this.last.main) {
       this.main.innerHTML = parts.main;
       this.main.querySelectorAll<HTMLElement>('[data-width]').forEach((bar) => {

@@ -16,6 +16,8 @@ import { MarginStageView } from './stage-view';
 const SOUND_KEY = 'stage-sound';
 /** 판으로 한 번이라도 굴렸는지. 굴리기 전까지 "눌러서 굴리기"를 보여 줍니다. */
 const ROLLED_KEY = 'stage-rolled';
+/** 팝업의 "여백의 주사위 판" 스위치. 끄면 판을 걷고, 프레임이 패널 안에서 굴립니다. */
+const STAGE_KEY = 'stage-enabled';
 /** 제타의 채팅 칸은 이 주소의 iframe입니다. 그 오른쪽이 우리가 쓰는 여백입니다. */
 const CHAT_FRAME = 'iframe[src*="frame.pingpong.ai"]';
 
@@ -34,6 +36,9 @@ export function startStage(doc: Document = document): StageHandle {
   let placed = '';
   let soundOn = true;
   let coachOn = false;
+  /** 설정을 읽기 전에는 판을 만들지 않습니다. 꺼 둔 판이 잠깐 떴다 사라지지 않게 합니다. */
+  let settingsLoaded = false;
+  let stageOn = true;
   /** 한 번 실패하면(WebGL 없음 등) 이 페이지에서는 다시 시도하지 않습니다. */
   let failed = false;
   let building = false;
@@ -49,6 +54,7 @@ export function startStage(doc: Document = document): StageHandle {
   const hello = (ready: boolean) => void send({ type: 'stage-hello', ready });
 
   function measure(): StageLayout | null {
+    if (!settingsLoaded || !stageOn) return null;
     const rect = doc.querySelector(CHAT_FRAME)?.getBoundingClientRect();
     const chatRight = rect && rect.width > 0 ? rect.right : null;
     return layoutFor({ width: win.innerWidth, height: win.innerHeight }, chatRight);
@@ -129,14 +135,24 @@ export function startStage(doc: Document = document): StageHandle {
       }
     });
     void chrome.storage.local
-      .get([SOUND_KEY, ROLLED_KEY])
+      .get([SOUND_KEY, ROLLED_KEY, STAGE_KEY])
       .then((items) => {
         soundOn = items[SOUND_KEY] !== false;
         coachOn = items[ROLLED_KEY] !== true;
+        stageOn = items[STAGE_KEY] !== false;
         view?.setSound(soundOn);
         view?.setCoach(coachOn);
       })
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => {
+        settingsLoaded = true;
+        refresh();
+      });
+    chrome.storage.onChanged.addListener((changes, area) => {
+      if (area !== 'local' || !(STAGE_KEY in changes)) return;
+      stageOn = changes[STAGE_KEY]?.newValue !== false;
+      refresh();
+    });
   } catch {
     failed = true;
   }

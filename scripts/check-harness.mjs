@@ -86,6 +86,9 @@ await textarea.fill(attempt);
 await diceButton.click();
 const pcts = await panel.locator('.odds .pct').allTextContents();
 check(pcts.join(',') === '8%,25%,25%,17%,17%,8%', '운 없이 확률을 보여 줘요(대성공부터)', pcts.join(','));
+check((await panel.locator('.summary').textContent()) === '성공 58%실패 42%', '패널 머리에 성공과 실패의 확률을 한 줄로 보여 줘요', await panel.locator('.summary').textContent());
+const readyHeight = (await panel.boundingBox())?.height ?? 999;
+check(readyHeight <= 240, '굴리기 전 패널의 높이가 240px을 넘지 않아요', String(readyHeight));
 // 하루의 첫 굴림 전에는 운이 하나 채워집니다(패널을 여는 순간).
 check(!(await panel.locator('[data-action="toggle-bet"]').isDisabled()), '하루의 첫 굴림에는 운 하나가 채워져 있어 걸 수 있어요');
 await page.waitForTimeout(150);

@@ -18,7 +18,7 @@ p, h2, ol { margin: 0; }
 
 .panel {
   pointer-events: auto; width: min(100%, 360px); max-height: min(72vh, 480px); overflow: auto;
-  padding: 12px 14px 14px; border-radius: 18px;
+  padding: 10px 14px 12px; border-radius: 18px;
   background: var(--zd-surface, #232325); color: var(--text);
   box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.06), 0 2px 6px rgba(0, 0, 0, 0.3), 0 16px 40px rgba(0, 0, 0, 0.45);
   transform-origin: bottom right;
@@ -27,8 +27,13 @@ p, h2, ol { margin: 0; }
 }
 @keyframes panel-in { from { opacity: 0; transform: translateY(6px) scale(0.98); } }
 
-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
 .title { font-size: 14px; font-weight: 600; letter-spacing: -0.01em; }
+/* 굴리기 전 화면의 머리: 성공과 실패의 확률 한 줄. 가장 먼저 읽혀야 하는 숫자입니다. */
+.summary { display: inline-flex; align-items: baseline; gap: 8px; font-size: 15px; font-variant-numeric: tabular-nums; }
+.summary b { font-weight: 700; }
+.summary .fail { color: var(--muted); font-weight: 500; }
+.summary .fail::before { content: "·"; margin-right: 8px; color: rgba(255, 255, 255, 0.3); }
 button { font: inherit; color: inherit; cursor: pointer; }
 button:focus-visible { outline: 2px solid var(--zd-accent, #5B33F0); outline-offset: 2px; }
 button:disabled { cursor: default; opacity: 0.4; }
@@ -39,25 +44,35 @@ button:disabled { cursor: default; opacity: 0.4; }
 .icon-btn:hover { background: var(--line); color: var(--text); }
 .icon-btn svg { width: 16px; height: 16px; }
 
-.odds { list-style: none; padding: 0; display: grid; gap: 1px; }
-.odds li {
-  display: grid; grid-template-columns: minmax(0, 1fr) 36px 56px 34px; align-items: center; gap: 8px;
-  padding: 5px 4px; border-radius: 8px;
+/* 여섯 등급을 한 줄 막대로. 왼쪽 셋이 성공 쪽이라 밝고, 오른쪽 셋이 실패 쪽이라 어둡습니다. */
+.split { display: flex; height: 6px; border-radius: 3px; overflow: hidden; background: var(--line); }
+.split i {
+  display: block; flex: none; height: 100%; background: rgba(255, 255, 255, 0.92);
+  border-right: 2px solid var(--zd-surface, #232325); transition: width 200ms ease-out;
 }
-.odds .name { white-space: nowrap; }
-.odds .faces, .odds .pct { text-align: right; font-variant-numeric: tabular-nums; }
-.odds .faces { color: var(--muted); font-size: 12px; }
-.odds .bar { height: 4px; border-radius: 2px; background: var(--line); overflow: hidden; }
-.odds .bar i { display: block; height: 100%; background: rgba(255, 255, 255, 0.5); transition: width 200ms ease-out; }
+.split i[data-tier="yes"] { background: rgba(255, 255, 255, 0.68); }
+.split i[data-tier="yes-but"] { background: rgba(255, 255, 255, 0.46); }
+.split i[data-tier="no-but"] { background: rgba(255, 255, 255, 0.24); }
+.split i[data-tier="no"] { background: rgba(255, 255, 255, 0.16); }
+.split i[data-tier="no-and"] { background: rgba(255, 255, 255, 0.1); border-right: 0; }
+/* 등급마다 이름, 눈, 확률. 석 줄 두 칸으로 놓아 높이를 줄였습니다. 윗줄이 성공 쪽, 아랫줄이 실패 쪽입니다. */
+.odds { list-style: none; padding: 0; margin-top: 8px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px 10px; }
+.odds li { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 6px; row-gap: 1px; align-items: baseline; min-width: 0; }
+.odds .name { grid-column: 1 / -1; white-space: nowrap; font-size: 12.5px; }
+.odds .faces, .odds .pct { font-size: 12px; font-variant-numeric: tabular-nums; }
+.odds .faces { color: var(--muted); }
+.odds .pct { color: rgba(255, 255, 255, 0.82); }
 .odds li[data-zero] { color: var(--muted); }
-.odds li[data-changed] .pct { font-weight: 700; }
+.odds li[data-changed] .pct { font-weight: 700; color: var(--text); }
 
 .luck {
-  display: flex; align-items: center; justify-content: space-between; gap: 8px;
-  margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line);
+  display: flex; align-items: center; gap: 10px;
+  margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line);
 }
-.luck-count { display: flex; align-items: center; gap: 8px; }
+.luck-count { display: flex; align-items: center; gap: 8px; flex: none; }
 .luck-count .label { color: var(--muted); }
+/* 운 줄의 짧은 설명. 버튼 옆에 두어 무엇을 거는지 바로 읽히게 합니다. */
+.luck-hint { flex: 1 1 0; min-width: 0; color: var(--muted); font-size: 11.5px; line-height: 1.3; }
 .pips { display: inline-flex; gap: 3px; color: rgba(255, 255, 255, 0.85); }
 .pip { width: 13px; height: 13px; }
 .pip[data-spent] { opacity: 0.35; }
@@ -65,21 +80,19 @@ button:disabled { cursor: default; opacity: 0.4; }
 .curse { margin-top: 10px; font-size: 12.5px; font-weight: 600; }
 .curse[data-lifted="true"] { color: var(--muted); font-weight: 400; }
 .bet {
-  height: 30px; padding: 0 12px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, 0.14);
+  flex: none; height: 30px; padding: 0 12px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, 0.14);
   background: transparent; font-size: 12.5px; transition: background-color 120ms ease-out, border-color 120ms ease-out;
 }
 .bet:hover:not(:disabled) { background: var(--line); }
 .bet[aria-pressed="true"] { background: rgba(255, 255, 255, 0.14); border-color: transparent; }
 
 .roll {
-  width: 100%; height: 42px; margin-top: 12px; border: 0; border-radius: 999px;
+  width: 100%; height: 40px; margin-top: 8px; border: 0; border-radius: 999px;
   background: var(--zd-accent, #5B33F0); color: #fff; font-size: 14px; font-weight: 600;
   transition: filter 120ms ease-out, transform 80ms ease-out;
 }
 .roll:hover { filter: brightness(1.08); }
 .roll:active { transform: scale(0.98); }
-.hint { margin-top: 8px; color: var(--muted); font-size: 12px; text-align: center; }
-
 .message { font-size: 14px; font-weight: 600; }
 .sub { margin-top: 4px; color: var(--muted); font-size: 12.5px; }
 

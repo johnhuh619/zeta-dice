@@ -22,6 +22,8 @@ export type PanelView =
   | { kind: 'result'; pending: PendingRoll; status: ResultStatus; confirmDrop: boolean; luck: number };
 
 export interface ViewParts {
+  /** 패널 머리의 글. 없으면 "운명의 주사위"입니다. 굴리기 전 화면은 여기에 성공과 실패의 확률을 한 줄로 보여 줍니다. */
+  title?: string;
   main: string;
   foot: string;
 }
@@ -40,8 +42,9 @@ export function renderView(view: PanelView): ViewParts {
       };
     case 'ready':
       return {
+        title: readyTitle(view.bet, view.cursed),
         main: readyMain(view.luck, view.bet, view.cursed),
-        foot: readyFoot(view.luck, view.bet, view.cursed),
+        foot: '<button type="button" class="roll" data-action="roll">굴리기</button>',
       };
     case 'rolling': {
       const die = `<div class="die" data-state="rolling">${dieFace()}<b></b></div>`;
@@ -57,17 +60,32 @@ export function renderView(view: PanelView): ViewParts {
   }
 }
 
-/** 운을 걸었는지, 액운이 붙었는지에 따라 바뀌는 확률 표. 좋은 답부터 보여 줍니다. */
+/**
+ * 굴리기 전에 가장 먼저 보이는 한 줄: 성공 쪽과 실패 쪽의 확률.
+ * 여섯 등급의 확률은 반올림한 값이라 합이 100에서 1쯤 어긋날 수 있어, 실패 쪽은 100에서 성공 쪽을 뺀 값으로 적습니다.
+ */
+function readyTitle(bet: boolean, cursed: boolean): string {
+  const success = oddsFor(pickFor(bet, cursed))
+    .filter(({ answer }) => answer.id.startsWith('yes'))
+    .reduce((sum, { percent }) => sum + percent, 0);
+  return `<span class="summary"><b>성공 ${success}%</b><span class="fail">실패 ${100 - success}%</span></span>`;
+}
+
+/**
+ * 운을 걸었는지, 액운이 붙었는지에 따라 바뀌는 확률. 좋은 답부터 보여 줍니다.
+ * 위에는 여섯 등급을 한 줄 막대로, 그 아래에는 등급마다 눈과 확률을 석 줄 두 칸으로 적습니다.
+ */
 function readyMain(luck: number, bet: boolean, cursed: boolean): string {
   const base = new Map(oddsFor('one').map((o) => [o.answer.id, o.percent]));
-  const rows = oddsFor(pickFor(bet, cursed))
-    .reverse()
+  const odds = oddsFor(pickFor(bet, cursed)).reverse();
+  const split = odds.map(({ answer, percent }) => `<i data-tier="${answer.id}" data-width="${percent}"></i>`).join('');
+  const rows = odds
     .map(({ answer, percent }) => {
       const faces = answer.from === answer.to ? `${answer.from}` : `${answer.from}~${answer.to}`;
       const flags = (percent === 0 ? ' data-zero' : '') + (percent !== base.get(answer.id) ? ' data-changed' : '');
       return (
         `<li${flags}><span class="name">${answer.name}</span><span class="faces">${faces}</span>` +
-        `<span class="bar"><i data-width="${percent}"></i></span><span class="pct">${percent}%</span></li>`
+        `<span class="pct">${percent}%</span></li>`
       );
     })
     .join('');
@@ -84,26 +102,32 @@ function readyMain(luck: number, bet: boolean, cursed: boolean): string {
   const betLabel = cursed
     ? bet ? '운으로 액운을 씻어요' : '운 하나로 액운 씻기'
     : bet ? '운 하나 걸었어요' : '운 하나 걸기';
+  const hint = luckHint(luck, bet, cursed);
   return (
+    `<div class="split" aria-hidden="true">${split}</div>` +
     `<ol class="odds" aria-label="결과별 확률">${rows}</ol>${curse}` +
     `<div class="luck"><div class="luck-count"><span class="label">운</span>` +
     `<span class="pips" role="img" aria-label="운 ${luck}개, 최대 ${MAX_LUCK}개">${pips}</span></div>` +
+    `<p class="luck-hint" title="${hint.full}">${hint.short}</p>` +
     `<button type="button" class="bet" data-action="toggle-bet" aria-pressed="${bet}"${luck < 1 ? ' disabled' : ''}>` +
     `${betLabel}</button></div>`
   );
 }
 
-function readyFoot(luck: number, bet: boolean, cursed: boolean): string {
-  const hint = cursed
+/** 운 줄의 설명. 버튼 옆에는 짧게 적고, 전체 문장은 마우스를 올리면 보이는 설명에 둡니다. */
+function luckHint(luck: number, bet: boolean, cursed: boolean): { short: string; full: string } {
+  return cursed
     ? bet
-      ? '운과 액운이 서로 지워져요. 건 운은 굴리는 순간 써요.'
-      : '액운은 이 굴림의 메시지를 보내면 사라져요.'
+      ? { short: '운과 액운이 서로 지워져요.', full: '운과 액운이 서로 지워져요. 건 운은 굴리는 순간 써요.' }
+      : { short: '액운은 보내면 사라져요.', full: '액운은 이 굴림의 메시지를 보내면 사라져요.' }
     : bet
-      ? '주사위를 하나 더 굴려 높은 눈을 써요. 건 운은 굴리는 순간 써요.'
+      ? { short: '하나 더 굴려 높은 눈을 써요.', full: '주사위를 하나 더 굴려 높은 눈을 써요. 건 운은 굴리는 순간 써요.' }
       : luck < 1
-        ? '아까운 실패나 대성공이 나온 메시지를 보내면 운을 하나 얻어요. 날마다 하나는 채워져요.'
-        : '운을 걸면 주사위를 하나 더 굴려 높은 눈을 써요.';
-  return `<button type="button" class="roll" data-action="roll">굴리기</button><p class="hint">${hint}</p>`;
+        ? {
+            short: '아까운 실패나 대성공을 보내면 얻어요.',
+            full: '아까운 실패나 대성공이 나온 메시지를 보내면 운을 하나 얻어요. 날마다 하나는 채워져요.',
+          }
+        : { short: '걸면 하나 더 굴려 높은 눈을 써요.', full: '운을 걸면 주사위를 하나 더 굴려 높은 눈을 써요.' };
 }
 
 function resultMain(pending: PendingRoll, luck: number): string {

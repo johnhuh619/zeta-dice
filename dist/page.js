@@ -152,7 +152,7 @@
 
   // src/page/stage-layout.ts
   var TABLE_ASPECT = 1.6;
-  var MIN_MARGIN = 280;
+  var MIN_MARGIN = 320;
   var MIN_HEIGHT = 480;
   var PAD = 20;
   var HUD_HEIGHT = 84;
@@ -459,11 +459,13 @@ button:focus-visible { outline: 2px solid var(--violet); outline-offset: 2px; }
 .curse svg, .sound svg { width: 16px; height: 16px; display: block; }
 .sound {
   pointer-events: auto; width: 26px; height: 26px; display: inline-grid; place-items: center;
-  border-radius: 999px; color: rgba(255, 255, 255, 0.5); transition: color 140ms ease-out, background-color 140ms ease-out;
+  border-radius: 999px; color: rgba(255, 255, 255, 0.72); transition: color 140ms ease-out, background-color 140ms ease-out;
 }
 .sound:hover { color: #fff; background: rgba(255, 255, 255, 0.07); }
-.sound[aria-pressed="false"] { color: rgba(255, 255, 255, 0.28); }
+.sound[aria-pressed="false"] { color: rgba(255, 255, 255, 0.42); }
 .journey { display: flex; align-items: center; gap: 6px; height: 16px; padding-left: 2px; }
+/* 점마다 마우스를 올리면 그 판정의 눈과 등급이 보입니다. */
+.journey span { pointer-events: auto; display: block; width: 14px; height: 14px; }
 .journey svg { width: 14px; height: 14px; display: block; }
 
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
@@ -668,7 +670,7 @@ button:focus-visible { outline: 2px solid var(--violet); outline-offset: 2px; }
       this.curse.hidden = !state.cursed;
       this.curse.title = state.bet ? "건 운이 액운을 씻어요. 주사위 하나만 굴려요." : "액운이 붙었어요. 주사위 둘 가운데 낮은 눈을 써요. 이 굴림의 메시지를 보내면 사라져요.";
       this.curse.setAttribute("aria-label", this.curse.title);
-      this.journey.innerHTML = state.journey.map((dot) => journeyDot(dot.answerId)).join("");
+      this.journey.innerHTML = state.journey.map((dot) => '<span title="' + dot.final + " " + answerById(dot.answerId).name + '">' + journeyDot(dot.answerId) + "</span>").join("");
       this.journey.setAttribute(
         "aria-label",
         state.journey.length ? "이 방의 지난 판정: " + state.journey.map((dot) => dot.final + " " + answerById(dot.answerId).name).join(", ") : "이 방에서 아직 굴리지 않았어요"
@@ -752,6 +754,7 @@ button:focus-visible { outline: 2px solid var(--violet); outline-offset: 2px; }
   // src/page/stage-main.ts
   var SOUND_KEY = "stage-sound";
   var ROLLED_KEY = "stage-rolled";
+  var STAGE_KEY = "stage-enabled";
   var CHAT_FRAME = 'iframe[src*="frame.pingpong.ai"]';
   function startStage(doc = document) {
     const win = doc.defaultView;
@@ -761,6 +764,8 @@ button:focus-visible { outline: 2px solid var(--violet); outline-offset: 2px; }
     let placed = "";
     let soundOn = true;
     let coachOn = false;
+    let settingsLoaded = false;
+    let stageOn = true;
     let failed = false;
     let building = false;
     const send = (message) => {
@@ -772,6 +777,7 @@ button:focus-visible { outline: 2px solid var(--violet); outline-offset: 2px; }
     };
     const hello = (ready) => void send({ type: "stage-hello", ready });
     function measure() {
+      if (!settingsLoaded || !stageOn) return null;
       const rect = doc.querySelector(CHAT_FRAME)?.getBoundingClientRect();
       const chatRight = rect && rect.width > 0 ? rect.right : null;
       return layoutFor({ width: win.innerWidth, height: win.innerHeight }, chatRight);
@@ -847,12 +853,21 @@ button:focus-visible { outline: 2px solid var(--violet); outline-offset: 2px; }
           sendResponse({ accepted: controller?.playFromPanel(message.roll) ?? false });
         }
       });
-      void chrome.storage.local.get([SOUND_KEY, ROLLED_KEY]).then((items) => {
+      void chrome.storage.local.get([SOUND_KEY, ROLLED_KEY, STAGE_KEY]).then((items) => {
         soundOn = items[SOUND_KEY] !== false;
         coachOn = items[ROLLED_KEY] !== true;
+        stageOn = items[STAGE_KEY] !== false;
         view?.setSound(soundOn);
         view?.setCoach(coachOn);
       }).catch(() => {
+      }).finally(() => {
+        settingsLoaded = true;
+        refresh();
+      });
+      chrome.storage.onChanged.addListener((changes, area) => {
+        if (area !== "local" || !(STAGE_KEY in changes)) return;
+        stageOn = changes[STAGE_KEY]?.newValue !== false;
+        refresh();
       });
     } catch {
       failed = true;

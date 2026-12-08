@@ -102,8 +102,11 @@
 
   // src/popup/popup.ts
   var ENABLED_KEY = "enabled";
+  var STAGE_KEY = "stage-enabled";
   var toggle = document.querySelector("#toggle");
   var state = document.querySelector("#state");
+  var stageToggle = document.querySelector("#stage-toggle");
+  var stageState = document.querySelector("#stage-state");
   var rules = document.querySelector("#rules");
   var luck = document.querySelector("#luck");
   function renderRules() {
@@ -120,15 +123,28 @@
     toggle?.setAttribute("aria-checked", String(on));
     if (state) state.textContent = on ? "켜져 있어요. 제타 채팅 입력창에 주사위 버튼이 보여요." : "꺼져 있어요. 제타 화면은 원래대로예요.";
   }
+  function renderStageToggle(on) {
+    stageToggle?.setAttribute("aria-checked", String(on));
+    if (stageState) {
+      stageState.textContent = on ? "넓은 창에서 채팅 오른쪽 여백에 주사위 판이 보여요." : "판을 접었어요. 입력창 위의 패널 안에서 굴려요.";
+    }
+  }
   async function main() {
     renderRules();
-    const items = await chrome.storage.local.get(ENABLED_KEY);
+    const items = await chrome.storage.local.get([ENABLED_KEY, STAGE_KEY]);
     let on = items[ENABLED_KEY] !== false;
     renderToggle(on);
     toggle?.addEventListener("click", async () => {
       on = !on;
       renderToggle(on);
       await chrome.storage.local.set({ [ENABLED_KEY]: on });
+    });
+    let stageOn = items[STAGE_KEY] !== false;
+    renderStageToggle(stageOn);
+    stageToggle?.addEventListener("click", async () => {
+      stageOn = !stageOn;
+      renderStageToggle(stageOn);
+      await chrome.storage.local.set({ [STAGE_KEY]: stageOn });
     });
   }
   void main();

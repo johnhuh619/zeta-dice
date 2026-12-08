@@ -265,7 +265,9 @@ export class MarginStageView implements StageView {
       : '액운이 붙었어요. 주사위 둘 가운데 낮은 눈을 써요. 이 굴림의 메시지를 보내면 사라져요.';
     this.curse.setAttribute('aria-label', this.curse.title);
 
-    this.journey.innerHTML = state.journey.map((dot) => journeyDot(dot.answerId)).join('');
+    this.journey.innerHTML = state.journey
+      .map((dot) => '<span title="' + dot.final + ' ' + answerById(dot.answerId).name + '">' + journeyDot(dot.answerId) + '</span>')
+      .join('');
     this.journey.setAttribute(
       'aria-label',
       state.journey.length

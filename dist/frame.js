@@ -336,12 +336,14 @@
   var points = (ps) => ps.map(([x, y]) => `${x.toFixed(2)},${y.toFixed(2)}`).join(" ");
   function diceIcon() {
     const outer = polygon(10, 10, 12, 12);
-    const inner = polygon(5, 5, 12, 12);
-    const spokes = inner.map(([x, y], i) => {
-      const [ox, oy] = outer[i * 2] ?? [x, y];
+    const top = polygon(5, 5.4, 12, 10.4);
+    const edges = [[2, 4], [3, 6]];
+    const spokes = edges.map(([from, to]) => {
+      const [x, y] = top[from];
+      const [ox, oy] = outer[to];
       return `M${x.toFixed(2)} ${y.toFixed(2)}L${ox.toFixed(2)} ${oy.toFixed(2)}`;
     }).join("");
-    return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><polygon points="${points(outer)}"/><polygon points="${points(inner)}"/><path d="${spokes}"/></svg>`;
+    return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><polygon points="${points(outer)}"/><polygon points="${points(top)}"/><path d="${spokes}"/></svg>`;
   }
   function dieFace() {
     return `<svg viewBox="0 0 64 64" aria-hidden="true"><polygon points="${points(polygon(5, 28, 32, 34))}" fill="currentColor" stroke="currentColor" stroke-width="6" stroke-linejoin="round"/></svg>`;
@@ -734,8 +736,9 @@ svg { width: 20px; height: 20px; }
         };
       case "ready":
         return {
+          title: readyTitle(view.bet, view.cursed),
           main: readyMain(view.luck, view.bet, view.cursed),
-          foot: readyFoot(view.luck, view.bet, view.cursed)
+          foot: '<button type="button" class="roll" data-action="roll">굴리기</button>'
         };
       case "rolling": {
         const die = `<div class="die" data-state="rolling">${dieFace()}<b></b></div>`;
@@ -748,12 +751,18 @@ svg { width: 20px; height: 20px; }
         return { main: resultMain(view.pending, view.luck), foot: resultFoot(view) };
     }
   }
+  function readyTitle(bet, cursed) {
+    const success = oddsFor(pickFor(bet, cursed)).filter(({ answer }) => answer.id.startsWith("yes")).reduce((sum, { percent }) => sum + percent, 0);
+    return `<span class="summary"><b>성공 ${success}%</b><span class="fail">실패 ${100 - success}%</span></span>`;
+  }
   function readyMain(luck, bet, cursed) {
     const base = new Map(oddsFor("one").map((o) => [o.answer.id, o.percent]));
-    const rows = oddsFor(pickFor(bet, cursed)).reverse().map(({ answer, percent }) => {
+    const odds = oddsFor(pickFor(bet, cursed)).reverse();
+    const split = odds.map(({ answer, percent }) => `<i data-tier="${answer.id}" data-width="${percent}"></i>`).join("");
+    const rows = odds.map(({ answer, percent }) => {
       const faces = answer.from === answer.to ? `${answer.from}` : `${answer.from}~${answer.to}`;
       const flags = (percent === 0 ? " data-zero" : "") + (percent !== base.get(answer.id) ? " data-changed" : "");
-      return `<li${flags}><span class="name">${answer.name}</span><span class="faces">${faces}</span><span class="bar"><i data-width="${percent}"></i></span><span class="pct">${percent}%</span></li>`;
+      return `<li${flags}><span class="name">${answer.name}</span><span class="faces">${faces}</span><span class="pct">${percent}%</span></li>`;
     }).join("");
     const pips = Array.from({ length: MAX_LUCK }, (_, i) => {
       const owned = i < luck;
@@ -762,11 +771,14 @@ svg { width: 20px; height: 20px; }
     }).join("");
     const curse = !cursed ? "" : `<p class="curse" data-lifted="${bet}">` + (bet ? "건 운이 액운을 씻어요. 주사위 하나만 굴려요." : "액운이 붙었어요. 주사위 둘 가운데 낮은 눈을 써요.") + `</p>`;
     const betLabel = cursed ? bet ? "운으로 액운을 씻어요" : "운 하나로 액운 씻기" : bet ? "운 하나 걸었어요" : "운 하나 걸기";
-    return `<ol class="odds" aria-label="결과별 확률">${rows}</ol>${curse}<div class="luck"><div class="luck-count"><span class="label">운</span><span class="pips" role="img" aria-label="운 ${luck}개, 최대 ${MAX_LUCK}개">${pips}</span></div><button type="button" class="bet" data-action="toggle-bet" aria-pressed="${bet}"${luck < 1 ? " disabled" : ""}>${betLabel}</button></div>`;
+    const hint = luckHint(luck, bet, cursed);
+    return `<div class="split" aria-hidden="true">${split}</div><ol class="odds" aria-label="결과별 확률">${rows}</ol>${curse}<div class="luck"><div class="luck-count"><span class="label">운</span><span class="pips" role="img" aria-label="운 ${luck}개, 최대 ${MAX_LUCK}개">${pips}</span></div><p class="luck-hint" title="${hint.full}">${hint.short}</p><button type="button" class="bet" data-action="toggle-bet" aria-pressed="${bet}"${luck < 1 ? " disabled" : ""}>${betLabel}</button></div>`;
   }
-  function readyFoot(luck, bet, cursed) {
-    const hint = cursed ? bet ? "운과 액운이 서로 지워져요. 건 운은 굴리는 순간 써요." : "액운은 이 굴림의 메시지를 보내면 사라져요." : bet ? "주사위를 하나 더 굴려 높은 눈을 써요. 건 운은 굴리는 순간 써요." : luck < 1 ? "아까운 실패나 대성공이 나온 메시지를 보내면 운을 하나 얻어요. 날마다 하나는 채워져요." : "운을 걸면 주사위를 하나 더 굴려 높은 눈을 써요.";
-    return `<button type="button" class="roll" data-action="roll">굴리기</button><p class="hint">${hint}</p>`;
+  function luckHint(luck, bet, cursed) {
+    return cursed ? bet ? { short: "운과 액운이 서로 지워져요.", full: "운과 액운이 서로 지워져요. 건 운은 굴리는 순간 써요." } : { short: "액운은 보내면 사라져요.", full: "액운은 이 굴림의 메시지를 보내면 사라져요." } : bet ? { short: "하나 더 굴려 높은 눈을 써요.", full: "주사위를 하나 더 굴려 높은 눈을 써요. 건 운은 굴리는 순간 써요." } : luck < 1 ? {
+      short: "아까운 실패나 대성공을 보내면 얻어요.",
+      full: "아까운 실패나 대성공이 나온 메시지를 보내면 운을 하나 얻어요. 날마다 하나는 채워져요."
+    } : { short: "걸면 하나 더 굴려 높은 눈을 써요.", full: "운을 걸면 주사위를 하나 더 굴려 높은 눈을 써요." };
   }
   function resultMain(pending, luck) {
     const answer = answerById(pending.answerId);
@@ -969,7 +981,7 @@ p, h2, ol { margin: 0; }
 
 .panel {
   pointer-events: auto; width: min(100%, 360px); max-height: min(72vh, 480px); overflow: auto;
-  padding: 12px 14px 14px; border-radius: 18px;
+  padding: 10px 14px 12px; border-radius: 18px;
   background: var(--zd-surface, #232325); color: var(--text);
   box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.06), 0 2px 6px rgba(0, 0, 0, 0.3), 0 16px 40px rgba(0, 0, 0, 0.45);
   transform-origin: bottom right;
@@ -978,8 +990,13 @@ p, h2, ol { margin: 0; }
 }
 @keyframes panel-in { from { opacity: 0; transform: translateY(6px) scale(0.98); } }
 
-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
 .title { font-size: 14px; font-weight: 600; letter-spacing: -0.01em; }
+/* 굴리기 전 화면의 머리: 성공과 실패의 확률 한 줄. 가장 먼저 읽혀야 하는 숫자입니다. */
+.summary { display: inline-flex; align-items: baseline; gap: 8px; font-size: 15px; font-variant-numeric: tabular-nums; }
+.summary b { font-weight: 700; }
+.summary .fail { color: var(--muted); font-weight: 500; }
+.summary .fail::before { content: "·"; margin-right: 8px; color: rgba(255, 255, 255, 0.3); }
 button { font: inherit; color: inherit; cursor: pointer; }
 button:focus-visible { outline: 2px solid var(--zd-accent, #5B33F0); outline-offset: 2px; }
 button:disabled { cursor: default; opacity: 0.4; }
@@ -990,25 +1007,35 @@ button:disabled { cursor: default; opacity: 0.4; }
 .icon-btn:hover { background: var(--line); color: var(--text); }
 .icon-btn svg { width: 16px; height: 16px; }
 
-.odds { list-style: none; padding: 0; display: grid; gap: 1px; }
-.odds li {
-  display: grid; grid-template-columns: minmax(0, 1fr) 36px 56px 34px; align-items: center; gap: 8px;
-  padding: 5px 4px; border-radius: 8px;
+/* 여섯 등급을 한 줄 막대로. 왼쪽 셋이 성공 쪽이라 밝고, 오른쪽 셋이 실패 쪽이라 어둡습니다. */
+.split { display: flex; height: 6px; border-radius: 3px; overflow: hidden; background: var(--line); }
+.split i {
+  display: block; flex: none; height: 100%; background: rgba(255, 255, 255, 0.92);
+  border-right: 2px solid var(--zd-surface, #232325); transition: width 200ms ease-out;
 }
-.odds .name { white-space: nowrap; }
-.odds .faces, .odds .pct { text-align: right; font-variant-numeric: tabular-nums; }
-.odds .faces { color: var(--muted); font-size: 12px; }
-.odds .bar { height: 4px; border-radius: 2px; background: var(--line); overflow: hidden; }
-.odds .bar i { display: block; height: 100%; background: rgba(255, 255, 255, 0.5); transition: width 200ms ease-out; }
+.split i[data-tier="yes"] { background: rgba(255, 255, 255, 0.68); }
+.split i[data-tier="yes-but"] { background: rgba(255, 255, 255, 0.46); }
+.split i[data-tier="no-but"] { background: rgba(255, 255, 255, 0.24); }
+.split i[data-tier="no"] { background: rgba(255, 255, 255, 0.16); }
+.split i[data-tier="no-and"] { background: rgba(255, 255, 255, 0.1); border-right: 0; }
+/* 등급마다 이름, 눈, 확률. 석 줄 두 칸으로 놓아 높이를 줄였습니다. 윗줄이 성공 쪽, 아랫줄이 실패 쪽입니다. */
+.odds { list-style: none; padding: 0; margin-top: 8px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px 10px; }
+.odds li { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 6px; row-gap: 1px; align-items: baseline; min-width: 0; }
+.odds .name { grid-column: 1 / -1; white-space: nowrap; font-size: 12.5px; }
+.odds .faces, .odds .pct { font-size: 12px; font-variant-numeric: tabular-nums; }
+.odds .faces { color: var(--muted); }
+.odds .pct { color: rgba(255, 255, 255, 0.82); }
 .odds li[data-zero] { color: var(--muted); }
-.odds li[data-changed] .pct { font-weight: 700; }
+.odds li[data-changed] .pct { font-weight: 700; color: var(--text); }
 
 .luck {
-  display: flex; align-items: center; justify-content: space-between; gap: 8px;
-  margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line);
+  display: flex; align-items: center; gap: 10px;
+  margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line);
 }
-.luck-count { display: flex; align-items: center; gap: 8px; }
+.luck-count { display: flex; align-items: center; gap: 8px; flex: none; }
 .luck-count .label { color: var(--muted); }
+/* 운 줄의 짧은 설명. 버튼 옆에 두어 무엇을 거는지 바로 읽히게 합니다. */
+.luck-hint { flex: 1 1 0; min-width: 0; color: var(--muted); font-size: 11.5px; line-height: 1.3; }
 .pips { display: inline-flex; gap: 3px; color: rgba(255, 255, 255, 0.85); }
 .pip { width: 13px; height: 13px; }
 .pip[data-spent] { opacity: 0.35; }
@@ -1016,21 +1043,19 @@ button:disabled { cursor: default; opacity: 0.4; }
 .curse { margin-top: 10px; font-size: 12.5px; font-weight: 600; }
 .curse[data-lifted="true"] { color: var(--muted); font-weight: 400; }
 .bet {
-  height: 30px; padding: 0 12px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, 0.14);
+  flex: none; height: 30px; padding: 0 12px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, 0.14);
   background: transparent; font-size: 12.5px; transition: background-color 120ms ease-out, border-color 120ms ease-out;
 }
 .bet:hover:not(:disabled) { background: var(--line); }
 .bet[aria-pressed="true"] { background: rgba(255, 255, 255, 0.14); border-color: transparent; }
 
 .roll {
-  width: 100%; height: 42px; margin-top: 12px; border: 0; border-radius: 999px;
+  width: 100%; height: 40px; margin-top: 8px; border: 0; border-radius: 999px;
   background: var(--zd-accent, #5B33F0); color: #fff; font-size: 14px; font-weight: 600;
   transition: filter 120ms ease-out, transform 80ms ease-out;
 }
 .roll:hover { filter: brightness(1.08); }
 .roll:active { transform: scale(0.98); }
-.hint { margin-top: 8px; color: var(--muted); font-size: 12px; text-align: center; }
-
 .message { font-size: 14px; font-weight: 600; }
 .sub { margin-top: 4px; color: var(--muted); font-size: 12.5px; }
 
@@ -1099,12 +1124,14 @@ button:disabled { cursor: default; opacity: 0.4; }
 
   // src/frame/roll-panel.ts
   var ROLL_TICKS = [40, 40, 45, 50, 55, 65, 80, 95, 115, 135];
+  var PANEL_TITLE = "운명의 주사위";
   var RollPanel = class {
     host;
+    title;
     main;
     foot;
     live;
-    last = { main: "", foot: "" };
+    last = { title: "", main: "", foot: "" };
     constructor(doc, onAction) {
       this.host = createShadowHost(doc, OURS.panelHost, PANEL_CSS);
       const root = this.host.shadowRoot;
@@ -1112,8 +1139,9 @@ button:disabled { cursor: default; opacity: 0.4; }
       panel.className = "panel";
       panel.setAttribute("role", "dialog");
       panel.setAttribute("aria-label", "운명의 주사위");
-      panel.innerHTML = `<header><h2 class="title">운명의 주사위</h2><button type="button" class="icon-btn" data-action="close" aria-label="닫기">${closeIcon()}</button></header><div class="main"></div><div class="foot"></div><div class="sr" role="status" aria-live="polite"></div>`;
+      panel.innerHTML = `<header><h2 class="title">${PANEL_TITLE}</h2><button type="button" class="icon-btn" data-action="close" aria-label="닫기">${closeIcon()}</button></header><div class="main"></div><div class="foot"></div><div class="sr" role="status" aria-live="polite"></div>`;
       root.append(panel);
+      this.title = panel.querySelector(".title");
       this.main = panel.querySelector(".main");
       this.foot = panel.querySelector(".foot");
       this.live = panel.querySelector(".sr");
@@ -1135,12 +1163,15 @@ button:disabled { cursor: default; opacity: 0.4; }
       this.host.remove();
       this.main.innerHTML = "";
       this.foot.innerHTML = "";
-      this.last = { main: "", foot: "" };
+      this.title.textContent = PANEL_TITLE;
+      this.last = { title: "", main: "", foot: "" };
       this.live.textContent = "";
     }
     /** 바뀐 부분만 다시 그립니다. 결과의 눈이 그대로면 연출도 다시 돌지 않습니다. */
     render(view) {
-      const parts = renderView(view);
+      const rendered = renderView(view);
+      const parts = { title: rendered.title ?? PANEL_TITLE, main: rendered.main, foot: rendered.foot };
+      if (parts.title !== this.last.title) this.title.innerHTML = parts.title;
       if (parts.main !== this.last.main) {
         this.main.innerHTML = parts.main;
         this.main.querySelectorAll("[data-width]").forEach((bar) => {

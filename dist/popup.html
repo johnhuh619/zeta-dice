@@ -9,11 +9,20 @@
     <main>
       <header>
         <h1>운명의 주사위</h1>
-        <button id="toggle" type="button" role="switch" aria-checked="true" aria-label="운명의 주사위 켜기">
+        <button id="toggle" class="switch" type="button" role="switch" aria-checked="true" aria-label="운명의 주사위 켜기">
           <span class="thumb"></span>
         </button>
       </header>
       <p id="state" class="state"></p>
+      <div class="option">
+        <div>
+          <p class="option-name">여백의 주사위 판</p>
+          <p id="stage-state" class="state"></p>
+        </div>
+        <button id="stage-toggle" class="switch" type="button" role="switch" aria-checked="true" aria-label="여백의 주사위 판 보이기">
+          <span class="thumb"></span>
+        </button>
+      </div>
       <section aria-labelledby="rules-title">
         <h2 id="rules-title">12면체 주사위 하나로 판정해요</h2>
         <ol id="rules"></ol>

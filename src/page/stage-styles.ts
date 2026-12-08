@@ -113,11 +113,13 @@ button:focus-visible { outline: 2px solid var(--violet); outline-offset: 2px; }
 .curse svg, .sound svg { width: 16px; height: 16px; display: block; }
 .sound {
   pointer-events: auto; width: 26px; height: 26px; display: inline-grid; place-items: center;
-  border-radius: 999px; color: rgba(255, 255, 255, 0.5); transition: color 140ms ease-out, background-color 140ms ease-out;
+  border-radius: 999px; color: rgba(255, 255, 255, 0.72); transition: color 140ms ease-out, background-color 140ms ease-out;
 }
 .sound:hover { color: #fff; background: rgba(255, 255, 255, 0.07); }
-.sound[aria-pressed="false"] { color: rgba(255, 255, 255, 0.28); }
+.sound[aria-pressed="false"] { color: rgba(255, 255, 255, 0.42); }
 .journey { display: flex; align-items: center; gap: 6px; height: 16px; padding-left: 2px; }
+/* 점마다 마우스를 올리면 그 판정의 눈과 등급이 보입니다. */
+.journey span { pointer-events: auto; display: block; width: 14px; height: 14px; }
 .journey svg { width: 14px; height: 14px; display: block; }
 
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
