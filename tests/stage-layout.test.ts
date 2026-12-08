@@ -1,5 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { CAPTION_ROOM, HUD_HEIGHT, MIN_MARGIN, PAD, TABLE_ASPECT, layoutFor } from '../src/page/stage-layout';
+import {
+  CAPTION_ROOM,
+  CARD_MIN,
+  CARD_TOP,
+  FULL_ASPECT,
+  HUD_HEIGHT,
+  MIN_MARGIN,
+  PAD,
+  TABLE_ASPECT,
+  fullLayoutFor,
+  layoutFor,
+} from '../src/page/stage-layout';
 
 describe('주사위 판의 자리', () => {
   it('채팅 칸을 찾지 못하면 판을 두지 않아요', () => {
@@ -35,5 +46,48 @@ describe('주사위 판의 자리', () => {
     const layout = layoutFor({ width: 996 + MIN_MARGIN, height: 860 }, 996)!;
     expect(layout.grown + PAD * 2).toBeLessThanOrEqual(layout.width);
     expect(layout.rest).toBeLessThanOrEqual(layout.grown);
+  });
+});
+
+describe('여백의 장면', () => {
+  it('상대 그림은 커진 판 위의 한 줄 자리까지 내려오지 않아요', () => {
+    for (const [width, height, chat] of [[1100, 700, 780], [1280, 800, 880], [1440, 900, 960], [1920, 1080, 1200], [1512, 480, 996], [1316, 860, 996]]) {
+      const layout = layoutFor({ width, height }, chat)!;
+      const tableTop = height - HUD_HEIGHT - layout.grown / TABLE_ASPECT;
+      expect(layout.card).toBeGreaterThanOrEqual(CARD_MIN);
+      expect(CARD_TOP + layout.card).toBeLessThanOrEqual(tableTop - CAPTION_ROOM);
+      expect(layout.grownLeft + layout.grown).toBeLessThanOrEqual(layout.width - PAD);
+    }
+  });
+
+  it('여백이 아주 넓으면 커진 판을 가운데에 둬요', () => {
+    const layout = layoutFor({ width: 1920, height: 1080 }, 1200)!;
+    expect(layout.grown).toBe(560);
+    expect(layout.grownLeft).toBe((720 - 560) / 2);
+  });
+});
+
+describe('전체 화면의 자리', () => {
+  type Box = { left: number; top: number; right: number; bottom: number };
+  const overlaps = (a: Box, b: Box) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+
+  it('창 너비 1100에서 1920까지 판이 두 인물 그림과 겹치지 않고 창 안에 들어가요', () => {
+    for (const [width, height] of [[1100, 700], [1280, 800], [1440, 900], [1920, 1080], [1100, 480]]) {
+      const full = fullLayoutFor({ width, height });
+      const { table } = full;
+      const board = { left: table.left, top: table.top, right: table.left + table.width, bottom: table.top + table.height };
+      const foe = { left: full.edgeX, top: full.edgeY, right: full.edgeX + full.card, bottom: full.edgeY + full.card };
+      const me = { left: width - full.edgeX - full.card, top: height - full.edgeY - full.card, right: width - full.edgeX, bottom: height - full.edgeY };
+      expect(overlaps(board, foe)).toBe(false);
+      expect(overlaps(board, me)).toBe(false);
+      expect(board.left).toBeGreaterThanOrEqual(0);
+      expect(board.right).toBeLessThanOrEqual(width);
+      expect(table.width / table.height).toBeCloseTo(FULL_ASPECT, 1);
+    }
+  });
+
+  it('창이 1000보다 좁으면 등급 낱말을 옮기도록 알려요', () => {
+    expect(fullLayoutFor({ width: 999, height: 700 }).narrow).toBe(true);
+    expect(fullLayoutFor({ width: 1280, height: 800 }).narrow).toBe(false);
   });
 });

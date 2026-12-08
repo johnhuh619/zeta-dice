@@ -1,13 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { DEFAULT_SCENE, type StageRoll, type StageState } from '../src/core/stage-state';
+import { DEFAULT_SCENE, type FullMode, type StageRoll, type StageState } from '../src/core/stage-state';
 import type { ExtMessage, RollReply } from '../src/messages';
 import {
   AFTER_RESULT_QUIET_MS,
   BECKON_QUIET_MS,
+  FULL_HOLD_MS,
+  MASH_GRACE_MS,
   PANEL_SPIN_MS,
   SETTLE_AFTER_MS,
   SHRINK_AFTER_MS,
   StageController,
+  likelyBig,
+  wantsFull,
   type StageView,
 } from '../src/page/stage-controller';
 
@@ -21,8 +25,10 @@ const READY: StageState = {
   pending: null,
   journey: [],
   encounter: null,
-  scene: DEFAULT_SCENE,
+  scene: { ...DEFAULT_SCENE, full: 'off' },
 };
+/** 매 굴림을 전체 화면으로 띄우는 설정("와이드") */
+const WIDE: StageState = { ...READY, scene: { ...DEFAULT_SCENE, full: 'always' } };
 const ROLL: StageRoll = {
   id: 'r1',
   faces: [9],
@@ -41,8 +47,9 @@ function fakeView() {
   const calls: string[] = [];
   let finishSettle = () => {};
   const view: StageView = {
-    setDice: (count) => void calls.push('dice:' + count),
+    setLineup: (sides) => void calls.push('dice:' + sides.length),
     setGrown: (grown) => void calls.push(grown ? 'grow' : 'shrink'),
+    setFull: (full) => void calls.push(full ? 'full' : 'unfull'),
     kick: (combo) => void calls.push('kick:' + combo),
     settle: (roll) => {
       calls.push('settle:' + roll.final);
@@ -63,7 +70,7 @@ function fakeView() {
 }
 
 /** reply가 null이면 프레임이 답하지 않는 경우입니다. */
-function setup(reply: RollReply | null = { ok: true, roll: ROLL }) {
+function setup(reply: RollReply | null = { ok: true, roll: ROLL }, reduced = false) {
   const sent: ExtMessage[] = [];
   const fake = fakeView();
   let clock = 10_000;
@@ -74,6 +81,7 @@ function setup(reply: RollReply | null = { ok: true, roll: ROLL }) {
       return (message.type === 'stage-roll' ? (reply ?? undefined) : undefined) as T | undefined;
     },
     () => clock,
+    () => reduced,
   );
   return { ...fake, controller, sent, tick: (ms: number) => (clock += ms) };
 }
@@ -187,9 +195,9 @@ describe('주사위 판 누르기', () => {
 
   it('운을 걸었으면 주사위 둘을 굴려요', () => {
     const { controller, calls } = setup();
-    controller.setState({ ...READY, bet: true, dice: 2 });
+    controller.setState({ ...READY, bet: true, dice: 2, lineup: ['foe', 'me', 'me'] });
     controller.press();
-    expect(calls).toContain('dice:2');
+    expect(calls).toContain('dice:3');
   });
 });
 
@@ -284,5 +292,209 @@ describe('방 상태가 바뀔 때', () => {
     expect(calls).toContain('putDown');
     await vi.advanceTimersByTimeAsync(SETTLE_AFTER_MS * 2);
     expect(sent).toEqual([]);
+  });
+});
+
+describe('전체 화면', () => {
+  it('설정에 따라 전체 화면을 고르고, 움직임 줄이기에서는 쓰지 않아요', () => {
+    const table: [FullMode, boolean, boolean, boolean][] = [
+      ['always', false, false, true],
+      ['always', true, false, true],
+      ['big', true, false, true],
+      ['big', false, false, false],
+      ['off', true, false, false],
+      ['always', true, true, false],
+    ];
+    for (const [mode, big, reduced, expected] of table) expect(wantsFull(mode, big, reduced)).toBe(expected);
+    expect(likelyBig(READY)).toBe(false);
+    expect(likelyBig({ ...READY, bet: true })).toBe(true);
+    expect(likelyBig({ ...READY, cursed: true })).toBe(true);
+  });
+
+  it('와이드면 누르는 순간 전체 화면으로 띄우고, 결과가 나오고 조금 지나면 스스로 여백의 작은 판으로 돌아가요', async () => {
+    const { controller, calls, finishSettle } = setup();
+    controller.setState(WIDE);
+    controller.press();
+    expect(calls.slice(-3)).toEqual(['grow', 'full', 'kick:1']);
+    expect(controller.isFull()).toBe(true);
+    await vi.advanceTimersByTimeAsync(SETTLE_AFTER_MS);
+    finishSettle();
+    await vi.advanceTimersByTimeAsync(FULL_HOLD_MS - 1);
+    expect(calls).not.toContain('unfull');
+    await vi.advanceTimersByTimeAsync(1);
+    expect(calls.slice(-2)).toEqual(['unfull', 'shrink']);
+    expect(controller.isFull()).toBe(false);
+    // 여백의 판이 따로 한 번 더 작아지지 않습니다.
+    await vi.advanceTimersByTimeAsync(SHRINK_AFTER_MS);
+    expect(calls.filter((c) => c === 'shrink')).toHaveLength(1);
+  });
+
+  it('우측이면 전체 화면을 쓰지 않고 여백에서 굴려요', async () => {
+    const { controller, calls, finishSettle } = setup();
+    controller.setState(READY);
+    controller.press();
+    await vi.advanceTimersByTimeAsync(SETTLE_AFTER_MS);
+    finishSettle();
+    await vi.advanceTimersByTimeAsync(SHRINK_AFTER_MS);
+    expect(calls).not.toContain('full');
+    expect(calls.at(-1)).toBe('shrink');
+  });
+
+  it('움직임 줄이기를 켰으면 와이드여도 여백에서 굴려요', async () => {
+    const { controller, calls } = setup(undefined, true);
+    controller.setState(WIDE);
+    controller.press();
+    await vi.advanceTimersByTimeAsync(SETTLE_AFTER_MS);
+    expect(calls).toContain('settle:9');
+    expect(calls).not.toContain('full');
+  });
+
+  it('큰 승부만이면 운을 건 굴림만 전체 화면이에요. 어림과 달리 큰 승부로 돌아오면 그때 띄워요', async () => {
+    const big = { ...READY, scene: { ...DEFAULT_SCENE, full: 'big' as const } };
+    const plain = setup();
+    plain.controller.setState(big);
+    plain.controller.press();
+    expect(plain.calls).not.toContain('full');
+    await vi.advanceTimersByTimeAsync(SETTLE_AFTER_MS);
+    expect(plain.calls).not.toContain('full');
+
+    const bet = setup();
+    bet.controller.setState({ ...big, bet: true });
+    bet.controller.press();
+    expect(bet.calls).toContain('full');
+
+    const late = setup({ ok: true, roll: { ...ROLL, big: true } });
+    late.controller.setState(big);
+    late.controller.press();
+    expect(late.calls).not.toContain('full');
+    await vi.advanceTimersByTimeAsync(SETTLE_AFTER_MS);
+    expect(late.calls.slice(-2)).toEqual(['full', 'settle:9']);
+  });
+
+  it('결과를 본 뒤 누르면 기다리지 않고 바로 닫혀요. 결과 직후 연타하던 손의 누름은 받지 않아요', async () => {
+    const { controller, calls, finishSettle, tick } = setup();
+    controller.setState({ ...WIDE });
+    controller.press();
+    await vi.advanceTimersByTimeAsync(SETTLE_AFTER_MS);
+    finishSettle();
+    await vi.advanceTimersByTimeAsync(0);
+    controller.press();
+    expect(controller.isFull()).toBe(true);
+    tick(AFTER_RESULT_QUIET_MS);
+    controller.press();
+    expect(controller.isFull()).toBe(false);
+    expect(calls.slice(-2)).toEqual(['unfull', 'shrink']);
+    // 닫는 누름은 새 굴림을 시작하지 않습니다.
+    expect(calls.filter((c) => c.startsWith('kick'))).toEqual(['kick:1']);
+    // 남아 있던 타이머가 나중에 다시 닫거나 줄이지 않습니다.
+    await vi.advanceTimersByTimeAsync(FULL_HOLD_MS + SHRINK_AFTER_MS);
+    expect(calls.filter((c) => c === 'unfull' || c === 'shrink')).toHaveLength(2);
+  });
+
+  it('멎는 동안 연타하던 누름은 연출만 건너뛰고, 잠시 뒤의 누름은 결과가 나오자마자 닫아요', async () => {
+    const mash = setup();
+    mash.controller.setState(WIDE);
+    mash.controller.press();
+    await vi.advanceTimersByTimeAsync(SETTLE_AFTER_MS);
+    mash.controller.press();
+    mash.finishSettle();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(mash.calls).toContain('skip');
+    expect(mash.controller.isFull()).toBe(true);
+
+    const late = setup();
+    late.controller.setState(WIDE);
+    late.controller.press();
+    await vi.advanceTimersByTimeAsync(SETTLE_AFTER_MS);
+    late.tick(MASH_GRACE_MS);
+    late.controller.press();
+    expect(late.controller.isFull()).toBe(true);
+    late.finishSettle();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(late.controller.isFull()).toBe(false);
+    const unfull = late.calls.indexOf('unfull');
+    expect(late.calls.slice(unfull, unfull + 2)).toEqual(['unfull', 'shrink']);
+  });
+
+  it('키를 누르면 멎는 중에는 건너뛰고 결과가 나오면 닫고, 결과를 띄워 둔 채면 바로 닫아요. 도는 중에는 아무 일도 없어요', async () => {
+    const { controller, calls, finishSettle } = setup();
+    controller.setState(WIDE);
+    controller.press();
+    controller.dismiss();
+    expect(controller.isFull()).toBe(true);
+    await vi.advanceTimersByTimeAsync(SETTLE_AFTER_MS);
+    controller.dismiss();
+    expect(calls.at(-1)).toBe('skip');
+    finishSettle();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(controller.isFull()).toBe(false);
+
+    const held = setup();
+    held.controller.setState(WIDE);
+    held.controller.press();
+    await vi.advanceTimersByTimeAsync(SETTLE_AFTER_MS);
+    held.finishSettle();
+    await vi.advanceTimersByTimeAsync(0);
+    held.controller.dismiss();
+    expect(held.controller.isFull()).toBe(false);
+  });
+
+  it('연달아 굴려도 앞 굴림의 타이머가 다음 굴림의 전체 화면을 닫지 않아요', async () => {
+    const { controller, calls, finishSettle, tick } = setup();
+    controller.setState(WIDE);
+    controller.press();
+    await vi.advanceTimersByTimeAsync(SETTLE_AFTER_MS);
+    finishSettle();
+    await vi.advanceTimersByTimeAsync(0);
+    // 결과를 보고(판정이 걸림) 메시지를 보낸 뒤, 전체 화면이 닫히기 전에 다음 시도를 굴립니다.
+    controller.setState({ ...WIDE, can: 'pending', pending: ROLL });
+    controller.setState(WIDE);
+    tick(AFTER_RESULT_QUIET_MS);
+    await vi.advanceTimersByTimeAsync(AFTER_RESULT_QUIET_MS);
+    controller.press(); // 떠 있던 전체 화면을 닫는 누름
+    tick(AFTER_RESULT_QUIET_MS);
+    controller.press(); // 새 굴림
+    expect(controller.isFull()).toBe(true);
+    await vi.advanceTimersByTimeAsync(FULL_HOLD_MS);
+    expect(controller.isFull()).toBe(true);
+    await vi.advanceTimersByTimeAsync(SETTLE_AFTER_MS);
+    finishSettle();
+    await vi.advanceTimersByTimeAsync(FULL_HOLD_MS);
+    expect(controller.isFull()).toBe(false);
+    expect(calls.filter((c) => c === 'full')).toHaveLength(2);
+    expect(calls.filter((c) => c === 'unfull')).toHaveLength(2);
+  });
+
+  it('패널에서 굴려도 설정을 따라 전체 화면으로 띄우고, 같은 시간 뒤에 닫아요', async () => {
+    const { controller, calls, finishSettle } = setup();
+    controller.setState(WIDE);
+    expect(controller.playFromPanel(ROLL)).toBe(true);
+    expect(calls).toContain('full');
+    await vi.advanceTimersByTimeAsync(PANEL_SPIN_MS);
+    finishSettle();
+    await vi.advanceTimersByTimeAsync(FULL_HOLD_MS);
+    expect(controller.isFull()).toBe(false);
+  });
+
+  it('프레임이 굴림을 거절하면 전체 화면을 바로 닫고 여백에서 이유를 알려 줘요', async () => {
+    const { controller, calls } = setup({ ok: false, reason: 'blank' });
+    controller.setState(WIDE);
+    controller.press();
+    await vi.advanceTimersByTimeAsync(SETTLE_AFTER_MS);
+    expect(controller.isFull()).toBe(false);
+    const unfull = calls.indexOf('unfull');
+    expect(unfull).toBeGreaterThan(-1);
+    expect(calls.indexOf('hint:blank')).toBeGreaterThan(unfull);
+  });
+
+  it('판을 걷으면 전체 화면도 닫혀요', async () => {
+    const { controller, calls } = setup();
+    controller.setState(WIDE);
+    controller.press();
+    controller.setState(null);
+    expect(controller.isFull()).toBe(false);
+    expect(calls).toContain('unfull');
+    await vi.advanceTimersByTimeAsync(SETTLE_AFTER_MS + FULL_HOLD_MS);
+    expect(calls.filter((c) => c === 'full')).toHaveLength(1);
   });
 });

@@ -1,15 +1,17 @@
 import { answerById } from '../core/dice';
 import { MAX_LUCK } from '../core/dice-table';
 import { ENCOUNTER_COPY } from '../core/encounter';
-import type { CanRoll, StageRoll, StageState } from '../core/stage-state';
+import type { CanRoll, DieSide, StageRoll, StageScene, StageState, ThemeId } from '../core/stage-state';
+import { stripVerdicts } from '../core/verdict';
 import { closeIcon, luckPip } from '../frame/icons';
 import { createShadowHost } from '../frame/shadow';
-import type { DiceSound, TableMark, TableStage } from '../stage3d/main';
+import type { DiceSound, TableMark, TableRoll, TableStage } from '../stage3d/main';
 import type { StageView } from './stage-controller';
 import { curseIcon, journeyDot, soundIcon } from './stage-icons';
-import type { StageLayout } from './stage-layout';
+import { PAD, fullLayoutFor, type StageLayout } from './stage-layout';
 import type { StageLib } from './stage-loader';
 import { STAGE_CSS } from './stage-styles';
+import { lookOf, mePortraitFile } from './stage-themes';
 
 /** 바깥 페이지에 붙이는 우리 요소의 이름 */
 export const STAGE_HOST = 'zeta-dice-stage';
@@ -22,7 +24,12 @@ export interface StageHandlers {
   rolled(): void;
   /** 인카운터의 넘기기를 눌렀습니다. */
   dismissEncounter(): void;
+  /** 전체 화면이 떠 있는 동안 키를 눌렀습니다. 남은 연출을 건너뛰고 닫습니다. */
+  dismiss(): void;
 }
+
+/** 익스텐션 안의 테마 그림 주소를 돌려줍니다. 파일 이름만 받습니다(예: bg-east.webp). */
+export type AssetUrl = (file: string) => string;
 
 /** 판에 마우스를 올리면 보이는 설명 */
 const PAD_TIPS: Record<CanRoll, string> = {
@@ -41,17 +48,40 @@ const HINT_MS = 2400;
 /** 인카운터가 뜬 지 이만큼 안이면 방금 뜬 것으로 보고 낭독과 등장 움직임을 줍니다. 새로고침 뒤에 되살린 것은 조용히 둡니다. */
 export const ENCOUNTER_FRESH_MS = 3000;
 
+/** 그림이 없을 때의 사람 윤곽 */
+const SILHOUETTE =
+  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" aria-hidden="true">' +
+  '<circle cx="12" cy="8.5" r="3.6"/><path d="M4.5 20c.9-3.6 3.9-5.6 7.5-5.6s6.6 2 7.5 5.6"/></svg>';
+const card = (name: string, alt: string) =>
+  '<figure class="card ' + name + '" data-empty="true"><img alt="' + alt + '" decoding="async">' + SILHOUETTE + '</figure>';
+
+/** 누르지 않고 키만 누른 것으로 보지 않는 키 */
+const MODIFIERS = new Set(['Shift', 'Control', 'Alt', 'Meta', 'CapsLock']);
+
 /**
- * 오른쪽 여백의 주사위 판을 그립니다. 무엇을 언제 할지는 StageController가 정하고,
- * 이 파일은 판의 자리와 크기, 운과 여정 줄, 결과 글자, 소리를 맡습니다.
+ * 오른쪽 여백의 주사위 판과 전체 화면을 그립니다. 무엇을 언제 할지는 StageController가 정하고,
+ * 이 파일은 판의 자리와 크기, 장면(배경, 인물 그림, 말풍선), 운과 여정 줄, 결과 글자, 소리를 맡습니다.
  * 판 위의 주사위와 굴림은 3D 묶음(src/stage3d/table-stage.ts)이 그립니다.
+ *
+ * 화면에 넣는 글(상대의 말, 내 시도, 상대 그림의 주소)은 모두 textContent와 속성으로만 넣습니다. HTML로 넣지 않습니다.
  */
 export class MarginStageView implements StageView {
   readonly host: HTMLElement;
+  private readonly doc: Document;
   private readonly root: HTMLElement;
   private readonly board: HTMLElement;
   private readonly flash: HTMLElement;
   private readonly caption: HTMLElement;
+  private readonly meNum: HTMLElement;
+  private readonly vs: HTMLElement;
+  private readonly word: HTMLElement;
+  private readonly foeNums: HTMLElement[];
+  private readonly tall: HTMLElement;
+  private readonly wide: HTMLElement;
+  private readonly foeCards: HTMLElement[];
+  private readonly meCard: HTMLElement;
+  private readonly foeSay: HTMLElement;
+  private readonly meSay: HTMLElement;
   private readonly hintLine: HTMLElement;
   private readonly coachLine: HTMLElement;
   private readonly encounterChip: HTMLElement;
@@ -63,8 +93,10 @@ export class MarginStageView implements StageView {
   private readonly live: HTMLElement;
   private readonly sound: DiceSound;
   private readonly table: TableStage;
+  private readonly assetUrl: AssetUrl;
   private layout: StageLayout;
   private grown = false;
+  private full = false;
   /** 멎는 중인 굴림. 눈이 읽히는 순간에 결과를 띄우려고 기억합니다. */
   private settling: StageRoll | null = null;
   /** 지금 결과를 보여 주고 있는 굴림의 id */
@@ -77,21 +109,39 @@ export class MarginStageView implements StageView {
   private coach = false;
   /** 지금 판에 보여 주고 있는 인카운터의 id */
   private encounterId: string | null = null;
+  /** 지금 판에 입힌 테마와 그림. undefined는 아직 정하지 않음입니다. */
+  private theme: ThemeId | undefined;
+  private foePortrait: string | null | undefined;
+  private mePortrait: string | undefined;
   private readonly handlers: StageHandlers;
+  private readonly onKey = (event: KeyboardEvent) => {
+    if (event.repeat || MODIFIERS.has(event.key)) return;
+    // 판(누르는 자리)에서 누른 스페이스와 엔터는 판이 받습니다.
+    if (event.composedPath().includes(this.pad)) return;
+    this.handlers.dismiss();
+  };
 
-  constructor(doc: Document, lib: StageLib, layout: StageLayout, handlers: StageHandlers) {
+  constructor(doc: Document, lib: StageLib, layout: StageLayout, handlers: StageHandlers, assetUrl: AssetUrl) {
+    this.doc = doc;
     this.layout = layout;
     this.handlers = handlers;
+    this.assetUrl = assetUrl;
     this.sound = lib.createDiceSound();
     this.host = createShadowHost(doc, STAGE_HOST, STAGE_CSS);
     this.host.dataset.on = 'false';
+    this.host.dataset.full = 'false';
     const shadow = this.host.shadowRoot as ShadowRoot;
     this.root = doc.createElement('div');
     this.root.className = 'root';
     this.root.innerHTML =
+      '<div class="backdrop tall" aria-hidden="true"></div>' +
+      '<div class="scene-m" aria-hidden="true">' + card('foe-m', '') + '<p class="foe-num m" hidden></p></div>' +
+      '<div class="full" aria-hidden="true"><div class="backdrop wide"></div>' +
+      card('foe-f', '') + '<div class="say foe-say" hidden><p></p></div><p class="foe-num f" hidden></p>' +
+      card('me-f', '') + '<div class="say me-say" hidden><p></p></div></div>' +
       '<div class="flash" aria-hidden="true"></div>' +
       '<div class="aura" aria-hidden="true"></div>' +
-      '<p class="caption" hidden><b></b><span></span></p>' +
+      '<p class="caption" hidden><b></b><span class="word"><i class="vs"></i><span></span></span></p>' +
       '<p class="hint" hidden></p>' +
       '<p class="coach" hidden>눌러서 굴리기</p>' +
       '<p class="enc" hidden><i aria-hidden="true"></i><span></span>' +
@@ -109,6 +159,16 @@ export class MarginStageView implements StageView {
     this.board = find('.board');
     this.flash = find('.flash');
     this.caption = find('.caption');
+    this.meNum = find('.caption b');
+    this.vs = find('.caption .vs');
+    this.word = find('.caption .word > span');
+    this.foeNums = [find('.foe-num.m'), find('.foe-num.f')];
+    this.tall = find('.backdrop.tall');
+    this.wide = find('.backdrop.wide');
+    this.foeCards = [find('.foe-m'), find('.foe-f')];
+    this.meCard = find('.me-f');
+    this.foeSay = find('.foe-say');
+    this.meSay = find('.me-say');
     this.hintLine = find('.hint');
     this.coachLine = find('.coach');
     this.encounterChip = find('.enc');
@@ -160,7 +220,7 @@ export class MarginStageView implements StageView {
 
   /** 창 크기가 바뀌었습니다. 여백에 맞춰 자리와 크기를 다시 잡습니다. */
   place(layout: StageLayout): void {
-    const resized = layout.grown !== this.layout.grown;
+    const resized = layout.grown !== this.layout.grown || this.full;
     this.layout = layout;
     this.applySize();
     if (resized) this.table.resize();
@@ -168,6 +228,7 @@ export class MarginStageView implements StageView {
 
   remove(): void {
     clearTimeout(this.hintTimer);
+    this.listenKeys(false);
     this.table.dispose();
     this.host.remove();
   }
@@ -188,8 +249,8 @@ export class MarginStageView implements StageView {
 
   /* ---------- StageController가 부르는 것 ---------- */
 
-  setDice(count: 1 | 2): void {
-    this.table.setDice(count);
+  setLineup(sides: DieSide[]): void {
+    this.table.setLineup(sides.length > 0 ? sides : ['me']);
   }
 
   setGrown(grown: boolean): void {
@@ -197,6 +258,31 @@ export class MarginStageView implements StageView {
     this.grown = grown;
     this.applySize();
     this.syncCoach();
+  }
+
+  setFull(full: boolean): void {
+    if (full === this.full) return;
+    this.full = full;
+    if (full) {
+      // 말풍선은 띄우는 순간의 글로 채우고, 떠 있는 동안에는 바꾸지 않습니다. 지문이 붙어 글이 바뀌어도 흔들리지 않습니다.
+      this.fillSays(this.state?.scene ?? null);
+    } else {
+      // 닫힐 때는 판이 원래 자리로 미끄러져 돌아가지 않고 바로 놓입니다.
+      this.root.dataset.snap = 'true';
+    }
+    this.root.dataset.full = String(full);
+    this.host.dataset.full = String(full);
+    this.applySize();
+    this.table.setView(full ? 'full' : 'margin');
+    this.table.resize();
+    this.listenKeys(full);
+    this.syncCoach();
+    if (!full) {
+      void this.root.offsetWidth;
+      const win = this.doc.defaultView;
+      const later = (fn: () => void) => (win?.requestAnimationFrame ? win.requestAnimationFrame(fn) : setTimeout(fn, 16));
+      later(() => later(() => !this.full && delete this.root.dataset.snap));
+    }
   }
 
   kick(combo: number): void {
@@ -207,9 +293,7 @@ export class MarginStageView implements StageView {
 
   async settle(roll: StageRoll): Promise<void> {
     this.settling = roll;
-    // 성공 쪽이면 테두리 선이, 실패 쪽이면 천이 짧게 반응합니다. 1과 12는 따로 큰 연출이 있습니다.
-    const tone = roll.answerId.startsWith('yes') ? 'good' : 'bad';
-    await this.table.settle({ faces: roll.faces, chosen: roll.chosen, tone });
+    await this.table.settle(tableRoll(roll, true));
     // 굴림을 건너뛰었거나 움직임 줄이기 설정이어도 결과는 반드시 띄웁니다.
     this.showResult(roll, true);
     this.settling = null;
@@ -222,7 +306,7 @@ export class MarginStageView implements StageView {
 
   show(roll: StageRoll): void {
     if (this.shownId === roll.id) return;
-    this.table.show({ faces: roll.faces, chosen: roll.chosen });
+    this.table.show(tableRoll(roll, false));
     this.showResult(roll, false);
   }
 
@@ -230,6 +314,7 @@ export class MarginStageView implements StageView {
     if (this.shownId === null) return;
     this.shownId = null;
     this.caption.hidden = true;
+    for (const num of this.foeNums) num.hidden = true;
     this.table.clear();
     this.applyMark();
   }
@@ -265,6 +350,7 @@ export class MarginStageView implements StageView {
     this.state = state;
     this.renderEncounter(state);
     if (!state) return this.clearHint();
+    this.renderScene(state.scene);
     this.root.dataset.can = state.can;
     this.pad.title =
       state.can === 'blank' && state.encounter ? ENCOUNTER_COPY[state.encounter.kind].prompt + '.' : PAD_TIPS[state.can];
@@ -285,8 +371,8 @@ export class MarginStageView implements StageView {
 
     this.curse.hidden = !state.cursed;
     this.curse.title = state.bet
-      ? '건 운이 액운을 씻어요. 주사위 하나만 굴려요.'
-      : '액운이 붙었어요. 주사위 둘 가운데 낮은 눈을 써요. 이 굴림의 메시지를 보내면 사라져요.';
+      ? '건 운이 액운을 씻어요. 내 주사위와 상대 주사위를 하나씩만 굴려요.'
+      : '액운이 붙었어요. 상대가 주사위를 하나 더 굴려 높은 눈을 써요. 이 굴림의 메시지를 보내면 사라져요.';
     this.curse.setAttribute('aria-label', this.curse.title);
 
     this.journey.innerHTML = state.journey
@@ -302,6 +388,48 @@ export class MarginStageView implements StageView {
 
   /* ---------- 안에서 쓰는 것 ---------- */
 
+  /**
+   * 테마(배경 그림, 판의 재질, 강조색)와 두 인물 그림을 맞춥니다. 바뀐 것만 고칩니다.
+   * 그림은 판을 그리는 동안에만 읽고, 쉬는 동안에는 보이지 않을 뿐 미리 읽어 두어 장면이 바로 떠오르게 합니다.
+   */
+  private renderScene(scene: StageScene): void {
+    const look = lookOf(scene.theme);
+    const theme = (look === lookOf('default') ? 'default' : scene.theme) as ThemeId;
+    if (theme !== this.theme) {
+      this.theme = theme;
+      this.root.dataset.theme = theme;
+      this.root.dataset.bright = String(look.bright);
+      this.root.style.setProperty('--accent', look.accent);
+      this.tall.style.backgroundImage = look.tall ? cssUrl(this.assetUrl(look.tall)) : '';
+      this.wide.style.backgroundImage = look.wide ? cssUrl(this.assetUrl(look.wide)) : '';
+      this.table.setTheme(theme, this.assetUrl);
+    }
+    const foe = safePortrait(scene.foe.portrait);
+    if (foe !== this.foePortrait) {
+      this.foePortrait = foe;
+      for (const each of this.foeCards) setPortrait(each, foe);
+    }
+    const me = this.assetUrl(mePortraitFile(scene.me.portrait));
+    if (me !== this.mePortrait) {
+      this.mePortrait = me;
+      setPortrait(this.meCard, me);
+    }
+  }
+
+  /** 전체 화면의 두 말풍선을 채웁니다. 글이 없으면 말풍선을 두지 않습니다. */
+  private fillSays(scene: StageScene | null): void {
+    this.foeSay.hidden = !fillSay(this.foeSay.firstElementChild as HTMLElement, scene?.foe.line ?? '');
+    // 시도에 이미 지문이 붙어 있으면 걷어 내고 유저가 쓴 글만 보여 줍니다.
+    this.meSay.hidden = !fillSay(this.meSay.firstElementChild as HTMLElement, stripVerdicts(scene?.me.attempt ?? ''));
+  }
+
+  private listenKeys(on: boolean): void {
+    const win = this.doc.defaultView;
+    if (!win) return;
+    if (on) win.addEventListener('keydown', this.onKey, true);
+    else win.removeEventListener('keydown', this.onKey, true);
+  }
+
   private clearHint(): void {
     clearTimeout(this.hintTimer);
     this.hintLine.hidden = true;
@@ -315,7 +443,7 @@ export class MarginStageView implements StageView {
   private syncCoach(): void {
     const encounter = this.state?.encounter != null;
     this.encounterChip.hidden = !(encounter && this.hintLine.hidden);
-    this.coachLine.hidden = !(this.coach && this.state?.can === 'ok' && !this.grown && this.hintLine.hidden && !encounter);
+    this.coachLine.hidden = !(this.coach && this.state?.can === 'ok' && !this.grown && !this.full && this.hintLine.hidden && !encounter);
   }
 
   /**
@@ -364,13 +492,29 @@ export class MarginStageView implements StageView {
   private applySize(): void {
     const { layout } = this;
     const width = this.grown ? layout.grown : layout.rest;
+    const left = this.grown ? layout.grownLeft : PAD;
     this.host.style.setProperty('--left', layout.left + 'px');
     const style = this.root.style;
     style.setProperty('--full', layout.grown + 'px');
     style.setProperty('--w', width + 'px');
     style.setProperty('--k', String(width / layout.grown));
     style.setProperty('--pad-w', layout.rest + 'px');
+    style.setProperty('--bx', left + 'px');
+    style.setProperty('--gx', layout.grownLeft + 'px');
+    style.setProperty('--card', layout.card + 'px');
+    style.setProperty('--cap-x', left + width - 4 + 'px');
     this.root.dataset.grown = String(this.grown);
+    // 전체 화면의 자리는 창 전체에서 잽니다. 여백의 왼쪽 끝과 폭을 더하면 창의 폭입니다.
+    const full = fullLayoutFor({ width: layout.left + layout.width, height: layout.height });
+    style.setProperty('--vw', full.width + 'px');
+    style.setProperty('--card-f', full.card + 'px');
+    style.setProperty('--edge-x', full.edgeX + 'px');
+    style.setProperty('--edge-y', full.edgeY + 'px');
+    style.setProperty('--fx0', full.table.left + 'px');
+    style.setProperty('--fy0', full.table.top + 'px');
+    style.setProperty('--fw', full.table.width + 'px');
+    style.setProperty('--fh', full.table.height + 'px');
+    this.root.dataset.narrow = String(full.narrow);
   }
 
   private showResult(roll: StageRoll, fresh: boolean): void {
@@ -379,11 +523,18 @@ export class MarginStageView implements StageView {
     this.clearHint();
     this.applyMark();
     const answer = answerById(roll.answerId);
-    // 판정에 쓰인 눈을 크게, 등급 이름을 그 아래에 적습니다. 주사위가 둘이면 두 눈은 설명(title)과 낭독에 남깁니다.
-    const pair = roll.faces.length > 1 ? '주사위 둘: ' + roll.faces.join(', ') + ' 가운데 ' + roll.final : '';
-    (this.caption.querySelector('b') as HTMLElement).textContent = String(roll.final);
-    (this.caption.querySelector('span') as HTMLElement).textContent = answer.name;
-    this.caption.title = pair;
+    const duel = roll.foeFinal !== null;
+    // 내 눈을 크게, 등급 이름을 그 아래에 적습니다. 맞굴림이면 상대의 눈은 상대 그림 가까이에 크게 둡니다.
+    this.meNum.textContent = String(roll.final);
+    this.vs.textContent = duel ? '상대 ' + roll.foeFinal + ' · ' : '';
+    this.word.textContent = answer.name;
+    for (const num of this.foeNums) {
+      num.textContent = duel ? String(roll.foeFinal) : '';
+      num.hidden = !duel;
+    }
+    const said = resultText(roll);
+    this.caption.title = said;
+    this.caption.setAttribute('aria-label', said);
     this.caption.dataset.tier = roll.answerId;
     this.caption.hidden = false;
     if (!fresh) {
@@ -391,15 +542,108 @@ export class MarginStageView implements StageView {
       return;
     }
     retrigger(this.caption, 'fresh', 'true');
-    this.live.textContent = '주사위 ' + roll.final + ', ' + answer.name + (pair ? ' (' + pair + ')' : '');
-    this.sound.settle(roll.final);
-    // 12는 금빛이 한 번 번지고, 1은 번지는 대신 판이 짧게 흔들립니다.
-    if (roll.final === 12) retrigger(this.flash, 'kind', 'crit');
-    if (roll.final === 1) {
+    this.live.textContent = said;
+    // 대성공과 대실패의 소리와 빛은 눈이 아니라 등급으로 정합니다. 맞굴림에서는 12가 나와도 대성공이 아닐 수 있습니다.
+    this.sound.settle(roll.answerId === 'yes-and' ? 12 : roll.answerId === 'no-and' ? 1 : Math.min(11, Math.max(2, roll.final)));
+    if (roll.answerId === 'yes-and') retrigger(this.flash, 'kind', 'crit');
+    if (roll.answerId === 'no-and') {
       retrigger(this.flash, 'kind', 'fumble');
       retrigger(this.board, 'nudge', 'true');
     }
   }
+}
+
+/** 판에 넘기는 굴림. 성공 쪽이면 테두리 선이, 실패 쪽이면 천이 짧게 반응합니다. 대성공과 대실패는 등급으로 따로 큰 연출이 있습니다. */
+function tableRoll(roll: StageRoll, withTone: boolean): TableRoll {
+  return {
+    faces: roll.faces,
+    chosen: roll.chosen,
+    sides: roll.sides,
+    foeChosen: roll.foeChosen,
+    grade: roll.answerId,
+    ...(withTone ? { tone: roll.answerId.startsWith('yes') ? ('good' as const) : ('bad' as const) } : {}),
+  };
+}
+
+/**
+ * 결과를 한 문장으로 적습니다. 화면 낭독기와 결과 글자의 설명에 씁니다.
+ * 맞굴림이면 "상대 5, 나 9, 성공", 상대가 없는 예전 기록이면 "주사위 9, 성공"입니다. 한쪽에 주사위가 둘이면 두 눈을 덧붙입니다.
+ */
+export function resultText(roll: StageRoll): string {
+  const name = answerById(roll.answerId).name;
+  const of = (side: 'foe' | 'me') => roll.faces.filter((_, i) => (roll.sides[i] ?? 'me') === side);
+  const mine = of('me');
+  if (roll.foeFinal === null) {
+    const pair = roll.faces.length > 1 ? ' (주사위 둘: ' + roll.faces.join(', ') + ' 가운데 ' + roll.final + ')' : '';
+    return '주사위 ' + roll.final + ', ' + name + pair;
+  }
+  const foes = of('foe');
+  const notes: string[] = [];
+  if (foes.length > 1) notes.push('상대 주사위 ' + foes.join(', ') + ' 가운데 ' + roll.foeFinal);
+  if (mine.length > 1) notes.push('내 주사위 ' + mine.join(', ') + ' 가운데 ' + roll.final);
+  return '상대 ' + roll.foeFinal + ', 나 ' + roll.final + ', ' + name + (notes.length ? ' (' + notes.join(', ') + ')' : '');
+}
+
+/**
+ * 말풍선 하나를 채웁니다. 별표로 감싼 행동 지문은 별표를 떼고 기울여(em) 넣습니다. 글은 모두 textContent로 넣습니다.
+ * 넣을 글이 없으면 false를 돌려줍니다.
+ */
+export function fillSay(el: HTMLElement, text: string): boolean {
+  el.replaceChildren();
+  const doc = el.ownerDocument;
+  const parts = text.trim().split(/\*([^*]+)\*/);
+  parts.forEach((part, i) => {
+    const clean = part.replace(/\*/g, '');
+    if (!clean.trim()) {
+      if (clean && el.childNodes.length) el.append(doc.createTextNode(' '));
+      return;
+    }
+    if (i % 2 === 1) {
+      const em = doc.createElement('em');
+      em.textContent = clean.trim();
+      el.append(em);
+    } else {
+      el.append(doc.createTextNode(clean));
+    }
+  });
+  return (el.textContent ?? '').trim() !== '';
+}
+
+/** 상대 그림의 주소는 http와 https만 받습니다. 그 밖의 것은 그림이 없는 것으로 봅니다. */
+export function safePortrait(url: string | null | undefined): string | null {
+  if (!url) return null;
+  try {
+    const parsed = new URL(url);
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:' ? parsed.href : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * 인물 그림을 넣습니다. 다 읽을 때까지와 읽지 못했을 때는 사람 윤곽을 보여 줍니다.
+ * 상대 그림은 채팅 프레임(다른 출처) 안의 그림이라 바깥 페이지에서 읽히지 않을 수 있습니다. 그때도 자리는 비지 않습니다.
+ */
+function setPortrait(figure: HTMLElement, src: string | null): void {
+  const img = figure.querySelector('img') as HTMLImageElement;
+  figure.dataset.empty = 'true';
+  img.onload = null;
+  img.onerror = null;
+  if (!src) {
+    img.removeAttribute('src');
+    return;
+  }
+  img.onload = () => {
+    if (img.getAttribute('src') === src) figure.dataset.empty = String(img.naturalWidth === 0);
+  };
+  img.onerror = () => {
+    figure.dataset.empty = 'true';
+  };
+  img.setAttribute('src', src);
+}
+
+function cssUrl(url: string): string {
+  return 'url("' + url.replace(/["\\\n]/g, '') + '")';
 }
 
 function luckTip(state: StageState): string {
@@ -407,8 +651,8 @@ function luckTip(state: StageState): string {
   if (state.luck < 1) return '운이 없어요. 아까운 실패나 대성공이 나온 메시지를 보내면 하나 얻어요.';
   if (state.cursed) return state.bet ? '운으로 액운을 씻어요. 눌러서 취소해요.' : '운 하나로 액운을 씻어요.';
   return state.bet
-    ? '운을 걸었어요. 주사위 둘 가운데 높은 눈을 써요. 눌러서 취소해요.'
-    : '운 하나를 걸면 주사위를 하나 더 굴려 높은 눈을 써요.';
+    ? '운을 걸었어요. 내 주사위를 하나 더 굴려 높은 눈을 써요. 눌러서 취소해요.'
+    : '운 하나를 걸면 내 주사위를 하나 더 굴려 높은 눈을 써요.';
 }
 
 /** 같은 애니메이션을 처음부터 다시 틉니다. */

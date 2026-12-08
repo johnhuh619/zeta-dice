@@ -1,5 +1,5 @@
 // dist/manifest.json이 유효한지, 매니페스트가 가리키는 파일이 모두 dist 안에 있는지 확인합니다.
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
 const dist = 'dist';
@@ -35,8 +35,27 @@ if (popup && existsSync(join(dist, popup))) {
 }
 for (const file of files) {
   if (!file) continue;
+  // themes/* 처럼 폴더 전체를 여는 항목은 그 폴더에 파일이 있는지 봅니다.
+  if (file.endsWith('/*')) {
+    const dir = join(dist, file.slice(0, -2));
+    expect(existsSync(dir) && readdirSync(dir).length > 0, `매니페스트가 가리키는 폴더가 비어 있어요: ${file}`);
+    continue;
+  }
   expect(existsSync(join(dist, file)), `매니페스트가 가리키는 파일이 없어요: ${file}`);
 }
+
+// 테마 그림: 묶음 파일이 부르는 그림 이름(bg-, bgw-, tx-, pt-default-)이 모두 dist/themes/에 있는지 봅니다.
+// 그림은 판을 그릴 때 익스텐션 안에서만 읽으므로 바깥으로 나가는 요청이 아닙니다. 묶음이 너무 커지지 않았는지도 봅니다.
+const themeDir = join(dist, 'themes');
+const named = new Set();
+for (const file of ['page.js', 'stage.js']) {
+  const code = readFileSync(join(dist, file), 'utf8');
+  for (const [, name] of code.matchAll(/["'`]((?:bgw?|tx|pt-default)-[a-z]+\.webp)["'`]/g)) named.add(name);
+}
+expect(named.size > 0, '묶음 파일에서 테마 그림의 이름을 찾지 못했어요');
+for (const name of named) expect(existsSync(join(themeDir, name)), `테마 그림이 없어요: themes/${name}`);
+const themeBytes = existsSync(themeDir) ? readdirSync(themeDir).reduce((sum, name) => sum + statSync(join(themeDir, name)).size, 0) : 0;
+expect(themeBytes < 2_000_000, `테마 그림이 2MB를 넘어요(${themeBytes} 바이트)`);
 
 // 원격 코드나 외부 통신이 들어가지 않았는지 묶음 파일을 훑어봅니다.
 // 바깥으로 나가는 요청은 백그라운드의 인카운터 판단 하나뿐이어야 합니다(유저가 켜고 키를 넣었을 때만 나갑니다).
