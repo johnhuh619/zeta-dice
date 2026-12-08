@@ -7,19 +7,29 @@ import { isUserMessage } from '../src/zeta/selectors';
 import { loadSnapshot } from './dom-fixture';
 
 const AVATAR = '<button type="button"><img width="32" height="32" alt="" src=""></button>';
-const userItem = (index: number, text: string) =>
-  '<div data-index="' + index + '" data-key="message-u' + index + '"><div><div><span>유저</span><div><p>' + text + '</p></div></div>' + AVATAR + '</div></div>';
+/** 내 메시지. 실제 제타처럼, 꾸밈이 없는 글은 문단 없이 놓이고 지문이 든 글은 문단에 놓입니다. */
+const userItem = (index: number, text: string, key = 'message-u' + index) =>
+  '<div data-index="' + index + '" data-key="' + key + '"><div><div><span>유저</span><div>' +
+  (text.includes('[') ? '<p>' + text + '</p>' : '<div>' + text + '</div>') +
+  '</div></div>' + AVATAR + '</div></div>';
 /** 캐릭터의 답변. speech가 없으면 서술만 있는 말풍선이고, 프로필 이미지도 없습니다. */
 const replyItem = (index: number, key: string, narration: string, speech = '') =>
   '<div data-index="' + index + '" data-key="' + key + '"><div><div><p><em>' + narration + '</em></p></div>' +
   (speech ? '<div>' + AVATAR + '<div><span>캐릭터</span><div><p>' + speech + '</p></div></div></div>' : '') +
   '</div></div>';
+const PAGE = '<div id="list"></div><button type="button" data-testid="chat-send-button"></button>';
 
 const list = () => document.querySelector('#list') as HTMLElement;
 const add = (html: string) => list().insertAdjacentHTML('beforeend', html);
 const replace = (index: number, html: string) => {
   list().querySelector('[data-index="' + index + '"]')?.remove();
   add(html);
+};
+/** 실제 제타는 답변을 받는 동안 전송 버튼을 비활성으로 둡니다. */
+const setGenerating = (on: boolean) => ((document.querySelector('[data-testid="chat-send-button"]') as HTMLButtonElement).disabled = on);
+const tailKey = () => {
+  const tail = readTail(document);
+  return tail.kind === 'character' ? tail.turn.tailKey : '';
 };
 
 const CLASH: JudgeScores = { q1: 0.92, q2: 0.1, q3: 0.8, q4: 0.2 };
@@ -52,18 +62,23 @@ async function enter(watch: EncounterWatch): Promise<void> {
   await watch.setRoom('room-1');
 }
 
-/** 유저가 보낸 뒤 캐릭터의 답변이 생성되다가 저장되는 흐름을 흉내 냅니다. */
+/**
+ * 유저가 보낸 뒤 캐릭터의 답변을 받는 흐름을 실제 제타대로 흉내 냅니다.
+ * 받는 동안에는 전송 버튼이 비활성이고, 답변의 data-key는 다 받은 뒤에도 local-reply-N으로 남습니다.
+ */
 async function replyArrives(watch: EncounterWatch, index: number, narration: string, speech: string): Promise<void> {
+  setGenerating(true);
   add(replyItem(index, 'local-reply-' + index, narration));
   watch.observe();
-  replace(index, replyItem(index, 'message-r' + index, narration, speech));
+  replace(index, replyItem(index, 'local-reply-' + index, narration, speech));
+  setGenerating(false);
   watch.observe();
   await vi.advanceTimersByTimeAsync(SETTLE_MS + 10);
 }
 
 beforeEach(() => {
   vi.useFakeTimers();
-  document.body.innerHTML = '<div id="list"></div>';
+  document.body.innerHTML = PAGE;
   add(userItem(10, '오늘 뭐 해?'));
   add(replyItem(11, 'message-r11', '소파에 기대 하품을 한다.', '글쎄. 네가 정해.'));
 });
@@ -78,7 +93,7 @@ describe('마지막 말풍선 읽기', () => {
     const tail = readTail(document);
     expect(tail.kind).toBe('character');
     if (tail.kind !== 'character') return;
-    expect(tail.turn).toMatchObject({ id: '25', tailKey: 'local-reply-4', live: true });
+    expect(tail.turn.id).toBe('25');
     expect(tail.turn.text).toContain('냉장고 안은 처참했다');
     expect(tail.turn.text).toContain('이게 냉장고야 쓰레기통이야?');
     expect(tail.turn.text).not.toContain('판정');
@@ -93,7 +108,55 @@ describe('마지막 말풍선 읽기', () => {
 
   it('마지막이 내 메시지면 그 글을 돌려줘요', () => {
     add(userItem(12, '문을 연다'));
-    expect(readTail(document)).toEqual({ kind: 'user', index: 12, text: '문을 연다' });
+    expect(readTail(document)).toEqual({ kind: 'user', index: 12, text: '유저\n문을 연다' });
+    add(userItem(13, '문을 연다 ' + VERDICT_FAIL));
+    expect(readTail(document)).toEqual({ kind: 'user', index: 13, text: '문을 연다 ' + VERDICT_FAIL });
+  });
+
+  it('문단이 없는 내 메시지를 캐릭터의 답변으로 읽지 않아요', () => {
+    // 실제 제타에서 꾸밈 없는 내 메시지가 캐릭터 쪽으로 읽혀, 앞 답변과 새 답변이 한 턴으로 묶인 적이 있습니다.
+    add(userItem(12, '응, 맞아.'));
+    add(replyItem(13, 'message-r13', '택시 안이 조용해졌다.', '...너 진짜.'));
+    const tail = readTail(document);
+    expect(tail.kind === 'character' && tail.turn.id).toBe('13');
+    expect(tail.kind === 'character' && tail.turn.text).toBe('택시 안이 조용해졌다.\n...너 진짜.');
+  });
+
+  it('답변의 data-key가 바뀌어도 번호와 글이 같으면 같은 답변으로 봐요', () => {
+    // 실제 제타에서 방금 받은 답변은 local-reply-N이고, 새로고침하면 message-...가 됩니다.
+    add(userItem(12, '문을 연다'));
+    add(replyItem(13, 'local-reply-7', '문 너머는 캄캄했다.', '거기 누구야.'));
+    const before = tailKey();
+    replace(13, replyItem(13, 'message-MESSAGE-99', '문 너머는 캄캄했다.', '거기 누구야.'));
+    expect(tailKey()).toBe(before);
+    replace(13, replyItem(13, 'message-MESSAGE-99', '문 너머는 환했다.', '거기 누구야.'));
+    expect(tailKey()).not.toBe(before);
+  });
+
+  it('전송 버튼이 비활성이거나 내 메시지가 아직 저장 전이면 받는 중으로 봐요', () => {
+    add(userItem(12, '문을 연다', 'pending-u12'));
+    add(replyItem(13, 'local-reply-7', '문 너머는'));
+    const generating = () => {
+      const tail = readTail(document);
+      return tail.kind === 'character' && tail.turn.generating;
+    };
+    expect(generating()).toBe(true);
+    replace(12, userItem(12, '문을 연다'));
+    expect(generating()).toBe(false);
+    setGenerating(true);
+    expect(generating()).toBe(true);
+  });
+
+  it('인물이 여럿인 답변도 캐릭터 쪽으로 봐요', () => {
+    add(userItem(12, '길을 열라고 한다'));
+    add(
+      '<div data-index="13" data-key="message-r13"><div><div><p><em>옥상에 바람이 분다.</em></p></div>' +
+      '<div>' + AVATAR + '<div><span>이시아</span><div><p>순순히 얘기 좀 할까?</p></div></div></div>' +
+      '<div><p><em>급수탑 위의 남자가 일어섰다.</em></p></div>' +
+      '<div>' + AVATAR + '<div><span>이든</span><div><p>내려와.</p></div></div></div></div></div>',
+    );
+    const tail = readTail(document);
+    expect(tail.kind === 'character' && tail.turn.text.split('\n')).toEqual(['옥상에 바람이 분다.', '순순히 얘기 좀 할까?', '급수탑 위의 남자가 일어섰다.', '내려와.']);
   });
 
   it('내 메시지 뒤에 이어진 답변 여러 개를 한 턴으로 묶어요', () => {
@@ -101,7 +164,7 @@ describe('마지막 말풍선 읽기', () => {
     add(replyItem(13, 'message-r13', '문 너머는 캄캄했다.'));
     add(replyItem(14, 'message-r14', '누군가 숨을 죽인다.', '거기 누구야.'));
     const tail = readTail(document);
-    expect(tail.kind === 'character' && tail.turn).toMatchObject({ id: '13', tailKey: 'message-r14', live: false });
+    expect(tail.kind === 'character' && tail.turn).toMatchObject({ id: '13', generating: false });
     expect(tail.kind === 'character' && tail.turn.text.split('\n')).toHaveLength(3);
   });
 });
@@ -113,7 +176,7 @@ describe('답변이 도착했을 때', () => {
     add(userItem(12, '택시에서 내리자고 한다'));
     await replyArrives(watch, 13, '다은이 눈을 가늘게 뜬다.', '사기꾼 패턴 아니야? 택시 세워달라고 할까?');
     expect(asked).toEqual(['다은이 눈을 가늘게 뜬다.\n사기꾼 패턴 아니야? 택시 세워달라고 할까?']);
-    expect(watch.current()).toMatchObject({ kind: 'clash', tailKey: 'message-r13', raisedAt: 5000 });
+    expect(watch.current()).toMatchObject({ kind: 'clash', tailKey: tailKey(), raisedAt: 5000 });
     expect(saved()?.active?.kind).toBe('clash');
   });
 
@@ -126,14 +189,43 @@ describe('답변이 도착했을 때', () => {
     expect(watch.current()).toBeNull();
   });
 
-  it('생성 중에는 묻지 않아요', async () => {
+  it('받는 중에는 묻지 않고, 다 받으면 그때 한 번 물어요', async () => {
     const { watch, asked } = setup();
     await enter(watch);
-    add(userItem(12, '문을 연다'));
+    add(userItem(12, '문을 연다', 'pending-u12'));
+    setGenerating(true);
     add(replyItem(13, 'local-reply-13', '문 너머는'));
     watch.observe();
     await vi.advanceTimersByTimeAsync(SETTLE_MS * 3);
     expect(asked).toEqual([]);
+    // 전송 버튼은 풀렸지만 내 메시지가 아직 저장 전입니다.
+    setGenerating(false);
+    watch.observe();
+    await vi.advanceTimersByTimeAsync(SETTLE_MS * 3);
+    expect(asked).toEqual([]);
+    replace(12, userItem(12, '문을 연다'));
+    replace(13, replyItem(13, 'local-reply-13', '문 너머는 캄캄했다.', '거기 누구야.'));
+    watch.observe();
+    await vi.advanceTimersByTimeAsync(SETTLE_MS + 10);
+    expect(asked).toEqual(['문 너머는 캄캄했다.' + '\n' + '거기 누구야.']);
+  });
+
+  it('다 받은 뒤에도 글이 바뀌면 멈출 때까지 기다려요', async () => {
+    const { watch, asked } = setup();
+    await enter(watch);
+    add(userItem(12, '문을 연다'));
+    setGenerating(true);
+    add(replyItem(13, 'local-reply-13', '문 너머는'));
+    watch.observe();
+    setGenerating(false);
+    watch.observe();
+    await vi.advanceTimersByTimeAsync(SETTLE_MS - 100);
+    replace(13, replyItem(13, 'local-reply-13', '문 너머는 캄캄했다.', '거기 누구야.'));
+    await vi.advanceTimersByTimeAsync(200);
+    expect(asked).toEqual([]);
+    await vi.advanceTimersByTimeAsync(SETTLE_MS);
+    expect(asked).toHaveLength(1);
+    expect(asked[0]).toContain('거기 누구야.');
   });
 
   it('꺼져 있으면 아무것도 보내지 않아요', async () => {
@@ -156,7 +248,7 @@ describe('답변이 도착했을 때', () => {
 
   it('승부처가 아니거나 답을 얻지 못하면 띄우지 않아요', async () => {
     for (const scores of [CALM, null]) {
-      document.body.innerHTML = '<div id="list"></div>';
+      document.body.innerHTML = PAGE;
       const { watch, asked } = setup({ scores });
       await enter(watch);
       add(userItem(12, '저녁 뭐 먹을래'));
@@ -245,23 +337,24 @@ describe('인카운터가 떠 있을 때', () => {
 });
 
 describe('새로고침 뒤', () => {
-  const stored = (tailKey: string): EncounterState => ({
+  /** 마지막 답변(11번)에 떠 있던 인카운터가 저장돼 있는 상태 */
+  const stored = (key: string): EncounterState => ({
     ...emptyEncounter(),
     recent: [true],
     rest: 1,
-    active: { id: 'e1', kind: 'crisis', turnId: '11', tailKey, raisedAt: 100 },
-    lastTurn: { id: '11', tailKey, rested: false },
+    active: { id: 'e1', kind: 'crisis', turnId: '11', tailKey: key, raisedAt: 100 },
+    lastTurn: { id: '11', tailKey: key, rested: false },
   });
 
   it('같은 답변이 마지막에 있으면 인카운터를 되살려요', async () => {
-    const { watch, asked } = setup({ stored: stored('message-r11') });
+    const { watch, asked } = setup({ stored: stored(tailKey()) });
     await enter(watch);
     expect(watch.current()).toMatchObject({ id: 'e1', kind: 'crisis' });
     expect(asked).toEqual([]);
   });
 
   it('마지막 답변이 달라졌으면 조용히 거둬요', async () => {
-    const { watch, saved } = setup({ stored: stored('message-old') });
+    const { watch, saved } = setup({ stored: stored('11:old') });
     await enter(watch);
     expect(watch.current()).toBeNull();
     expect(saved()).toMatchObject({ active: null, ignored: 0, rest: 1 });

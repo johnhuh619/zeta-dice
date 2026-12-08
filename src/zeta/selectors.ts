@@ -19,7 +19,11 @@ export const ZETA = {
   avatarImage: 'button img',
 } as const;
 
-/** 저장이 끝난 메시지의 data-key 접두사. 생성 중인 답변은 local-reply-N입니다. */
+/**
+ * 저장이 끝난 메시지의 data-key 접두사.
+ * 실제 제타에서 방금 보낸 내 메시지는 답변을 다 받을 때까지 pending-...이다가 message-...로 바뀝니다.
+ * 방금 받은 답변은 다 받은 뒤에도 local-reply-N으로 남고, 새로고침하면 message-...가 됩니다(2026-12-09에 확인).
+ */
 export const SAVED_MESSAGE_KEY_PREFIX = 'message-';
 
 /** 익스텐션이 화면에 붙이는 요소 */
@@ -83,22 +87,46 @@ export function isCharacterMessage(item: Element): boolean {
 }
 
 /**
- * 내 메시지인지 판단합니다. 내 메시지는 글 문단 뒤에 프로필 이미지가 옵니다.
- * 인카운터는 "캐릭터 쪽의 글"을 읽어야 하는데, 서술만 있는 답변에는 프로필 이미지가 없습니다.
- * 그래서 isCharacterMessage의 반대가 아니라 이 함수로 내 메시지를 가려내고, 나머지를 캐릭터 쪽으로 봅니다.
+ * 내 메시지인지 판단합니다. 내 메시지는 닉네임과 글이 먼저 오고 프로필 이미지가 맨 끝에 옵니다.
+ * 그래서 "프로필 이미지 뒤에 글이 더 없으면 내 메시지"로 봅니다.
+ *
+ * 문단(p)으로 가리지 않는 까닭: 실제 제타에서 꾸밈 없는 내 메시지("응, 맞아.")에는 문단 요소가 없었습니다
+ * (2026-12-09에 확인). 그리고 서술만 있는 캐릭터의 답변에는 프로필 이미지가 없습니다.
+ * 인카운터는 캐릭터 쪽의 글만 읽어야 하므로, isCharacterMessage의 반대가 아니라 이 함수로 내 메시지를 가려냅니다.
  */
 export function isUserMessage(item: Element): boolean {
   const avatar = item.querySelector(ZETA.avatarImage);
-  const paragraphs = item.querySelectorAll('p');
-  const lastParagraph = paragraphs[paragraphs.length - 1];
-  if (!avatar || !lastParagraph) return false;
-  return Boolean(lastParagraph.compareDocumentPosition(avatar) & Node.DOCUMENT_POSITION_FOLLOWING);
+  if (!avatar) return false;
+  const button = avatar.closest('button') ?? avatar;
+  let textBefore = false;
+  for (const node of textNodes(item)) {
+    const position = button.compareDocumentPosition(node);
+    if (position & Node.DOCUMENT_POSITION_CONTAINED_BY) continue;
+    if (position & Node.DOCUMENT_POSITION_FOLLOWING) return false;
+    textBefore = true;
+  }
+  return textBefore;
 }
 
-/** 말풍선의 글을 문단마다 한 줄로 읽습니다. 버튼이나 닉네임 같은 글은 넣지 않습니다. */
+/**
+ * 말풍선의 글을 읽습니다. 문단이 있으면 문단마다 한 줄로 읽고(닉네임 같은 글은 빠집니다),
+ * 문단이 없는 말풍선은 버튼 밖의 글을 모두 읽습니다.
+ */
 export function messageText(item: Element): string {
-  return [...item.querySelectorAll('p')]
-    .map((p) => (p.textContent ?? '').trim())
-    .filter(Boolean)
+  const paragraphs = [...item.querySelectorAll('p')].map((p) => (p.textContent ?? '').trim()).filter(Boolean);
+  if (paragraphs.length > 0) return paragraphs.join('\n');
+  return textNodes(item)
+    .filter((node) => !node.parentElement?.closest('button'))
+    .map((node) => (node.nodeValue ?? '').trim())
     .join('\n');
+}
+
+/** 요소 안의 비어 있지 않은 글 노드를 문서 순서대로 돌려줍니다. */
+function textNodes(root: Element): Text[] {
+  const walker = root.ownerDocument.createTreeWalker(root, 4 /* NodeFilter.SHOW_TEXT */);
+  const nodes: Text[] = [];
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    if ((node.nodeValue ?? '').trim() !== '') nodes.push(node as Text);
+  }
+  return nodes;
 }

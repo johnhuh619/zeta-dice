@@ -432,13 +432,33 @@
   }
   function isUserMessage(item) {
     const avatar = item.querySelector(ZETA.avatarImage);
-    const paragraphs = item.querySelectorAll("p");
-    const lastParagraph = paragraphs[paragraphs.length - 1];
-    if (!avatar || !lastParagraph) return false;
-    return Boolean(lastParagraph.compareDocumentPosition(avatar) & Node.DOCUMENT_POSITION_FOLLOWING);
+    if (!avatar) return false;
+    const button = avatar.closest("button") ?? avatar;
+    let textBefore = false;
+    for (const node of textNodes(item)) {
+      const position = button.compareDocumentPosition(node);
+      if (position & Node.DOCUMENT_POSITION_CONTAINED_BY) continue;
+      if (position & Node.DOCUMENT_POSITION_FOLLOWING) return false;
+      textBefore = true;
+    }
+    return textBefore;
   }
   function messageText(item) {
-    return [...item.querySelectorAll("p")].map((p) => (p.textContent ?? "").trim()).filter(Boolean).join("\n");
+    const paragraphs = [...item.querySelectorAll("p")].map((p) => (p.textContent ?? "").trim()).filter(Boolean);
+    if (paragraphs.length > 0) return paragraphs.join("\n");
+    return textNodes(item).filter((node) => !node.parentElement?.closest("button")).map((node) => (node.nodeValue ?? "").trim()).join("\n");
+  }
+  function textNodes(root) {
+    const walker = root.ownerDocument.createTreeWalker(
+      root,
+      4
+      /* NodeFilter.SHOW_TEXT */
+    );
+    const nodes = [];
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      if ((node.nodeValue ?? "").trim() !== "") nodes.push(node);
+    }
+    return nodes;
   }
 
   // src/frame/badges.ts
@@ -758,23 +778,41 @@ button[data-encounter="chance"] { --enc: #987dff; }
     if (!last) return { kind: "empty" };
     if (isUserMessage(last)) return { kind: "user", index: messageIndex(last), text: messageText(last) };
     const group = [];
+    let asked = null;
     for (let i = items.length - 1; i >= 0; i--) {
       const item = items[i];
       const next = group[0];
-      if (isUserMessage(item) || next && messageIndex(next) - messageIndex(item) !== 1) break;
+      if (isUserMessage(item)) {
+        asked = item;
+        break;
+      }
+      if (next && messageIndex(next) - messageIndex(item) !== 1) break;
       group.unshift(item);
     }
     const first = group[0];
+    const text = group.map(messageText).filter(Boolean).join("\n");
     return {
       kind: "character",
       index: messageIndex(last),
       turn: {
         id: String(messageIndex(first)),
-        tailKey: messageKey(last),
-        text: group.map(messageText).filter(Boolean).join("\n"),
-        live: group.some((item) => !isSavedMessageKey(messageKey(item)))
+        tailKey: signature(messageIndex(last), text),
+        text,
+        generating: isGenerating(doc, asked)
       }
     };
+  }
+  function isGenerating(doc, asked) {
+    if (findSendButton(doc)?.disabled) return true;
+    return asked !== null && !isSavedMessageKey(messageKey(asked));
+  }
+  function signature(index, text) {
+    let hash = 2166136261;
+    for (let i = 0; i < text.length; i++) {
+      hash ^= text.charCodeAt(i);
+      hash = Math.imul(hash, 16777619);
+    }
+    return index + ":" + (hash >>> 0).toString(36);
   }
   var EncounterWatch = class {
     constructor(host) {
@@ -786,12 +824,12 @@ button[data-encounter="chance"] { --enc: #987dff; }
     state = emptyEncounter();
     /** 방의 상태를 다 읽기 전에는 화면을 보지 않습니다. */
     loaded = false;
-    /** 생성 중인 모습을 본 턴. 방에 들어왔을 때 이미 있던 답변은 묻지 않습니다. */
+    /** 받는 중인 모습을 본 턴. 방에 들어왔을 때 이미 있던 답변은 묻지 않습니다. */
     liveTurnId = null;
-    /** 다 나온 것처럼 보여 기다리는 중인 답변 */
+    /** 다 받은 것처럼 보여, 잠시 그대로인지 기다리는 중인 답변(TurnView.tailKey) */
     candidate = null;
     timer;
-    /** 판단을 기다리는 중인 답변의 data-key */
+    /** 판단을 기다리는 중인 답변(TurnView.tailKey) */
     asking = null;
     /** 떠 있는 인카운터의 답변이 지금 화면의 마지막 답변인지 */
     onScreen = false;
@@ -837,14 +875,14 @@ button[data-encounter="chance"] { --enc: #987dff; }
       this.followActive(tail);
       if (tail.kind !== "character") return this.clearCandidate();
       const turn = tail.turn;
-      if (turn.live) {
+      if (turn.generating) {
         this.liveTurnId = turn.id;
         return this.clearCandidate();
       }
       if (turn.id !== this.liveTurnId) return this.clearCandidate();
-      if (this.candidate?.tailKey === turn.tailKey && this.candidate.text === turn.text) return;
+      if (this.candidate === turn.tailKey) return;
       this.clearCandidate();
-      this.candidate = { tailKey: turn.tailKey, text: turn.text };
+      this.candidate = turn.tailKey;
       this.timer = setTimeout(() => this.settle(), SETTLE_MS);
     }
     /** 유저가 메시지를 보냈습니다. 떠 있던 인카운터는 여기서 끝납니다. */
@@ -875,7 +913,7 @@ button[data-encounter="chance"] { --enc: #987dff; }
         }
         return;
       }
-      if (tail.turn.live) {
+      if (tail.turn.generating) {
         if (this.onScreen) {
           this.onScreen = false;
           this.host.changed();
@@ -891,7 +929,7 @@ button[data-encounter="chance"] { --enc: #987dff; }
       const tail = readTail(this.host.doc);
       if (!waited || !roomId || !this.enabled || tail.kind !== "character") return;
       const turn = tail.turn;
-      if (turn.live || turn.tailKey !== waited.tailKey || turn.text !== waited.text) return this.observe();
+      if (turn.generating || turn.tailKey !== waited) return this.observe();
       const begun = beginTurn(this.state, { id: turn.id, tailKey: turn.tailKey });
       if (begun.state !== this.state) {
         this.state = begun.state;

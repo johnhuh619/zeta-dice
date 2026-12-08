@@ -19,6 +19,8 @@ const state = {
   appValue: '',
   inputMode: 'all' as InputMode,
   disabled: false,
+  /** 캐릭터의 답변을 받는 중인지. 실제 제타처럼 그동안에는 전송 버튼이 비활성입니다. */
+  generating: false,
   composing: false,
   nextIndex: 26,
   nextReply: 5,
@@ -108,16 +110,21 @@ function send(): void {
   updateComposer();
   appendMessage({ role: 'user', key: `message-MESSAGE-h${Date.now()}`, index: state.nextIndex++, text });
 
-  // 캐릭터 답변: 생성 중에는 local-reply-N, 저장된 뒤에는 message-MESSAGE-...로 키가 바뀝니다.
+  // 캐릭터 답변. 실제 제타에서 본 대로(2026-12-09) 받는 동안에는 전송 버튼이 비활성이고,
+  // 답변의 data-key는 다 받은 뒤에도 local-reply-N으로 남습니다(새로고침해야 message-...가 됩니다).
+  // 실제 제타는 내 메시지의 키도 다 받을 때까지 pending-...으로 두지만, 여기서는 바로 저장된 것으로 둡니다.
+  state.generating = true;
+  updateComposer();
   setTimeout(() => {
     const replyNo = state.nextReply++;
     const reply: AiMessage = { role: 'ai', key: `local-reply-${replyNo}`, index: state.nextIndex++, narration: '캐릭터가 잠시 생각에 잠긴다.', speech: [] };
     const item = appendMessage(reply);
     setTimeout(() => {
-      reply.key = `message-MESSAGE-r${Date.now()}`;
       reply.speech = ['...그래, 알았어.'];
       const fresh = buildItem(reply);
       item.replaceWith(fresh);
+      state.generating = false;
+      updateComposer();
     }, 600);
   }, 500);
 }
@@ -188,7 +195,8 @@ function updateComposer(): void {
   const textarea = currentTextarea();
   const sendButton = document.querySelector<HTMLButtonElement>('[data-testid="chat-send-button"]');
   if (textarea) textarea.disabled = state.disabled;
-  if (sendButton) sendButton.disabled = state.disabled || state.appValue.trim() === '';
+  // 실제 제타의 전송 버튼은 입력창이 비어 있어도 활성이고, 답변을 받는 동안에만 비활성입니다.
+  if (sendButton) sendButton.disabled = state.disabled || state.generating;
   const out = document.querySelector('#app-value');
   if (out) out.textContent = state.appValue === '' ? '(비어 있음)' : state.appValue;
 }

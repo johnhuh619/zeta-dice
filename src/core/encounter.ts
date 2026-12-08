@@ -70,7 +70,7 @@ export interface ActiveEncounter {
   kind: EncounterKind;
   /** 이 인카운터를 부른 캐릭터 턴 */
   turnId: string;
-  /** 그 턴의 마지막 말풍선의 data-key. 새로고침 뒤에 같은 답변인지 볼 때 씁니다. */
+  /** 그 답변을 가리키는 값(마지막 말풍선의 번호와 글의 해시). 새로고침 뒤에 같은 답변인지 볼 때 씁니다. */
   tailKey: string;
   raisedAt: number;
 }

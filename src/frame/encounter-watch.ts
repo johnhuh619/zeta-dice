@@ -11,7 +11,7 @@ import {
 } from '../core/encounter';
 import { findVerdicts } from '../core/verdict';
 import type { ExtMessage, JudgeReply } from '../messages';
-import { isSavedMessageKey, isUserMessage, listMessageItems, messageIndex, messageKey, messageText } from '../zeta/selectors';
+import { findSendButton, isSavedMessageKey, isUserMessage, listMessageItems, messageIndex, messageKey, messageText } from '../zeta/selectors';
 
 /**
  * 캐릭터의 답변이 도착할 때마다 승부처인지 물어보고, 인카운터를 띄우거나 거두는 일을 맡습니다.
@@ -31,11 +31,15 @@ export const SETTLE_MS = 600;
 export interface TurnView {
   /** 턴의 첫 말풍선의 번호(data-index) */
   id: string;
-  /** 턴의 마지막 말풍선의 data-key */
+  /**
+   * 이 답변을 가리키는 값. 마지막 말풍선의 번호와 글의 해시로 만듭니다.
+   * 답변의 data-key는 쓰지 않습니다. 실제 제타에서 방금 받은 답변은 끝난 뒤에도 local-reply-N으로 남아 있다가
+   * 새로고침하면 message-...로 바뀌어서, 같은 답변인지 가리는 데 쓸 수 없었습니다(2026-12-09에 확인).
+   */
   tailKey: string;
   text: string;
-  /** 아직 생성 중인 말풍선이 있는지 */
-  live: boolean;
+  /** 아직 답변을 받는 중인지 */
+  generating: boolean;
 }
 
 export type Tail =
@@ -52,24 +56,51 @@ export function readTail(doc: ParentNode): Tail {
   if (!last) return { kind: 'empty' };
   if (isUserMessage(last)) return { kind: 'user', index: messageIndex(last), text: messageText(last) };
   const group: HTMLElement[] = [];
+  let asked: HTMLElement | null = null;
   for (let i = items.length - 1; i >= 0; i--) {
     const item = items[i] as HTMLElement;
     const next = group[0];
     // 내 메시지를 만나거나, 가상 목록이 사이의 말풍선을 걷어 번호가 건너뛰면 거기까지가 한 턴입니다.
-    if (isUserMessage(item) || (next && messageIndex(next) - messageIndex(item) !== 1)) break;
+    if (isUserMessage(item)) {
+      asked = item;
+      break;
+    }
+    if (next && messageIndex(next) - messageIndex(item) !== 1) break;
     group.unshift(item);
   }
   const first = group[0] as HTMLElement;
+  const text = group.map(messageText).filter(Boolean).join('\n');
   return {
     kind: 'character',
     index: messageIndex(last),
     turn: {
       id: String(messageIndex(first)),
-      tailKey: messageKey(last),
-      text: group.map(messageText).filter(Boolean).join('\n'),
-      live: group.some((item) => !isSavedMessageKey(messageKey(item))),
+      tailKey: signature(messageIndex(last), text),
+      text,
+      generating: isGenerating(doc, asked),
     },
   };
+}
+
+/**
+ * 답변을 받는 중인지 봅니다. 실제 제타에서 본 신호 둘을 씁니다(2026-12-09).
+ *   - 받는 동안에는 전송 버튼이 비활성입니다. 다 받으면 입력창이 비어 있어도 다시 활성이 됩니다.
+ *   - 받는 동안에는 방금 보낸 내 메시지의 data-key가 pending-...이고, 다 받으면 message-...로 바뀝니다.
+ * 둘 가운데 하나라도 받는 중이라고 하면 기다립니다. 잘못 기다리면 묻지 않을 뿐이고, 덜 나온 글로 묻는 것보다 낫습니다.
+ */
+function isGenerating(doc: ParentNode, asked: Element | null): boolean {
+  if (findSendButton(doc)?.disabled) return true;
+  return asked !== null && !isSavedMessageKey(messageKey(asked));
+}
+
+/** 말풍선의 번호와 글로 짧은 값을 만듭니다(FNV-1a). 같은 답변이면 새로고침해도 같은 값이 나옵니다. */
+function signature(index: number, text: string): string {
+  let hash = 2166136261;
+  for (let i = 0; i < text.length; i++) {
+    hash ^= text.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return index + ':' + (hash >>> 0).toString(36);
 }
 
 export interface EncounterHost {
@@ -91,12 +122,12 @@ export class EncounterWatch {
   private state: EncounterState = emptyEncounter();
   /** 방의 상태를 다 읽기 전에는 화면을 보지 않습니다. */
   private loaded = false;
-  /** 생성 중인 모습을 본 턴. 방에 들어왔을 때 이미 있던 답변은 묻지 않습니다. */
+  /** 받는 중인 모습을 본 턴. 방에 들어왔을 때 이미 있던 답변은 묻지 않습니다. */
   private liveTurnId: string | null = null;
-  /** 다 나온 것처럼 보여 기다리는 중인 답변 */
-  private candidate: { tailKey: string; text: string } | null = null;
+  /** 다 받은 것처럼 보여, 잠시 그대로인지 기다리는 중인 답변(TurnView.tailKey) */
+  private candidate: string | null = null;
   private timer: ReturnType<typeof setTimeout> | undefined;
-  /** 판단을 기다리는 중인 답변의 data-key */
+  /** 판단을 기다리는 중인 답변(TurnView.tailKey) */
   private asking: string | null = null;
   /** 떠 있는 인카운터의 답변이 지금 화면의 마지막 답변인지 */
   private onScreen = false;
@@ -150,14 +181,14 @@ export class EncounterWatch {
     this.followActive(tail);
     if (tail.kind !== 'character') return this.clearCandidate();
     const turn = tail.turn;
-    if (turn.live) {
+    if (turn.generating) {
       this.liveTurnId = turn.id;
       return this.clearCandidate();
     }
     if (turn.id !== this.liveTurnId) return this.clearCandidate();
-    if (this.candidate?.tailKey === turn.tailKey && this.candidate.text === turn.text) return;
+    if (this.candidate === turn.tailKey) return;
     this.clearCandidate();
-    this.candidate = { tailKey: turn.tailKey, text: turn.text };
+    this.candidate = turn.tailKey;
     this.timer = setTimeout(() => this.settle(), SETTLE_MS);
   }
 
@@ -194,7 +225,7 @@ export class EncounterWatch {
       return;
     }
     // 답변을 다시 생성하는 중이면 잠깐 숨기고, 다른 답변으로 굳었으면 거둡니다.
-    if (tail.turn.live) {
+    if (tail.turn.generating) {
       if (this.onScreen) {
         this.onScreen = false;
         this.host.changed();
@@ -211,7 +242,7 @@ export class EncounterWatch {
     const tail = readTail(this.host.doc);
     if (!waited || !roomId || !this.enabled || tail.kind !== 'character') return;
     const turn = tail.turn;
-    if (turn.live || turn.tailKey !== waited.tailKey || turn.text !== waited.text) return this.observe();
+    if (turn.generating || turn.tailKey !== waited) return this.observe();
 
     const begun = beginTurn(this.state, { id: turn.id, tailKey: turn.tailKey });
     if (begun.state !== this.state) {
