@@ -20,6 +20,11 @@ export const STAGE_CSS = `
   font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Pretendard", sans-serif;
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
   --gold: #f0c975; --violet: #987dff; --amber: #e2a445; --red: #e05268;
+  /*
+   * 편의 색. 판 위 주사위 밑의 빛 고리와 같은 색입니다(src/stage3d/emphasis.ts의 SIDE_TINT).
+   * 인물 그림의 테두리와 큰 숫자의 빛에도 입혀, 어느 주사위와 어느 숫자가 누구의 것인지 색으로 이어 줍니다.
+   */
+  --me-tint: 154, 128, 255; --foe-tint: 223, 227, 238;
 }
 /* 전체 화면은 창 전체를 덮습니다. z-index는 그대로여서 제타의 광고나 안내 창보다 위로 올라가지 않습니다. */
 :host([data-full="true"]) { left: 0; }
@@ -62,16 +67,19 @@ button:focus-visible { outline: 2px solid var(--violet); outline-offset: 2px; }
 .root[data-grown="true"] .scene-m { opacity: 1; }
 .root[data-full="true"] .scene-m { display: none; }
 .foe-m { left: var(--gx); top: ${CARD_TOP}px; width: var(--card); transform: translateY(-8px); transition: transform 360ms var(--ease); }
+/* 상대 그림은 은빛, 내 그림은 보랏빛 테를 두릅니다. 판 위 주사위 밑의 빛 고리와 같은 색입니다. */
+.foe-m, .foe-f { box-shadow: 0 0 0 2px rgba(var(--foe-tint), 0.62), 0 0 20px rgba(var(--foe-tint), 0.16), 0 24px 48px -20px rgba(0, 0, 0, 0.9); }
+.me-f { box-shadow: 0 0 0 2px rgba(var(--me-tint), 0.95), 0 0 24px rgba(var(--me-tint), 0.4), 0 24px 48px -20px rgba(0, 0, 0, 0.9); }
 .root[data-grown="true"] .foe-m { transform: none; }
 
 /* 눈: 상대의 눈은 상대 그림 가까이, 내 눈은 판 아래 오른쪽(결과 글자)에 둡니다. 숫자는 주사위가 멈춘 뒤에 나옵니다. */
 .foe-num {
   position: absolute; margin: 0; line-height: 1; font-weight: 750; font-variant-numeric: tabular-nums; letter-spacing: -0.03em;
-  color: #c9c9d1; text-shadow: 0 1px 14px rgba(0, 0, 0, 0.75);
+  color: rgb(var(--foe-tint)); text-shadow: 0 0 16px rgba(var(--foe-tint), 0.45), 0 1px 14px rgba(0, 0, 0, 0.75);
 }
 .foe-num[hidden] { display: none; }
 .foe-num.m { left: calc(var(--gx) + var(--card) + 16px); top: calc(${CARD_TOP}px + var(--card) / 2); transform: translateY(-50%); font-size: 40px; }
-.root[data-bright="true"] .foe-num { color: #fff; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.7), 0 2px 18px rgba(0, 0, 0, 0.8); }
+.root[data-bright="true"] .foe-num { text-shadow: 0 0 16px rgba(var(--foe-tint), 0.4), 0 1px 3px rgba(0, 0, 0, 0.7), 0 2px 18px rgba(0, 0, 0, 0.8); }
 
 /* 12와 1이 나왔을 때 판 둘레에 한 번 번지는 빛 */
 .flash { position: absolute; inset: 0; opacity: 0; --fx: calc(var(--bx) + var(--w) / 2); --fy: calc(100% - ${HUD_HEIGHT}px - var(--h) / 2); }
@@ -130,7 +138,8 @@ button:focus-visible { outline: 2px solid var(--violet); outline-offset: 2px; }
 .caption[data-tier="no-and"] { color: #ff8295; }
 /* 장면이 떠 있는 동안 등급 낱말은 테마의 색을 씁니다. 대성공과 대실패만 제 색을 지킵니다. */
 .root[data-grown="true"] .caption:not([data-tier="yes-and"]):not([data-tier="no-and"]) .word { color: var(--accent); }
-.root[data-grown="true"] .caption b { color: #fff; }
+/* 장면이 떠 있는 동안 내 눈은 보랏빛을 띠어 상대의 은빛 눈과 갈립니다. */
+.root[data-grown="true"] .caption b { color: #fff; text-shadow: 0 0 18px rgba(var(--me-tint), 0.85), 0 1px 12px rgba(0, 0, 0, 0.6); }
 
 /* 굴릴 수 없을 때 판을 누르면 판 바로 위에 잠깐 보이는 안내. 누른 자리에서 이유를 알려 줍니다. */
 .hint, .coach {
@@ -256,32 +265,31 @@ button:focus-visible { outline: 2px solid var(--violet); outline-offset: 2px; }
 }
 .foe-say::before { left: -5px; }
 /*
- * 상대의 말은 채팅에서 메시지가 오듯 나타납니다. 말풍선은 처음에 숨어 있다가(wait) 왼쪽에서 살짝 밀려 들어오며 커지고(open),
+ * 두 말은 채팅에서 메시지가 오듯 나타납니다. 말풍선은 처음에 숨어 있다가(wait) 제 그림 쪽에서 살짝 밀려 들어오며 커지고(open),
  * 글자가 한 자씩 드러납니다. 글자는 처음부터 제자리를 차지하고 있어서 써지는 동안 말풍선의 크기와 줄바꿈이 바뀌지 않습니다.
+ * 상대의 말이 먼저, 내 시도가 그다음입니다.
  */
-.foe-say[data-stage="wait"] { visibility: hidden; }
+.say[data-stage="wait"] { visibility: hidden; }
 .foe-say[data-stage="open"] { animation: say-pop 240ms var(--ease) both; }
 @keyframes say-pop { from { opacity: 0; translate: -14px 0; scale: 0.88; } }
+.me-say[data-stage="open"] { animation: say-pop-right 240ms var(--ease) both; }
+@keyframes say-pop-right { from { opacity: 0; translate: 14px 0; scale: 0.88; } }
 .say .ch { opacity: 0; transition: opacity 90ms ease-out; }
 .say .ch[data-on] { opacity: 1; }
 .me-say {
   right: calc(var(--edge-x) + var(--card-f) + 18px); bottom: calc(var(--edge-y) + var(--card-f) / 2); transform: translateY(50%);
   max-width: min(380px, calc(var(--vw) / 2 - var(--card-f) - var(--edge-x) - 18px - 130px)); background: rgba(72, 49, 178, 0.96);
-  animation: say-right 280ms var(--ease) 140ms both;
+  transform-origin: 100% 50%;
 }
 .me-say::before { right: -5px; }
-/* 내 시도가 점멸등처럼 세 번 깜빡입니다. 말풍선의 테두리와 빛이 밝아졌다 꺼지기를 되풀이합니다. */
+/* 내 시도를 다 쓰면 보낸 것처럼 말풍선의 테두리와 빛이 한 번 밝아졌다 꺼집니다. */
 .me-say::after {
   content: ""; position: absolute; inset: -3px; border-radius: 17px; pointer-events: none; opacity: 0;
   background: rgba(196, 182, 255, 0.12);
   box-shadow: 0 0 0 2px rgba(222, 214, 255, 0.95), 0 0 28px 6px rgba(152, 125, 255, 0.85);
 }
-.me-say[data-flash="true"]::after { animation: me-blink 520ms linear both; }
-@keyframes me-blink {
-  0% { opacity: 0; } 12% { opacity: 1; } 30% { opacity: 0.12; } 46% { opacity: 1; } 64% { opacity: 0.12; } 80% { opacity: 1; } 100% { opacity: 0; }
-}
-@keyframes say-left { from { opacity: 0; translate: -8px 0; } }
-@keyframes say-right { from { opacity: 0; translate: 8px 0; } }
+.me-say[data-flash="true"]::after { animation: me-glow 280ms ease-out both; }
+@keyframes me-glow { 0% { opacity: 0; } 28% { opacity: 1; } 100% { opacity: 0; } }
 
 /* 숫자: 상대의 눈은 상대 그림 아래에, 내 눈은 내 그림 위에 둡니다. 등급 낱말은 판 아래 가운데에 둡니다. */
 .foe-num.f { left: var(--edge-x); width: var(--card-f); top: calc(var(--edge-y) + var(--card-f) + 14px); text-align: center; font-size: clamp(48px, 9vh, 80px); }
@@ -297,7 +305,10 @@ button:focus-visible { outline: 2px solid var(--violet); outline-offset: 2px; }
 }
 .root[data-full="true"][data-narrow="true"] .me-say { max-width: calc(var(--vw) - 2 * var(--edge-x) - var(--card-f) - 18px); }
 .root[data-full="true"][data-narrow="true"] .caption .word { left: var(--edge-x); bottom: calc(var(--edge-y) + var(--card-f) + 18px); transform: none; }
-.root[data-full="true"] .caption, .root[data-full="true"] .foe-num.f { text-shadow: 0 1px 3px rgba(0, 0, 0, 0.6), 0 2px 18px rgba(0, 0, 0, 0.8); }
+.root[data-full="true"] .caption { text-shadow: 0 1px 3px rgba(0, 0, 0, 0.6), 0 2px 18px rgba(0, 0, 0, 0.8); }
+/* 큰 두 눈은 편의 색으로 빛나 같은 색의 그림 테두리, 주사위 밑의 빛 고리와 이어집니다. */
+.root[data-full="true"] .foe-num.f { text-shadow: 0 0 24px rgba(var(--foe-tint), 0.6), 0 1px 3px rgba(0, 0, 0, 0.6), 0 2px 18px rgba(0, 0, 0, 0.8); }
+.root[data-full="true"] .caption b { text-shadow: 0 0 24px rgba(var(--me-tint), 0.95), 0 0 48px rgba(var(--me-tint), 0.45), 0 1px 3px rgba(0, 0, 0, 0.6); }
 
 /* 판: 창 가운데의 넓은 판. 3D 그림을 이 크기로 다시 그립니다. 누르는 자리는 창 전체입니다. */
 .root[data-full="true"] .board {

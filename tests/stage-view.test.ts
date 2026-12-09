@@ -5,14 +5,18 @@ import type { TableRoll, TableStage } from '../src/stage3d/main';
 import { layoutFor } from '../src/page/stage-layout';
 import type { StageLib } from '../src/page/stage-loader';
 import {
-  FLASH_ALONE_MS,
+  ME_ALONE_MS,
   ME_FLASH_MS,
+  ME_TYPE_MAX_MS,
+  ME_TYPE_START_MS,
   MarginStageView,
   SAY_OPEN_MS,
   THROW_REST_MS,
   TYPE_BEAT_MS,
+  TYPE_MAX_MS,
   TYPE_START_MS,
   fillSay,
+  meTypeMs,
   resultText,
   safePortrait,
   typeMs,
@@ -189,27 +193,34 @@ describe('전체 화면의 도입', () => {
     scene: { ...DEFAULT_SCENE, foe: { portrait: null, line }, me: { portrait: 'f' as const, attempt } },
   });
 
-  it('상대의 말은 다 쓴 글로 자리를 잡고 숨겨 두었다가 한 글자씩 드러내고, 그다음 내 말풍선이 깜빡여요', () => {
+  it('상대의 말은 다 쓴 글로 자리를 잡고 숨겨 두었다가 한 글자씩 드러내고, 그다음 내 시도가 써진 뒤 한 번 빛나요', () => {
     vi.useFakeTimers();
     try {
       const { view, $ } = makeView();
       view.render(scene(LINE, '문을 연다'));
       view.setFull(true);
       const say = $('.foe-say');
+      const mine = $('.me-say');
       // 다 쓴 글이 처음부터 들어 있어 말풍선의 크기와 줄바꿈이 바뀌지 않습니다. 글자만 감춰 둡니다.
       expect(say.textContent).toBe('잔을 내려놓는다 세 번은 안 묻는다.');
       expect(say.dataset.stage).toBe('wait');
+      expect(mine.textContent).toBe('문을 연다');
+      expect(mine.dataset.stage).toBe('wait');
       const chars = Array.from(say.querySelectorAll<HTMLElement>('.ch')).filter((ch) => ch.textContent?.trim());
+      const myChars = Array.from(mine.querySelectorAll<HTMLElement>('.ch')).filter((ch) => ch.textContent?.trim());
       expect(chars.length).toBe(15);
+      expect(myChars.length).toBe(4);
       expect(chars.some((ch) => ch.dataset.on)).toBe(false);
       expect(say.querySelector('em .ch')).not.toBeNull();
 
       const total = view.intro();
       const typing = typeMs(chars.length);
-      const flashAt = SAY_OPEN_MS + TYPE_START_MS + typing + TYPE_BEAT_MS;
+      const meOpenAt = SAY_OPEN_MS + TYPE_START_MS + typing + TYPE_BEAT_MS;
+      const meTyping = meTypeMs(myChars.length);
+      const flashAt = meOpenAt + ME_TYPE_START_MS + meTyping;
       expect(total).toBe(flashAt + ME_FLASH_MS + THROW_REST_MS);
       expect(typing).toBeGreaterThanOrEqual(600);
-      expect(typing).toBeLessThanOrEqual(800);
+      expect(typing).toBeLessThanOrEqual(TYPE_MAX_MS);
 
       vi.advanceTimersByTime(SAY_OPEN_MS);
       expect(say.dataset.stage).toBe('open');
@@ -224,25 +235,43 @@ describe('전체 화면의 도입', () => {
       expect(chars.slice(0, half).every((ch) => ch.dataset.on)).toBe(true);
       vi.advanceTimersByTime(typing / 2);
       expect(chars.every((ch) => ch.dataset.on)).toBe(true);
-      expect($('.me-say').dataset.flash).toBeUndefined();
+      // 상대의 말을 다 쓰기 전에는 내 말풍선이 열리지 않습니다.
+      expect(mine.dataset.stage).toBe('wait');
       vi.advanceTimersByTime(TYPE_BEAT_MS);
-      expect($('.me-say').dataset.flash).toBe('true');
+      expect(mine.dataset.stage).toBe('open');
+      expect(myChars.some((ch) => ch.dataset.on)).toBe(false);
+      vi.advanceTimersByTime(ME_TYPE_START_MS + meTyping / 2);
+      const myHalf = myChars.filter((ch) => ch.dataset.on).length;
+      expect(myHalf).toBeGreaterThan(0);
+      expect(myHalf).toBeLessThan(myChars.length);
+      expect(mine.dataset.flash).toBeUndefined();
+      vi.advanceTimersByTime(meTyping / 2);
+      expect(myChars.every((ch) => ch.dataset.on)).toBe(true);
+      expect(mine.dataset.flash).toBe('true');
+      // 화면 낭독기에는 상대의 말만 읽어 줍니다. 내 시도는 내가 방금 쓴 글입니다.
+      expect($('.sr').textContent).toBe('상대의 말: 잔을 내려놓는다 세 번은 안 묻는다.');
     } finally {
       vi.useRealTimers();
     }
   });
 
-  it('짧은 말도 너무 빨리 끝나지 않고, 말이 없으면 그 단계를 건너뛰어요', () => {
+  it('짧은 말도 너무 빨리 끝나지 않고, 말이 없으면 그 단계를 건너뛰고, 둘 다 길어도 2.2초 안에 던져요', () => {
     expect(typeMs(3)).toBe(300);
-    expect(typeMs(64)).toBe(720);
+    expect(typeMs(64)).toBe(640);
+    expect(meTypeMs(3)).toBe(240);
+    expect(meTypeMs(120)).toBe(ME_TYPE_MAX_MS);
     const alone = makeView();
     alone.view.render(scene(null, '문을 연다'));
     alone.view.setFull(true);
-    expect(alone.view.intro()).toBe(FLASH_ALONE_MS + ME_FLASH_MS + THROW_REST_MS);
+    expect(alone.view.intro()).toBe(ME_ALONE_MS + ME_TYPE_START_MS + meTypeMs(4) + ME_FLASH_MS + THROW_REST_MS);
     const quiet = makeView();
     quiet.view.render(scene('그래.', null));
     quiet.view.setFull(true);
     expect(quiet.view.intro()).toBe(SAY_OPEN_MS + TYPE_START_MS + typeMs(3) + TYPE_BEAT_MS + THROW_REST_MS);
+    const long = makeView();
+    long.view.render(scene('가'.repeat(64), '나'.repeat(120)));
+    long.view.setFull(true);
+    expect(long.view.intro()).toBeLessThanOrEqual(2200);
     const none = makeView();
     none.view.render(scene(null, null));
     none.view.setFull(true);
@@ -260,7 +289,9 @@ describe('전체 화면의 도입', () => {
       view.intro();
       view.endIntro();
       expect($('.foe-say').dataset.stage).toBe('open');
+      expect($('.me-say').dataset.stage).toBe('open');
       expect(Array.from($('.foe-say').querySelectorAll<HTMLElement>('.ch')).filter((ch) => ch.textContent?.trim()).every((ch) => ch.dataset.on)).toBe(true);
+      expect(Array.from($('.me-say').querySelectorAll<HTMLElement>('.ch')).filter((ch) => ch.textContent?.trim()).every((ch) => ch.dataset.on)).toBe(true);
       vi.advanceTimersByTime(3000);
       expect($('.me-say').dataset.flash).toBeUndefined();
     } finally {

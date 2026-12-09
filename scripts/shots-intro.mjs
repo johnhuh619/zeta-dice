@@ -1,6 +1,7 @@
 // 전체 화면(와이드)의 도입과 결과 연출을 순간마다 찍습니다(가짜 제타 페이지, 실제 익스텐션).
-// 저장소 루트에서: node scripts/shots-intro.mjs   결과는 artifacts/intro/에 쌓이고, 테마마다 한눈에 보는 묶음 sheet-*.png도 만듭니다.
-// 찍는 순간: 열림(말풍선 전), 상대의 말이 써지는 중, 다 써짐, 내 말풍선 깜빡임, 높이 솟은 주사위, 결과(번쩍이는 순간과 자리 잡은 뒤).
+// 저장소 루트에서: node scripts/shots-intro.mjs [테마...]   결과는 artifacts/intro/에 쌓이고, 테마마다 한눈에 보는 묶음 sheet-*.png도 만듭니다.
+// 테마를 주지 않으면 로맨스, 판타지 전투, 기본을 찍습니다.
+// 찍는 순간: 열림(말풍선 전), 상대의 말이 써지는 중, 내 시도가 써지는 중, 내 말풍선이 빛남, 높이 솟은 주사위, 결과(번쩍이는 순간과 자리 잡은 뒤).
 // 도입은 프레임 흐름에서 고르고, 결과는 테마마다 성공 쪽과 실패 쪽이 둘 다 나올 때까지 더 굴려 결과가 나온 뒤 움직임을 느리게 해서 찍습니다.
 import { mkdtempSync, readFileSync, rmSync, mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -14,7 +15,7 @@ const outerPage = '<!doctype html><html><head><meta charset="utf-8"><style>html,
 const framePage = '<!doctype html><html lang="ko"><head><meta charset="utf-8"><style>' + harnessCss + '</style></head><body><script>window.__harnessChrome = { currentRoom: () => "", setRoom() {}, resetStorage() {}, dump: () => ({}) };</script><script>' + fakeZeta.replace(/<\/script/g, '<\\/script') + '</script></body></html>';
 const OUT = 'artifacts/intro';
 mkdirSync(OUT, { recursive: true });
-const THEMES = ['romance', 'battle'];
+const THEMES = process.argv.slice(2).length ? process.argv.slice(2) : ['romance', 'battle', 'default'];
 const ATTEMPT = '*숨을 고르고, 그의 손목을 낚아채며* 이번엔 안 놓쳐.';
 const [width, height] = [1440, 900];
 
@@ -75,7 +76,7 @@ try {
   await cdp.send('Animation.enable');
   /** 결과를 낱장으로 찍을 때는 움직임을 이만큼 느리게 합니다. 번쩍이는 0.1초를 놓치지 않으려고 씁니다. */
   const SLOW = 0.1;
-  // 판의 속성이 바뀐 때(열림, 말풍선 열림, 깜빡임 시작, 결과)를 적어 둡니다. 프레임은 이 때를 기준으로 고릅니다.
+  // 판의 속성이 바뀐 때(열림, 상대 말풍선 열림, 내 말풍선 열림, 빛남 시작, 결과)를 적어 둡니다. 프레임은 이 때를 기준으로 고릅니다.
   const watch = () =>
     page.evaluate(() => {
       const root = document.querySelector('zeta-dice-stage').shadowRoot;
@@ -84,6 +85,7 @@ try {
       new MutationObserver(() => {
         if (root.querySelector('.root').dataset.full === 'true') mark('full');
         if (root.querySelector('.foe-say').dataset.stage === 'open') mark('open');
+        if (root.querySelector('.me-say').dataset.stage === 'open') mark('meOpen');
         if (root.querySelector('.me-say').dataset.flash === 'true') mark('flash');
         if (root.querySelector('.root').dataset.vfx) mark('vfx');
       }).observe(root, { attributes: true, subtree: true });
@@ -119,9 +121,10 @@ try {
       await page.waitForTimeout(900);
       await cdp.send('Page.stopScreencast');
       const m = await page.evaluate(() => window.__introMarks);
-      const typing = await page.evaluate(() => {
-        const n = [...document.querySelector('zeta-dice-stage').shadowRoot.querySelectorAll('.foe-say .ch')].filter((c) => c.textContent.trim()).length;
-        return Math.min(720, Math.max(300, n * 42));
+      // 쓰는 시간은 stage-view.ts의 typeMs, meTypeMs와 같은 셈입니다.
+      const [typing, meTyping] = await page.evaluate(() => {
+        const count = (sel) => [...document.querySelector('zeta-dice-stage').shadowRoot.querySelectorAll(sel + ' .ch')].filter((c) => c.textContent.trim()).length;
+        return [Math.min(640, Math.max(300, count('.foe-say') * 42)), Math.min(520, Math.max(240, count('.me-say') * 24))];
       });
       // 프레임은 속성이 바뀐 때보다 0.1~0.2초 늦게 그려집니다(이 환경의 소프트웨어 렌더링). 그만큼 늦춰 고릅니다.
       const LAG = 150;
@@ -129,9 +132,9 @@ try {
       const moments = [
         ['1-open', m.open - 40],
         ['2-typing', m.open + 120 + typing * 0.45 + LAG],
-        ['3-line', m.flash - 20 + LAG],
+        ['3-me-typing', m.meOpen + 80 + meTyping * 0.5 + LAG],
         ['4-flash', m.flash + 60 + LAG],
-        ['5-throw', m.flash + 520 + 300 + 260 + LAG],
+        ['5-throw', m.flash + 280 + 200 + 260 + LAG],
         ['6-landed', m.vfx - 200],
       ];
       console.log(theme + ' 도입: 프레임 ' + frames.length + '장, ' + JSON.stringify(Object.fromEntries(Object.entries(m).map(([k, v]) => [k, Math.round(v - m.full)]))));

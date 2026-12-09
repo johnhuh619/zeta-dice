@@ -7,7 +7,7 @@ import {
   createProceduralEnvMap,
 } from './die-model.js';
 import type { DieTheme } from './die-model.js';
-import { fxOf, litOf } from './emphasis';
+import { HALO_OPACITY, SIDE_TINT, fxOf, haloStrength, litOf } from './emphasis';
 import type { TableFx } from './emphasis';
 import {
   FELT_X,
@@ -34,6 +34,9 @@ import type { DieSide, ThemeId } from '../core/stage-state';
  * 거기에 이르는 길과 회전을 거꾸로 짜 맞춥니다. 그래서 받은 눈으로 정확히 멈춥니다.
  *
  * 테마(setTheme)는 판의 재질, 조명, 주사위 숫자색을 바꿉니다(skins.ts). 판의 모양과 굴림의 길은 모든 테마가 같습니다.
+ *
+ * 어느 주사위가 누구의 것인지는 자리(왼쪽 상대, 오른쪽 나)와 함께 편의 색으로 알립니다. 주사위마다 바닥에 편의 색 빛 고리가 깔리고
+ * (나는 보라, 상대는 은빛), 깎인 모서리도 그 색을 조금 띱니다. 숫자색은 테마를 따르므로 건드리지 않습니다.
  */
 
 export interface TableCallbacks {
@@ -161,6 +164,11 @@ const GOOD_COLOR = 0xd4c8ff;
 /** 굴릴 수 있게 됐을 때 제자리에서 한 번 뛰는 길이와 높이 */
 const BECKON_MS = 340;
 const BECKON_HEIGHT = 0.36;
+/** 편의 빛 고리: 바닥에서 띄우는 높이와 지름(크기 1인 주사위의 지름은 1.9쯤입니다) */
+const HALO_Y = 0.012;
+const HALO_SIZE = 2.7;
+/** 깎인 모서리가 편의 색을 띠는 정도(0이면 테마의 색 그대로) */
+const BEVEL_TINT = 0.45;
 
 const UP = new THREE.Vector3(0, 1, 0);
 
@@ -204,6 +212,10 @@ interface Die {
   mesh: THREE.Mesh;
   materials: THREE.MeshPhysicalMaterial[];
   bevelColor: THREE.Color;
+  /** 이 주사위의 주인. 빛 고리와 모서리의 색이 따릅니다. */
+  side: DieSide;
+  /** 바닥에 깔리는 편의 빛 고리 */
+  halo: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
   face: number;
   /** 판정에 쓰이지 않아 흐리게 보이는 주사위인지 */
   dimmed: boolean;
@@ -284,6 +296,53 @@ export function createTableStage(container: HTMLElement, callbacks: TableCallbac
   let faceTextures = makeFaceTextures(faceLook);
   const disposeFaceTextures = () => faceTextures.forEach(({ colorTex, bumpTex }) => (colorTex.dispose(), bumpTex.dispose()));
 
+  /* ---------- 편의 빛 고리 ---------- */
+
+  /** 빛 고리는 모든 주사위가 같은 모양(가운데는 옅게 차고 가장자리에 밝은 테가 있는 원)을 쓰고, 색과 세기만 다릅니다. */
+  const haloGeometry = own(new THREE.PlaneGeometry(1, 1));
+  const haloTexture = own(haloMap());
+  const haloMaterial = (side: DieSide) =>
+    own(
+      new THREE.MeshBasicMaterial({
+        map: haloTexture,
+        color: SIDE_TINT[side],
+        transparent: true,
+        opacity: 0,
+        depthWrite: false,
+      }),
+    );
+  const tint = new THREE.Color();
+
+  /** 그 편의 색을 조금 띤 모서리 색 */
+  function sideBevel(die: Die): void {
+    die.bevelColor.setHex(look.die.bevelColor).lerp(tint.setHex(SIDE_TINT[die.side]), BEVEL_TINT);
+  }
+
+  /** 주사위의 주인을 바꿉니다. 빛 고리와 모서리의 색이 바뀝니다. 표면의 다른 값(흐림, 구르는 중의 무딤)은 그대로 둡니다. */
+  function setSide(die: Die, side: DieSide): void {
+    if (die.side === side) return;
+    die.side = side;
+    die.halo.material.color.setHex(SIDE_TINT[side]);
+    sideBevel(die);
+    (die.materials[12] as THREE.MeshPhysicalMaterial).color.copy(die.bevelColor).multiplyScalar(die.dimmed ? 0.3 : 1);
+  }
+
+  /**
+   * 빛 고리를 주사위 밑에 맞춥니다. 그리기 직전마다 부릅니다. 떠오를수록 옅어지고, 여분의 주사위는 흐립니다.
+   * 떠올라도 넓히지 않습니다. 넓히면 떠서 도는 두 주사위의 고리가 판 가운데에서 맞닿아 하나로 보입니다.
+   */
+  function syncHalos(): void {
+    for (const die of dice) {
+      const halo = die.halo;
+      halo.visible = die.mesh.visible;
+      if (!halo.visible) continue;
+      const lift = Math.max(0, die.mesh.position.y - model.restY * die.size);
+      halo.position.set(die.mesh.position.x, HALO_Y, die.mesh.position.z);
+      halo.scale.setScalar(HALO_SIZE * die.size);
+      halo.material.opacity = HALO_OPACITY * haloStrength(die.dimmed, lift);
+    }
+  }
+
   function makeDie(): Die {
     const materials = faceTextures.map(({ colorTex, bumpTex }) =>
       own(
@@ -318,10 +377,17 @@ export function createTableStage(container: HTMLElement, callbacks: TableCallbac
     mesh.castShadow = true;
     mesh.visible = false;
     scene.add(mesh);
-    return {
+    const halo = new THREE.Mesh(haloGeometry, haloMaterial('me'));
+    halo.rotation.x = -Math.PI / 2;
+    halo.renderOrder = 1;
+    halo.visible = false;
+    scene.add(halo);
+    const die: Die = {
       mesh,
       materials,
       bevelColor: new THREE.Color(look.die.bevelColor),
+      side: 'me',
+      halo,
       face: 12,
       dimmed: false,
       size: 1,
@@ -333,6 +399,9 @@ export function createTableStage(container: HTMLElement, callbacks: TableCallbac
       pop: 0,
       plan: null,
     };
+    sideBevel(die);
+    (materials[12] as THREE.MeshPhysicalMaterial).color.copy(die.bevelColor);
+    return die;
   }
 
   /** 주사위 재질이 바뀌었을 때 주사위의 면 그림과 표면 값을 다시 입힙니다. */
@@ -351,7 +420,7 @@ export function createTableStage(container: HTMLElement, callbacks: TableCallbac
       material.clearcoatRoughness = look.die.clearcoatRoughness;
       material.needsUpdate = true;
     });
-    die.bevelColor.setHex(look.die.bevelColor);
+    sideBevel(die);
     // 색, 거칠기, 반사는 지금의 상태(흐림, 구르는 중)에 맞춰 다시 정합니다.
     if (die.mode === 'rest') setDim(die, die.dimmed);
     else dull(die);
@@ -761,6 +830,12 @@ export function createTableStage(container: HTMLElement, callbacks: TableCallbac
 
   const busy = () => fx !== null || react !== null || active().some((die) => die.mode !== 'rest' || die.beckonAt !== null);
 
+  /** 빛 고리를 맞추고 한 장 그립니다. */
+  function paint(): void {
+    syncHalos();
+    renderer.render(scene, camera);
+  }
+
   /** 놓여 있는 주사위가 제자리에서 한 번 뜁니다. */
   function stepBeckon(die: Die, now: number): void {
     if (die.beckonAt === null) return;
@@ -790,14 +865,14 @@ export function createTableStage(container: HTMLElement, callbacks: TableCallbac
     if (rolling && active().every((die) => die.mode === 'rest')) finishRolling();
     stepFx(now);
     stepReact(now);
-    renderer.render(scene, camera);
+    paint();
     if (busy()) run();
   }
 
   function run(): void {
     if (frame !== null || disposed) return;
     if (!busy()) {
-      renderer.render(scene, camera);
+      paint();
       return;
     }
     frame = requestAnimationFrame(tick);
@@ -810,7 +885,7 @@ export function createTableStage(container: HTMLElement, callbacks: TableCallbac
       last = performance.now();
       run();
     } else {
-      renderer.render(scene, camera);
+      paint();
     }
   }
 
@@ -908,6 +983,7 @@ export function createTableStage(container: HTMLElement, callbacks: TableCallbac
     const hovering = active().some((die) => die.mode === 'hover');
     while (dice.length < sides.length) dice.push(makeDie());
     lineup = sides;
+    sides.forEach((side, i) => setSide(dice[i] as Die, side));
     if (keep) return;
     const scale = dieSize(sides);
     dice.forEach((die, i) => {
@@ -1467,6 +1543,26 @@ function railMap(image: ImageBitmap, repeat: number, anisotropy: number): THREE.
   texture.wrapT = THREE.MirroredRepeatWrapping;
   texture.repeat.setScalar(repeat);
   texture.anisotropy = anisotropy;
+  return texture;
+}
+
+/**
+ * 빛 고리의 그림(흰색, 색은 재질이 입힙니다). 가운데는 옅게 차 있고, 주사위 둘레 바로 바깥에 밝은 테가 있으며, 그 바깥은 부드럽게 사라집니다.
+ */
+function haloMap(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 128;
+  const ctx = canvas.getContext('2d') as CanvasRenderingContext2D;
+  const glow = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
+  glow.addColorStop(0, 'rgba(255, 255, 255, 0.34)');
+  glow.addColorStop(0.6, 'rgba(255, 255, 255, 0.4)');
+  glow.addColorStop(0.74, 'rgba(255, 255, 255, 1)');
+  glow.addColorStop(0.84, 'rgba(255, 255, 255, 0.5)');
+  glow.addColorStop(1, 'rgba(255, 255, 255, 0)');
+  ctx.fillStyle = glow;
+  ctx.fillRect(0, 0, 128, 128);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
   return texture;
 }
 

@@ -273,7 +273,8 @@ try {
   const padBox = await pad.boundingBox();
   check(padBox && padBox.width === viewport.width && padBox.height === viewport.height, '전체 화면에서는 어디를 눌러도 눌려요', JSON.stringify(padBox));
   const meSay = stage.locator('.me-say');
-  check((await meSay.isVisible()) && (await meSay.textContent()) === '조심스럽게 문고리를 돌려 본다.', '내 그림 옆 말풍선에 시도가 별표 없이 보여요', await meSay.textContent());
+  // 내 말풍선은 상대의 말이 다 써진 뒤에 열리므로, 여기서는 다 쓴 글로 자리를 잡아 두었는지만 봅니다. 보이는지는 도입 뒤에 봅니다.
+  check((await meSay.getAttribute('hidden')) === null && (await meSay.textContent()) === '조심스럽게 문고리를 돌려 본다.', '내 그림 옆 말풍선에 시도가 별표 없이 들어 있어요', await meSay.textContent());
   check((await meSay.locator('em').count()) === 1, '별표로 감싼 행동은 기울여 보여요');
   check(
     await stage.locator('.me-f img').evaluate((img) => img.complete && img.naturalWidth > 0),
@@ -282,7 +283,7 @@ try {
   const foeEmpty = await stage.locator('.foe-f').getAttribute('data-empty');
   check(foeEmpty === 'false', '상대 그림(가짜 제타의 프로필 그림)이 그려져요', 'data-empty=' + foeEmpty);
   await wide.screenshot({ path: 'artifacts/stage-full-rolling.png' });
-  // 도입: 상대의 말이 한 글자씩 써지고, 내 말풍선이 깜빡이고, 잠깐 쉰 뒤에 던집니다. 그 전에는 결과가 나오지 않습니다.
+  // 도입: 상대의 말이 한 글자씩 써지고, 내 시도도 한 글자씩 써진 뒤 한 번 빛나고, 잠깐 쉰 뒤에 던집니다. 그 전에는 결과가 나오지 않습니다.
   const foeSay = stage.locator('.foe-say');
   const flashed = await stage.locator('.me-say[data-flash="true"]').waitFor({ state: 'attached', timeout: 3000 }).then(() => Date.now() - firstPressAt, () => -1);
   const typed = await foeSay.evaluate((el) => {
@@ -290,12 +291,17 @@ try {
     return { stage: el.dataset.stage, letters: letters.length, shown: letters.filter((ch) => ch.dataset.on).length, text: el.textContent.trim() };
   });
   check(typed.stage === 'open' && typed.letters > 0 && typed.shown === typed.letters, '상대의 말이 말풍선에 한 글자씩 다 써진 뒤', JSON.stringify(typed));
-  check(flashed >= 0, '내 말풍선이 깜빡여요', flashed + 'ms');
+  const myTyped = await meSay.evaluate((el) => {
+    const letters = [...el.querySelectorAll('.ch')].filter((ch) => ch.textContent.trim());
+    return { stage: el.dataset.stage, letters: letters.length, shown: letters.filter((ch) => ch.dataset.on).length };
+  });
+  check(myTyped.stage === 'open' && myTyped.letters > 0 && myTyped.shown === myTyped.letters && (await meSay.isVisible()), '내 시도도 한 글자씩 다 써지고', JSON.stringify(myTyped));
+  check(flashed >= 0, '내 말풍선이 한 번 빛나요', flashed + 'ms');
   check((await stage.locator('.sr').textContent()) === '상대의 말: ' + typed.text, '화면 낭독기에는 상대의 말을 한 번에 읽어 줘요', await stage.locator('.sr').textContent());
   check(!(await caption.isVisible()), '도입이 끝나기 전에는 결과가 나오지 않아요');
   await stage.locator('.root[data-vfx]').waitFor({ state: 'attached', timeout: 8000 }).catch(() => {});
   const resultAt = Date.now() - firstPressAt;
-  // 도입(말 쓰기, 깜빡임, 쉼)이 1.6초 이상이고 높이 던진 굴림이 1.4초쯤이라, 처음 누르고 2.4초 안에는 결과가 나오지 않습니다.
+  // 도입(두 말 쓰기, 빛남, 쉼)이 1.6초 이상이고 높이 던진 굴림이 1.4초쯤이라, 처음 누르고 2.4초 안에는 결과가 나오지 않습니다.
   check(resultAt > 2400, '도입이 끝난 뒤에 높이 던져 굴러가요', '결과 ' + resultAt + 'ms');
   await stripDone();
   const firstRoll = (await stored('wide-room'))?.pending;

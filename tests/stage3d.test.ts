@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fxOf, litOf } from '../src/stage3d/emphasis';
+import { SIDE_TINT, fxOf, haloStrength, litOf } from '../src/stage3d/emphasis';
 import { SKINS, SKIN_FILES, DEFAULT_SKIN, skinFiles } from '../src/stage3d/skins';
 import { THEME_IDS } from '../src/core/stage-state';
 
@@ -27,6 +27,15 @@ describe('판의 강조', () => {
     expect(fxOf({ faces: [12], chosen: 0 })).toBe('crit');
     expect(fxOf({ faces: [4, 1], chosen: 1 })).toBe('fumble');
     expect(fxOf({ faces: [12, 5], chosen: 1 })).toBeNull();
+  });
+
+  it('편의 빛 고리는 두 편이 다른 색이고, 여분의 주사위와 떠오른 주사위에서는 옅어요', () => {
+    expect(SIDE_TINT.me).not.toBe(SIDE_TINT.foe);
+    expect(haloStrength(false, 0)).toBe(1);
+    expect(haloStrength(true, 0)).toBeCloseTo(0.45);
+    expect(haloStrength(false, 1.25)).toBeLessThan(1);
+    // 높이 던져도 아주 사라지지는 않아 어느 편의 주사위인지 따라갈 수 있습니다.
+    expect(haloStrength(false, 10)).toBeCloseTo(0.2);
   });
 });
 

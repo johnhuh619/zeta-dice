@@ -62,29 +62,45 @@ const MODIFIERS = new Set(['Shift', 'Control', 'Alt', 'Meta', 'CapsLock']);
 
 /*
  * 전체 화면의 도입. 전체 화면이 열리면 배경과 두 인물 그림이 떠오르고,
- * 1) 상대의 말풍선이 열려 상대의 말이 한 글자씩 써지고, 2) 내 말풍선이 두세 번 깜빡이고, 3) 잠깐 쉰 뒤에 주사위를 던집니다.
+ * 1) 상대의 말풍선이 열려 상대의 말이 한 글자씩 써지고, 2) 내 말풍선이 열려 내 시도가 같은 방식으로 더 빠르게 써지고,
+ * 3) 내 말풍선이 보낸 것처럼 한 번 빛나고, 4) 잠깐 쉰 뒤에 주사위를 던집니다.
  * 말이 없으면 그 단계를 건너뜁니다. 둘 다 없으면 도입 없이 바로 던집니다.
+ * 다 합쳐 2.2초 안쪽입니다(상대의 말과 내 시도가 모두 길 때 2.16초).
  */
 /** 전체 화면이 열린 뒤 상대의 말풍선이 열리기까지. 상대 그림이 먼저 내려앉습니다. */
 export const SAY_OPEN_MS = 200;
 /** 말풍선이 열리고 첫 글자가 써지기까지 */
 export const TYPE_START_MS = 120;
-/** 한 글자에 드는 시간과 말 전체를 쓰는 시간의 범위. 짧은 말도 0.3초는 걸리고, 긴 말(64자)도 0.72초 안에 다 써집니다. */
+/** 상대의 말: 한 글자에 드는 시간과 말 전체를 쓰는 시간의 범위. 짧은 말도 0.3초는 걸리고, 긴 말(64자)도 0.64초 안에 다 써집니다. */
 export const TYPE_STEP_MS = 42;
 export const TYPE_MIN_MS = 300;
-export const TYPE_MAX_MS = 720;
-/** 다 쓴 뒤 내 말풍선이 깜빡이기까지 */
-export const TYPE_BEAT_MS = 140;
-/** 상대의 말이 없을 때 내 말풍선이 깜빡이기 시작하는 때. 내 그림과 말풍선이 다 떠오른 뒤입니다. */
-export const FLASH_ALONE_MS = 440;
-/** 내 말풍선이 세 번 깜빡이는 시간 */
-export const ME_FLASH_MS = 520;
-/** 깜빡임이 끝나고 주사위를 던지기까지 쉬는 시간. 주사위는 그동안 떠서 돕니다. */
-export const THROW_REST_MS = 300;
+export const TYPE_MAX_MS = 640;
+/** 상대의 말을 다 쓴 뒤 내 말풍선이 열리기까지 */
+export const TYPE_BEAT_MS = 120;
+/** 상대의 말이 없을 때 내 말풍선이 열리는 때. 내 그림이 다 떠오른 뒤입니다. */
+export const ME_ALONE_MS = 300;
+/** 내 말풍선이 열리고 첫 글자가 써지기까지. 말풍선이 밀려 들어오는 동안 쓰기 시작합니다. */
+export const ME_TYPE_START_MS = 80;
+/**
+ * 내 시도: 한 글자에 드는 시간과 전체 시간의 범위. 내가 방금 쓴 글이라 읽히기보다 보내지는 느낌을 주면 되므로 상대의 말보다 빠릅니다.
+ * 시도는 120자까지 오므로, 길면 한 글자 간격을 줄여 0.52초 안에 다 써지게 합니다.
+ */
+export const ME_TYPE_STEP_MS = 24;
+export const ME_TYPE_MIN_MS = 240;
+export const ME_TYPE_MAX_MS = 520;
+/** 내 시도를 다 쓴 뒤 말풍선이 한 번 빛나는 시간 */
+export const ME_FLASH_MS = 280;
+/** 빛남이 끝나고 주사위를 던지기까지 쉬는 시간. 주사위는 그동안 떠서 돕니다. */
+export const THROW_REST_MS = 200;
 
-/** 글자 수에 맞춘 쓰는 시간 */
+/** 상대의 말을 글자 수에 맞춰 쓰는 시간 */
 export function typeMs(count: number): number {
   return Math.min(TYPE_MAX_MS, Math.max(TYPE_MIN_MS, count * TYPE_STEP_MS));
+}
+
+/** 내 시도를 글자 수에 맞춰 쓰는 시간 */
+export function meTypeMs(count: number): number {
+  return Math.min(ME_TYPE_MAX_MS, Math.max(ME_TYPE_MIN_MS, count * ME_TYPE_STEP_MS));
 }
 
 /**
@@ -143,8 +159,9 @@ export class MarginStageView implements StageView {
   private foePortrait: string | null | undefined;
   private mePortrait: string | undefined;
   private readonly handlers: StageHandlers;
-  /** 상대의 말을 한 글자씩 감싼 것. 도입에서 차례로 드러냅니다. */
+  /** 상대의 말과 내 시도를 한 글자씩 감싼 것. 도입에서 차례로 드러냅니다. */
   private typing: HTMLElement[] = [];
+  private meTyping: HTMLElement[] = [];
   private introTimers: ReturnType<typeof setTimeout>[] = [];
   private readonly onKey = (event: KeyboardEvent) => {
     if (event.repeat || MODIFIERS.has(event.key)) return;
@@ -340,8 +357,13 @@ export class MarginStageView implements StageView {
   intro(): number {
     if (!this.full) return 0;
     const later = (ms: number, fn: () => void) => this.introTimers.push(setTimeout(fn, ms));
+    /** 글자들을 start부터 total에 걸쳐 앞에서부터 차례로 드러냅니다. */
+    const typeOut = (chars: HTMLElement[], start: number, total: number) => {
+      const step = total / chars.length;
+      chars.forEach((ch, i) => later(start + Math.round(i * step), () => (ch.dataset.on = 'true')));
+    };
     const chars = this.typing;
-    let at = FLASH_ALONE_MS;
+    let at = ME_ALONE_MS;
     if (chars.length > 0) {
       // 상대의 말풍선이 열리고 말이 한 글자씩 써집니다. 화면 낭독기에는 다 쓴 말을 한 번에 줍니다.
       later(SAY_OPEN_MS, () => {
@@ -349,11 +371,16 @@ export class MarginStageView implements StageView {
         this.live.textContent = '상대의 말: ' + (this.foeSay.textContent ?? '').trim();
       });
       const total = typeMs(chars.length);
-      const step = total / chars.length;
-      chars.forEach((ch, i) => later(SAY_OPEN_MS + TYPE_START_MS + Math.round(i * step), () => (ch.dataset.on = 'true')));
+      typeOut(chars, SAY_OPEN_MS + TYPE_START_MS, total);
       at = SAY_OPEN_MS + TYPE_START_MS + total + TYPE_BEAT_MS;
     }
-    if (!this.meSay.hidden) {
+    const mine = this.meTyping;
+    if (mine.length > 0) {
+      // 그다음 내 말풍선이 열리고 내 시도가 같은 방식으로 써진 뒤, 보낸 것처럼 한 번 빛납니다.
+      later(at, () => (this.meSay.dataset.stage = 'open'));
+      const total = meTypeMs(mine.length);
+      typeOut(mine, at + ME_TYPE_START_MS, total);
+      at += ME_TYPE_START_MS + total;
       later(at, () => retrigger(this.meSay, 'flash', 'true'));
       at += ME_FLASH_MS;
     } else if (chars.length === 0) {
@@ -365,7 +392,8 @@ export class MarginStageView implements StageView {
   endIntro(): void {
     this.stopIntro();
     if (this.typing.length > 0) this.foeSay.dataset.stage = 'open';
-    for (const ch of this.typing) ch.dataset.on = 'true';
+    if (this.meTyping.length > 0) this.meSay.dataset.stage = 'open';
+    for (const ch of [...this.typing, ...this.meTyping]) ch.dataset.on = 'true';
   }
 
   async settle(roll: StageRoll): Promise<void> {
@@ -493,17 +521,23 @@ export class MarginStageView implements StageView {
     }
   }
 
-  /** 전체 화면의 두 말풍선을 채웁니다. 글이 없으면 말풍선을 두지 않습니다. */
+  /**
+   * 전체 화면의 두 말풍선을 채웁니다. 글이 없으면 말풍선을 두지 않습니다.
+   * 두 말 모두 도입에서 한 글자씩 써집니다. 다 쓴 글로 말풍선의 크기와 줄바꿈을 먼저 잡아 두고 말풍선과 글자만 감춰 둡니다.
+   */
   private fillSays(scene: StageScene | null): void {
     const foeLine = this.foeSay.firstElementChild as HTMLElement;
     this.foeSay.hidden = !fillSay(foeLine, scene?.foe.line ?? '');
-    // 상대의 말은 도입에서 한 글자씩 써집니다. 다 쓴 글로 말풍선의 크기와 줄바꿈을 먼저 잡아 두고 글자만 감춰 둡니다.
     this.typing = this.foeSay.hidden ? [] : splitChars(foeLine);
     if (this.typing.length > 0) this.foeSay.dataset.stage = 'wait';
     else delete this.foeSay.dataset.stage;
     delete this.meSay.dataset.flash;
     // 시도에 이미 지문이 붙어 있으면 걷어 내고 유저가 쓴 글만 보여 줍니다.
-    this.meSay.hidden = !fillSay(this.meSay.firstElementChild as HTMLElement, stripVerdicts(scene?.me.attempt ?? ''));
+    const meLine = this.meSay.firstElementChild as HTMLElement;
+    this.meSay.hidden = !fillSay(meLine, stripVerdicts(scene?.me.attempt ?? ''));
+    this.meTyping = this.meSay.hidden ? [] : splitChars(meLine);
+    if (this.meTyping.length > 0) this.meSay.dataset.stage = 'wait';
+    else delete this.meSay.dataset.stage;
   }
 
   private stopIntro(): void {
