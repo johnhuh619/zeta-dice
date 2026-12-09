@@ -9,14 +9,11 @@
 //   MARGIN=1             우측(여백) 모드로 한 번 더 굴려 상대 그림 곁의 조연 얼굴을 찍습니다.
 //   OUT=artifacts/cast   담을 곳
 // 한 번 굴릴 때 한 방안만 찍습니다. 결과가 나온 뒤 전체 화면이 2초쯤 뒤에 닫혀서, 세 방안을 한 결과에서 찍을 틈이 없기 때문입니다.
-import { mkdtempSync, readFileSync, rmSync, mkdirSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { readFileSync, mkdirSync } from 'node:fs';
 import { chromium } from './browser.mjs';
+import { chatLeftFor, extensionDir, launchExtension, outerPage } from './lib/ext-env.mjs';
 
-const extensionPath = resolve(process.env.DIST || 'dist');
-const fakeZeta = readFileSync('harness/build/fake-zeta.js', 'utf8');
-const harnessCss = readFileSync('harness/harness.css', 'utf8');
+const extensionPath = extensionDir({ useDistEnv: true });
 const protoCss = readFileSync('prototypes/cast-layouts/variants.css', 'utf8');
 const protoJs = readFileSync('prototypes/cast-layouts/variants.js', 'utf8').replace(/^\/\/.*\n/gm, '');
 const [width, height] = (process.env.SIZE || '1440x900').split('x').map(Number);
@@ -27,9 +24,8 @@ const VARIANTS = list('VARIANTS', 'c');
 const OUT = process.env.OUT || 'artifacts/cast';
 mkdirSync(OUT, { recursive: true });
 
-const chatLeft = Math.max(0, Math.min((width - 480) / 2, width - 480 - 340));
-const outerPage = '<!doctype html><html><head><meta charset="utf-8"><style>html,body{margin:0;height:100%;background:#000}iframe{border:0;display:block;margin:0 0 0 ' + chatLeft + 'px;width:min(100%,480px);height:100%}</style></head><body><iframe src="https://frame.pingpong.ai/v1/index.html#run=1&host=zeta-ai.io"></iframe></body></html>';
-const framePage = '<!doctype html><html lang="ko"><head><meta charset="utf-8"><style>' + harnessCss + '</style></head><body><script>window.__harnessChrome = { currentRoom: () => "", setRoom() {}, resetStorage() {}, dump: () => ({}) };</script><script>' + fakeZeta.replace(/<\/script/g, '<\\/script') + '</script></body></html>';
+const chatLeft = chatLeftFor(width);
+const outer = outerPage({ chatLeft });
 
 /** 테마마다의 턴과 시도. 마지막 인물이 주인공(마지막에 말한 인물)입니다. */
 const SCRIPT = {
@@ -61,24 +57,9 @@ const turnOf = (theme, kind) => {
   return { narration: s.narration, cast: [...s.others.slice(0, count), s.lead] };
 };
 
-const dir = mkdtempSync(join(tmpdir(), 'zeta-dice-cast-'));
-const context = await chromium.launchPersistentContext(dir, {
-  channel: 'chromium',
-  headless: true,
-  viewport: { width, height },
-  args: ['--disable-extensions-except=' + extensionPath, '--load-extension=' + extensionPath, '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
-});
-await context.route('**/*', (route) => {
-  const url = route.request().url();
-  if (url.startsWith('chrome-extension://')) return route.continue();
-  if (url.startsWith('https://zeta-ai.io/')) return route.fulfill({ contentType: 'text/html', body: outerPage });
-  if (url.startsWith('https://frame.pingpong.ai/')) return route.fulfill({ contentType: 'text/html', body: framePage });
-  return route.abort();
-});
+const { context, worker, close } = await launchExtension({ width, height }, { extensionPath, prefix: 'zeta-dice-cast-', outer });
 const shots = [];
 try {
-  let [worker] = context.serviceWorkers();
-  worker ??= await context.waitForEvent('serviceworker', { timeout: 10000 });
   await worker.evaluate(() => chrome.storage.local.set({ 'stage-rolled': true, 'encounter-enabled': false }));
   const page = await context.newPage();
   await page.goto('https://zeta-ai.io/ko/rooms/cast');
@@ -162,8 +143,7 @@ try {
     }
   }
 } finally {
-  await context.close();
-  rmSync(dir, { recursive: true, force: true });
+  await close();
 }
 
 const browser = await chromium.launch({ headless: true });
