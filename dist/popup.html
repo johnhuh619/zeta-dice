@@ -32,6 +32,15 @@
         <button id="encounter-toggle" class="switch" type="button" role="switch" aria-checked="true" aria-label="인카운터 켜기">
           <span class="thumb"></span>
         </button>
+        <div id="encounter-demo-row" class="demo-row" hidden>
+          <div>
+            <p class="demo-name">체험용 키 쓰기</p>
+            <p id="encounter-demo-hint" class="key-hint">키가 없어도 판단 모델을 써 볼 수 있게 넣어 둔 심사용 키예요. 며칠 뒤 만료되면 기본 규칙으로 돌아가요. 켜면 캐릭터의 마지막 답변이 판단 모델(TypeSafe)로 나가요.</p>
+          </div>
+          <button id="encounter-demo-toggle" class="switch" type="button" role="switch" aria-checked="false" aria-label="체험용 키 쓰기" aria-describedby="encounter-demo-hint">
+            <span class="thumb"></span>
+          </button>
+        </div>
         <label id="encounter-key-row" class="key-row">
           <span>판단 모델(jev)의 키 (선택)</span>
           <input id="encounter-key" type="password" autocomplete="off" spellcheck="false" placeholder="없어도 돼요" aria-describedby="encounter-key-hint" />

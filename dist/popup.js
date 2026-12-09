@@ -195,6 +195,7 @@
   var ME_PORTRAIT_KEY = "me-portrait";
   var ENCOUNTER_ENABLED_KEY = "encounter-enabled";
   var ENCOUNTER_KEY_KEY = "encounter-key";
+  var ENCOUNTER_DEMO_KEY = "encounter-demo";
   var ENCOUNTER_STATUS_KEY = "encounter-status";
   var THEME_KEY_PREFIX = "theme:";
   var themeKey = (roomId) => THEME_KEY_PREFIX + roomId;
@@ -255,6 +256,9 @@
     }
   }
 
+  // src/shared/demo-key.ts
+  var DEMO_JEV_KEY = true ? "apikey_22551c7ee705a9e4171bfb107afc781f39d_0a7e36e8d19edae108cf18a3f3b27cac8f51a42b7b1e116f2a2817b202960302".trim() : "";
+
   // src/popup/popup.ts
   var STATUS_FRESH_MS = 10 * 60 * 1e3;
   var toggle = document.querySelector("#toggle");
@@ -266,6 +270,8 @@
   var encounterKeyRow = document.querySelector("#encounter-key-row");
   var encounterLast = document.querySelector("#encounter-last");
   var encounterKey = document.querySelector("#encounter-key");
+  var encounterDemoRow = document.querySelector("#encounter-demo-row");
+  var encounterDemoToggle = document.querySelector("#encounter-demo-toggle");
   var rules = document.querySelector("#rules");
   var rulesHow = document.querySelector("#rules-how");
   var luck = document.querySelector("#luck");
@@ -301,6 +307,10 @@
     return word + (final === 0 || final === 8 ? "로" : "으로");
   }
   var JUDGE_NAMES = { model: "판단 모델", local: "기본 규칙" };
+  function keyInUse(ownKey, demoOn) {
+    if (ownKey.trim() !== "") return "own";
+    return demoOn && DEMO_JEV_KEY !== "" ? "demo" : "none";
+  }
   function lastVerdictLine(on, status) {
     if (!on || !status) return "";
     const minutes = Math.floor((Date.now() - status.at) / 6e4);
@@ -309,20 +319,26 @@
     const fallback = status.modelError ? " 판단 모델이 답하지 않아 기본 규칙이 대신했어요." : "";
     return "마지막 판단(" + JUDGE_NAMES[status.by] + "): " + when + " 답변을 " + what + "." + fallback;
   }
-  function encounterLine(on, hasKey, status) {
+  function encounterLine(on, using, status) {
     if (!on) return "꺼져 있어요. 켜면 캐릭터의 답변이 승부처일 때 굴려 보라고 알려 줘요. 굴림은 그대로 돼요.";
-    if (!hasKey) return "켜져 있어요. 캐릭터의 답변을 이 기기 안의 기본 규칙으로 보고, 승부처면 작게 알려요. 답변은 바깥으로 보내지 않아요.";
+    if (using === "none") return "켜져 있어요. 캐릭터의 답변을 이 기기 안의 기본 규칙으로 보고, 승부처면 작게 알려요. 답변은 바깥으로 보내지 않아요.";
     const fresh = status !== void 0 && Date.now() - status.at < STATUS_FRESH_MS;
-    if (fresh && status.modelError === "key") return "키가 거절됐어요. 키를 다시 확인해 주세요. 그동안은 기본 규칙으로 작게만 알려요.";
+    if (fresh && status.modelError === "key") {
+      return using === "demo" ? "체험용 키가 만료됐거나 거절됐어요. 그동안은 기본 규칙으로 작게만 알려요. 자기 키가 있으면 아래 칸에 넣어 주세요." : "키가 거절됐어요. 키를 다시 확인해 주세요. 그동안은 기본 규칙으로 작게만 알려요.";
+    }
     if (fresh && status.modelError) {
       return "방금은 판단 모델이 답하지 않아 기본 규칙으로 판단했어요. 굴림은 그대로 돼요.";
     }
-    return "켜져 있어요. 캐릭터의 마지막 답변 하나를 판단 모델(jev)에 보내 승부처인지 묻고, 클 때는 크게 알려요.";
+    return "켜져 있어요. " + (using === "demo" ? "체험용 키로 " : "") + "캐릭터의 마지막 답변 하나를 판단 모델(jev)에 보내 승부처인지 묻고, 클 때는 크게 알려요.";
   }
-  function renderEncounter(on, hasKey, status) {
+  function renderEncounter(on, ownKey, demoOn, status) {
+    const using = keyInUse(ownKey, demoOn);
     encounterToggle?.setAttribute("aria-checked", String(on));
-    if (encounterState) encounterState.textContent = encounterLine(on, hasKey, status);
+    if (encounterState) encounterState.textContent = encounterLine(on, using, status);
     if (encounterKeyRow) encounterKeyRow.hidden = !on;
+    if (encounterDemoRow) encounterDemoRow.hidden = !on || DEMO_JEV_KEY === "";
+    encounterDemoToggle?.setAttribute("aria-checked", String(demoOn));
+    if (encounterKey) encounterKey.placeholder = demoOn && DEMO_JEV_KEY !== "" ? "체험용 키를 쓰는 중이에요" : "없어도 돼요";
     const last = lastVerdictLine(on, status);
     if (encounterLast) {
       encounterLast.textContent = last;
@@ -398,7 +414,14 @@
   async function main() {
     renderRules();
     void setupScene();
-    const items = await chrome.storage.local.get([ENABLED_KEY, STAGE_ENABLED_KEY, ENCOUNTER_ENABLED_KEY, ENCOUNTER_KEY_KEY, ENCOUNTER_STATUS_KEY]);
+    const items = await chrome.storage.local.get([
+      ENABLED_KEY,
+      STAGE_ENABLED_KEY,
+      ENCOUNTER_ENABLED_KEY,
+      ENCOUNTER_KEY_KEY,
+      ENCOUNTER_DEMO_KEY,
+      ENCOUNTER_STATUS_KEY
+    ]);
     let on = onUnlessFalse(items[ENABLED_KEY]);
     renderToggle(on);
     toggle?.addEventListener("click", async () => {
@@ -415,14 +438,22 @@
     });
     let encounterOn = onUnlessFalse(items[ENCOUNTER_ENABLED_KEY]);
     let key = typeof items[ENCOUNTER_KEY_KEY] === "string" ? items[ENCOUNTER_KEY_KEY] : "";
+    let demoOn = items[ENCOUNTER_DEMO_KEY] === true;
     let status = normalizeStatus(items[ENCOUNTER_STATUS_KEY]);
-    const paint = () => renderEncounter(encounterOn, key.trim() !== "", status);
+    const paint = () => renderEncounter(encounterOn, key, demoOn, status);
     if (encounterKey) encounterKey.value = key;
     paint();
     encounterToggle?.addEventListener("click", async () => {
       encounterOn = !encounterOn;
       paint();
       await chrome.storage.local.set({ [ENCOUNTER_ENABLED_KEY]: encounterOn });
+    });
+    encounterDemoToggle?.addEventListener("click", async () => {
+      demoOn = !demoOn;
+      status = void 0;
+      paint();
+      await chrome.storage.local.set({ [ENCOUNTER_DEMO_KEY]: demoOn });
+      await chrome.storage.local.remove(ENCOUNTER_STATUS_KEY);
     });
     encounterKey?.addEventListener("input", async () => {
       key = encounterKey.value.trim();

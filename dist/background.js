@@ -26,6 +26,7 @@
   // src/contract/storage-keys.ts
   var ENCOUNTER_ENABLED_KEY = "encounter-enabled";
   var ENCOUNTER_KEY_KEY = "encounter-key";
+  var ENCOUNTER_DEMO_KEY = "encounter-demo";
   var tabKey = (tabId) => `tab:${tabId}`;
   var onUnlessFalse = (value) => value !== false;
 
@@ -38,6 +39,9 @@
     if (result !== void 0) sendResponse(result);
     return void 0;
   }
+
+  // src/shared/demo-key.ts
+  var DEMO_JEV_KEY = true ? "apikey_22551c7ee705a9e4171bfb107afc781f39d_0a7e36e8d19edae108cf18a3f3b27cac8f51a42b7b1e116f2a2817b202960302".trim() : "";
 
   // src/background/judges/jev-questions.json
   var jev_questions_default = {
@@ -176,10 +180,15 @@
   }
 
   // src/background/judges/index.ts
+  function pickKey(own, demoOn, demoKey = DEMO_JEV_KEY) {
+    const mine = typeof own === "string" ? own.trim() : "";
+    if (mine !== "") return mine;
+    return demoOn === true ? demoKey : "";
+  }
   async function judge(text) {
-    const items = await chrome.storage.local.get([ENCOUNTER_ENABLED_KEY, ENCOUNTER_KEY_KEY]);
-    const key = typeof items[ENCOUNTER_KEY_KEY] === "string" ? items[ENCOUNTER_KEY_KEY].trim() : "";
+    const items = await chrome.storage.local.get([ENCOUNTER_ENABLED_KEY, ENCOUNTER_KEY_KEY, ENCOUNTER_DEMO_KEY]);
     if (!onUnlessFalse(items[ENCOUNTER_ENABLED_KEY])) return { ok: false, reason: "off" };
+    const key = pickKey(items[ENCOUNTER_KEY_KEY], items[ENCOUNTER_DEMO_KEY]);
     if (key === "") return { ok: false, reason: "nokey" };
     return jevJudge(key).judge(text);
   }
