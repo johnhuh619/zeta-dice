@@ -11,7 +11,7 @@ import type { ThemeId } from '../core/theme';
 export const SKIN_FILES = ['tx-leather.webp', 'tx-maple.webp', 'tx-mat.webp', 'tx-oak.webp', 'tx-rosewood.webp'] as const;
 export type SkinFile = (typeof SKIN_FILES)[number];
 
-/** 주사위 면의 그림과 재질(die-looks.ts의 DIE_LOOKS). obsidian은 보라 숫자, velvet은 금색 숫자입니다. */
+/** 주사위 면의 그림과 재질(die-looks.ts의 DIE_LOOKS). obsidian은 흰 숫자에 보랏빛 그림자, velvet은 금색 숫자입니다. */
 export type { DieLook };
 
 /** 판의 겉모습. 모양과 굴림의 길은 그대로 두고 재질, 색, 조명만 바꿉니다. */
@@ -58,7 +58,7 @@ export interface TraySkin {
   lights?: DieTheme['lights'];
 }
 
-/** 지금까지의 판: 남보랏빛 천, 어두운 금속 테두리, 보라 숫자 */
+/** 지금까지의 판: 남보랏빛 천, 어두운 금속 테두리, 흰 숫자에 보랏빛 그림자 */
 export const DEFAULT_SKIN: TraySkin = {
   die: 'obsidian',
   env: 'obsidian',

@@ -49,6 +49,9 @@ const COLS = {
   '용어|뜻': [14, 86],
   '작품|규모|주사위가 하는 일': [27, 23, 50],
   '독자가 불편해한 것|운명의 주사위의 결정': [27, 73],
+  '박자|화면에서 일어나는 일|기준 장면': [10, 64, 26],
+  '소리|언제|어떻게': [11, 22, 67],
+  '테마|배경|판(바닥, 테두리)|주사위|조명': [13, 21, 30, 16, 20],
 };
 // 그림의 폭(본문 폭에 대한 %). 적지 않은 그림은 본문 폭을 다 씁니다.
 const WIDTHS = {
@@ -249,7 +252,7 @@ function shape({ cover, cols, widths, breaks }) {
     ref.appendChild(el('span', 'path', '(' + (path === 'README.md' ? '저장소의 README.md' : path) + ')'));
   }
 
-  // 6. 차례(새 쪽). 장과 절 아래에 그 요지 문단을 한 줄 안내로 붙입니다. 쪽 번호는 처음 찍은 뒤에 채웁니다.
+  // 6. 차례(새 쪽). 장과 절 아래에 그 요지 문단의 첫 문장을 안내로 붙입니다. 쪽 번호는 처음 찍은 뒤에 채웁니다.
   const tocEl = el('section', 'toc', '<div class="glance-head"><span class="t">차례</span><span class="s">장마다 요지를 한두 문장으로 붙였습니다. 요지만 이어 읽어도 전체 흐름이 잡히도록 썼습니다.</span></div>');
   for (const item of toc) {
     tocEl.appendChild(
@@ -257,17 +260,22 @@ function shape({ cover, cols, widths, breaks }) {
     );
     const anchor = document.getElementById(item.id);
     const after = (item.level === 1 ? anchor.parentElement : anchor).nextElementSibling;
-    if (after && after.classList.contains('lead')) tocEl.appendChild(el('div', 'toc-sum l' + item.level, after.innerHTML));
+    if (after && after.classList.contains('lead')) {
+      const first = after.textContent.trim().split(/(?<=[다요]\.)\s+/)[0];
+      tocEl.appendChild(el('div', 'toc-sum l' + item.level, first));
+    }
   }
   glance.after(tocEl);
   return toc;
 }
 
-/** 화면 사진(shot-*.png)을 JPEG로 다시 담아 파일 크기를 줄입니다. 글자가 많은 도표(fig-*)는 PNG 그대로 둡니다. */
+/** 사진이 많은 그림(fig-10~12)과 화면 사진(shot-*.png)을 JPEG로 다시 담아 파일 크기를 줄입니다. 글자가 많은 도표는 PNG 그대로 둡니다. */
 async function squeezeShots() {
   for (const img of [...document.images]) {
-    if (!/\/shot-[^/]*\.png$/.test(decodeURIComponent(img.src))) continue;
-    const scale = Math.min(1, 1600 / img.naturalWidth);
+    const src = decodeURIComponent(img.src);
+    const photoFig = /\/fig-1[0-2]-[^/]*\.png$/.test(src);
+    if (!photoFig && !/\/shot-[^/]*\.png$/.test(src)) continue;
+    const scale = Math.min(1, (photoFig ? 2400 : 1600) / img.naturalWidth);
     const c = document.createElement('canvas');
     c.width = Math.round(img.naturalWidth * scale);
     c.height = Math.round(img.naturalHeight * scale);
@@ -275,7 +283,7 @@ async function squeezeShots() {
     ctx.fillStyle = '#fff';
     ctx.fillRect(0, 0, c.width, c.height);
     ctx.drawImage(img, 0, 0, c.width, c.height);
-    const url = c.toDataURL('image/jpeg', 0.86);
+    const url = c.toDataURL('image/jpeg', photoFig ? 0.9 : 0.86);
     await new Promise((r) => {
       img.onload = r;
       img.src = url;

@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>굴림은 컷씬처럼</title>
+<link rel="stylesheet" href="figure.css">
+<!--
+  출처: 시각은 data/cutscene.json에서 읽습니다. 그 json은 scripts/docs-shots.mjs의 cutscene 장면이 사진을 찍을 때
+  찍은 글자 수(상대의 말 34자, 내 시도 22자)로 코드의 값을 셈해 적은 것입니다.
+    src/page/stage-timing.ts(전환 띠, 필름 띠와 패널, NORMAL_INTRO, THROW_MS), src/page/intro-plan.ts(planIntro),
+    src/stage3d/roll-path.ts와 die-pose.ts(판에 닿는 때, 눈이 읽히는 때), src/page/stage-controller.ts(FULL_HOLD_MS),
+    src/page/styles/result.ts(번쩍임 600ms, 흔들림 320ms).
+  소리: src/stage3d/sound.ts(Kenney Casino Audio를 자른 차르륵과 딱, 결과음은 성공 쪽 두 음, 실패 쪽 낮은 울림, 대성공과 대실패는 차임).
+  박자의 설명: docs/기능-상세.md "와이드의 굴림은 이 순서로" 1~6.
+  기준 장면: docs/검증-기록/08-연출-시안-비교.md 8-5의 표에 있는 것만 적었습니다.
+  사진: docs/설명서/images/frames/cut-*.jpg. 가짜 제타 페이지에 실제 익스텐션(dist)을 올려 찍었습니다(판타지 전투, 창 1440x900).
+-->
+<style>
+  /* A4 한 쪽과 README에 그대로 넣도록 높이를 1100px 안쪽으로 둡니다. 사진을 넓게 쓰려고 이 그림만 좌우 여백을 줄였습니다. */
+  .figure { padding: 34px 30px 22px; }
+  .beats { display: grid; grid-template-columns: repeat(3, 1fr); column-gap: 14px; row-gap: 12px; }
+  .beat { position: relative; }
+  .shot { position: relative; border-radius: 10px; overflow: hidden; background: #0b0b0e; box-shadow: 0 0 0 1px rgba(0,0,0,0.12), 0 6px 18px -10px rgba(0,0,0,0.5); }
+  .shot img { display: block; width: 100%; aspect-ratio: 16 / 10; object-fit: cover; }
+  .shot .n { position: absolute; top: 8px; left: 8px; width: 28px; height: 28px; border-radius: 50%; background: #fff; color: var(--ink); font-weight: 800; font-size: 15px; display: grid; place-items: center; box-shadow: 0 2px 8px rgba(0,0,0,0.45); }
+  .cap { margin-top: 7px; }
+  .cap .head { display: flex; align-items: baseline; gap: 8px; white-space: nowrap; }
+  .cap .name { font-size: 17px; font-weight: 800; }
+  .cap .at { font-size: 14px; font-weight: 700; color: var(--me-deep); background: var(--me-wash); border-radius: 6px; padding: 0 7px; font-variant-numeric: tabular-nums; }
+  .cap .d { font-size: 14px; color: var(--ink-2); margin-top: 2px; line-height: 1.45; }
+  .cap .ref { font-size: 12px; color: var(--ink-3); margin-left: auto; overflow: hidden; text-overflow: clip; }
+  .cap .ref b { font-weight: 700; color: var(--ink-2); }
+
+  .lanes { margin-top: 14px; padding: 12px 18px 8px; background: var(--wash); border-radius: 12px; }
+  .lanes .ttl { font-size: 17px; font-weight: 800; }
+  .lanes .ttl span { font-size: 14px; font-weight: 400; color: var(--ink-3); margin-left: 8px; }
+  .grid { display: grid; grid-template-columns: 104px 1fr; column-gap: 12px; margin-top: 4px; }
+  .lab { font-size: 15px; font-weight: 800; color: var(--ink); padding-top: 4px; }
+  .lab small { display: block; font-size: 12px; font-weight: 400; color: var(--ink-3); line-height: 1.35; margin-top: 2px; }
+  .track { position: relative; }
+  .axis { height: 32px; }
+  .fx { height: 82px; border-bottom: 1px solid var(--line); }
+  .snd { height: 70px; }
+  .bar { position: absolute; height: 12px; border-radius: 4px; }
+  .bar.dim { opacity: 0.28; }
+  .tl { position: absolute; font-size: 13px; color: var(--ink-2); white-space: nowrap; line-height: 1.3; }
+  .tl b { color: var(--ink); font-weight: 700; }
+  .tick { position: absolute; bottom: 0; width: 1px; height: 6px; background: var(--ink-3); }
+  .tick.major { height: 10px; background: var(--ink-2); }
+  .tnum { position: absolute; top: 2px; font-size: 12px; color: var(--ink-3); transform: translateX(-50%); font-variant-numeric: tabular-nums; }
+  .bn { position: absolute; top: 14px; width: 18px; height: 18px; border-radius: 50%; background: var(--ink); color: #fff; font-size: 11px; font-weight: 800; display: grid; place-items: center; transform: translateX(-50%); z-index: 1; }
+  .guide { position: absolute; top: 0; bottom: 0; width: 0; border-left: 1px dashed rgba(71, 77, 92, 0.22); }
+  .hit { position: absolute; width: 3px; border-radius: 2px; background: var(--ink-2); }
+  .dot { position: absolute; width: 14px; height: 14px; border-radius: 50%; transform: translate(-50%, 0); }
+</style>
+</head>
+<body>
+<div class="figure">
+  <div class="fig-title">굴림은 컷씬처럼: 판을 한 번 누르면 3.6초 안에 결과가 찍힙니다</div>
+  <div class="fig-sub">와이드 굴림 한 번을 박자마다 찍었습니다. 화면 효과가 차례로 오고, 누름과 착지와 결과마다 소리가 붙습니다.</div>
+  <div class="fig-body" style="margin-top:16px">
+    <div class="beats" id="beats"></div>
+    <div class="lanes">
+      <div class="ttl">시각과 효과<span id="lanes-sub"></span></div>
+      <div class="grid">
+        <div></div><div class="track axis" id="axis"></div>
+        <div class="lab">화면 효과<small>막대는 그 효과가 움직이는 동안</small></div><div class="track fx" id="fx"></div>
+        <div class="lab">소리<small>Kenney Casino Audio(CC0)</small></div><div class="track snd" id="snd"></div>
+      </div>
+    </div>
+  </div>
+  <div class="fig-note" id="note" style="margin-top:14px;padding-top:8px;font-size:13px;line-height:1.5"></div>
+</div>
+<script type="module">
+import { h, loadJSON, ready, fail } from './fig.js';
+try {
+  const t = await loadJSON('cutscene.json');
+  const b = t.beats;
+  const sec = (ms) => (ms / 1000).toFixed(2) + '초';
+  const beats = [
+    { img: 'cut-1-wipe.jpg', name: '전환', at: b.wipe,
+      d: '사선 띠 일곱 장이 양쪽에서 밀려 들어와 채팅을 덮었다가 ' + sec(b.wipeEnd) + '에 걷히며 장면이 드러납니다.',
+      ref: '포켓몬 5세대 전투 진입' },
+    { img: 'cut-2-faceoff.jpg', name: '대치', at: b.bars,
+      d: '위아래 필름 띠가 들어오고 두 얼굴 패널이 대각선으로 마주 섭니다. 주사위는 떠서 돕니다.',
+      ref: '젠레스 존 제로 전투 인트로' },
+    { img: 'cut-3-foe-typing.jpg', name: '상대의 말이 써짐', at: b.foeOpen,
+      d: '상대의 직전 말이 채팅 글이 흘러나오듯 한 글자씩 써집니다(' + sec(b.foeTypeEnd) + '까지).' },
+    { img: 'cut-4-me-flash.jpg', name: '내 시도가 써지고 빛남', at: b.meOpen,
+      d: '내 시도가 더 빠르게 써지고, ' + sec(b.meFlash) + '에 보낸 것처럼 말풍선이 한 번 빛납니다.' },
+    { img: 'cut-5-throw.jpg', name: '높이 던짐', at: b.throw,
+      d: '주사위가 판 틀 위로 높이 솟았다 떨어져 벽에 맞고 구릅니다. 상대의 주사위가 먼저 멈춥니다.',
+      ref: '발더스 게이트 3 판정 패널' },
+    { img: 'cut-6-result.jpg', name: '결과 명판', at: b.result,
+      d: '등급 명판이 찍히고 두 눈이 패널에 걸립니다. 성공 쪽은 번쩍이고, 실패 쪽은 어두워지며 흔들립니다.',
+      ref: '페르소나 5 총공격 마무리' },
+  ];
+  const host = document.getElementById('beats');
+  beats.forEach((x, i) => host.append(h('div', { class: 'beat' },
+    h('div', { class: 'shot' }, h('img', { src: '../images/frames/' + x.img, alt: x.name }), h('div', { class: 'n' }, i + 1)),
+    h('div', { class: 'cap' },
+      h('div', { class: 'head' }, h('span', { class: 'name' }, x.name), h('span', { class: 'at' }, sec(x.at)),
+        x.ref ? h('span', { class: 'ref', html: '기준: <b>' + x.ref + '</b>' }) : null),
+      h('div', { class: 'd' }, x.d)))));
+
+  // 시간 축: 0초부터 닫힘이 끝날 때까지
+  const end = Math.ceil(b.closeEnd / 500) * 500;
+  const axis = document.getElementById('axis');
+  const W = axis.getBoundingClientRect().width;
+  const x = (ms) => (ms / end) * W;
+  for (let ms = 0; ms <= end; ms += 250) {
+    const major = ms % 1000 === 0;
+    axis.append(h('div', { class: 'tick' + (major ? ' major' : ''), style: 'left:' + x(ms) + 'px' }));
+    if (ms % 500 === 0) axis.append(h('div', { class: 'tnum', style: 'left:' + x(ms) + 'px' }, (ms / 1000) + '초'));
+  }
+  // 박자 번호를 축에 겹쳐 사진과 잇습니다. 겹치는 첫 둘은 조금 벌립니다.
+  beats.forEach((bt, i) => axis.append(h('div', { class: 'bn', style: 'left:' + (x(bt.at) + (i === 0 ? 4 : 0) + (i === 1 ? 6 : 0)) + 'px' }, i + 1)));
+  for (const id of ['fx', 'snd']) for (const bt of beats) document.getElementById(id).append(h('div', { class: 'guide', style: 'left:' + x(bt.at) + 'px' }));
+
+  // 화면 효과: 두 줄에 번갈아 놓습니다.
+  const fx = document.getElementById('fx');
+  const bar = (track, from, to, row, color, label, { dim = false, labelAt = from } = {}) => {
+    const top = 6 + row * 40;
+    track.append(h('div', { class: 'bar' + (dim ? ' dim' : ''), style: 'left:' + x(from) + 'px;width:' + Math.max(4, x(to) - x(from)) + 'px;top:' + top + 'px;background:' + color }));
+    if (label) track.append(h('div', { class: 'tl', style: 'left:' + x(labelAt) + 'px;top:' + (top + 14) + 'px', html: label }));
+  };
+  const C = { wipe: '#2b2f3a', bars: '#6e7483', foe: '#a9b0c2', me: '#9a80ff', flash: '#6b4fe0', throw: '#d97a42', result: '#d9a63a' };
+  bar(fx, b.wipe, b.wipeEnd, 0, C.wipe, '<b>사선 띠</b>');
+  bar(fx, b.foeTypeStart, b.foeTypeEnd, 0, C.foe, '<b>상대 말</b> 타이핑');
+  bar(fx, b.meFlash, b.meFlashEnd, 0, C.flash, '<b>빛남</b>');
+  bar(fx, b.throw, b.diceStop, 0, C.throw, '<b>높이 던지기</b>, 착지와 구르기');
+  bar(fx, b.close, b.closeEnd, 0, C.wipe, '<b>닫힘</b>(띠가 빠짐)', { labelAt: b.close - 380 });
+  bar(fx, b.bars, b.panelsIn, 1, C.bars, '<b>필름 띠</b>와 두 얼굴 패널');
+  bar(fx, b.panelsIn, b.close, 1, C.bars, null, { dim: true });
+  bar(fx, b.meTypeStart, b.meFlash, 1, C.me, '<b>내 시도</b> 타이핑', { labelAt: b.meTypeStart });
+  bar(fx, b.result, b.result + t.resultFx.flashGood, 1, C.result, '<b>명판 찍힘</b>과 번쩍임(성공 쪽 ' + sec(t.resultFx.flashGood) + ') 또는 흔들림(실패 쪽 ' + sec(t.resultFx.shakeBad) + ')');
+
+  // 소리
+  const snd = document.getElementById('snd');
+  const mark = (ms, top, hgt, color) => snd.append(h('div', { class: 'hit', style: 'left:' + (x(ms) - 1.5) + 'px;top:' + top + 'px;height:' + hgt + 'px;background:' + color }));
+  // 차르륵: 누른 때, 그리고 던지기 전까지 다시 누를 때마다
+  snd.append(h('div', { class: 'dot', style: 'left:' + x(0) + 'px;top:6px;background:' + C.me }));
+  snd.append(h('div', { class: 'bar dim', style: 'left:' + x(0) + 'px;width:' + x(b.throw) + 'px;top:10px;height:6px;background:' + C.me }));
+  snd.append(h('div', { class: 'tl', style: 'left:' + x(0) + 'px;top:24px', html: '<b>차르륵</b>: 누를 때마다(던지기 전까지 다시 누르면 다시)' }));
+  // 딱: 판과 벽에 닿을 때마다
+  t.sound.foeHits.forEach((ms, i) => mark(ms, 4, 18 - i * 4, C.foe));
+  t.sound.meHits.forEach((ms, i) => mark(ms, 4, 18 - i * 4, C.me));
+  snd.append(h('div', { class: 'tl', style: 'left:' + x(t.sound.foeHits[0] - 420) + 'px;top:26px', html: '<b>딱</b>: 판과 벽에 닿을 때<br>(상대 셋, 나 셋, 점점 작게)' }));
+  // 결과음
+  snd.append(h('div', { class: 'dot', style: 'left:' + x(t.sound.result) + 'px;top:6px;background:' + C.result }));
+  snd.append(h('div', { class: 'tl', style: 'left:' + x(t.sound.result + 300) + 'px;top:2px', html: '<b>결과음</b>: 성공 쪽은 밝게 올라가는 두 음, 실패 쪽은 낮은 울림.<br>대성공과 대실패는 차임이 겹쳐 한 단계 더 큽니다' }));
+
+  document.getElementById('lanes-sub').textContent = '누른 때 0초. 상대의 말 ' + t.chars.foe + '자, 내 시도 ' + t.chars.me + '자일 때의 코드 값';
+  document.getElementById('note').innerHTML =
+    '<p>시각은 코드의 값입니다(src/page/stage-timing.ts, intro-plan.ts, stage-controller.ts, styles/result.ts, src/stage3d/die-pose.ts, roll-path.ts, sound.ts). 말이 짧으면 더 일찍 던지고, 길어도 던지기까지 2.18초를 넘지 않으며, 결과 뒤 ' + sec(b.close - b.result) + '에 스스로 닫힙니다.</p>' +
+    '<p>사진: 가짜 제타 페이지에 실제 익스텐션, 판타지 전투 테마, 창 1440x900. 2~5는 한 굴림의 프레임, 1은 전환을 0.09초에 멈춘 것, 6은 다른 굴림(겨우 성공)입니다. 기준 장면: docs/검증-기록/08-연출-시안-비교.md 8-5.</p>';
+  await Promise.all([...document.images].map((img) => img.decode()));
+  await ready();
+} catch (e) { fail(e); }
+</script>
+</body>
+</html>
+
+
+

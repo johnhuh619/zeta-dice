@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>테마 일곱</title>
+<link rel="stylesheet" href="figure.css">
+<!--
+  출처: 이름표의 값은 코드에서 옮겼습니다.
+    배경: src/stage3d/skins.ts의 테마 주석(해 질 녘의 옥상, 벽난로가 있는 주점, 불타는 성터, 비 오는 밤의 사무실, 달 뜬 누각)과
+          src/page/stage-themes.ts(기본은 그림 없이 옅은 보랏빛). 학원은 skins.ts에 배경 주석이 없어 조명(DAY, "맑은 낮의 밝은 조명")에서 옮겼습니다.
+    판: skins.ts의 주석과 floor, rail 값(tx-maple 단풍나무, tx-oak 참나무, tx-leather 가죽, tx-mat 돗자리, tx-rosewood 자단).
+    주사위: skins.ts의 die(obsidian 흑요석, velvet 벨벳)와 그 주석(흑요석은 흰 숫자에 보랏빛 그림자, 벨벳은 금색 숫자. 숫자색은 die-looks.ts의 textColor).
+    강조색: stage-themes.ts의 accent(성공 쪽 결과 명판과 판 위에 고이는 빛의 색).
+  사진: docs/설명서/images/frames/theme-*.jpg. scripts/docs-shots.mjs의 themeframes 장면이 가짜 제타 페이지에 실제 익스텐션(dist)을 올려
+  창 1440x900의 와이드 결과를 찍었습니다. 결과는 무작위입니다. 여기서는 위아래 필름 띠를 조금 잘라 16:9로 보입니다.
+-->
+<style>
+  .figure { padding: 34px 30px 22px; }
+  .themes { display: grid; grid-template-columns: repeat(3, 1fr); column-gap: 14px; row-gap: 14px; }
+  .shot { border-radius: 10px; overflow: hidden; background: #0b0b0e; box-shadow: 0 0 0 1px rgba(0,0,0,0.12), 0 6px 18px -10px rgba(0,0,0,0.5); }
+  .shot img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; }
+  .tag { margin-top: 7px; }
+  .tag .head { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+  .tag .name { font-size: 17px; font-weight: 800; }
+  .tag .sw { width: 12px; height: 12px; border-radius: 3px; box-shadow: inset 0 0 0 1px rgba(0,0,0,0.25); }
+  .tag .bg { font-size: 14px; color: var(--ink-2); }
+  .tag .row { font-size: 13px; color: var(--ink-2); line-height: 1.45; margin-top: 1px; }
+  .tag .row b { color: var(--ink-3); font-weight: 700; margin-right: 4px; }
+  .die { display: inline-block; font-weight: 700; border-radius: 4px; padding: 0 6px; margin-right: 3px; font-size: 12px; }
+  .die.obsidian { background: #1d1c27; color: #d9c6ff; box-shadow: inset 0 0 0 1px rgba(138,108,255,0.6); }
+  .die.velvet { background: #232734; color: #edd093; box-shadow: inset 0 0 0 1px rgba(222,187,118,0.6); }
+  .note { grid-column: span 2; background: var(--wash); border-radius: 12px; padding: 16px 20px; font-size: 14px; color: var(--ink-2); line-height: 1.6; display: flex; flex-direction: column; justify-content: center; gap: 8px; }
+  .note b { color: var(--ink); }
+  .note .k { font-size: 16px; font-weight: 800; color: var(--ink); }
+</style>
+</head>
+<body>
+<div class="figure">
+  <div class="fig-title">테마 일곱: 배경, 판, 주사위가 함께 바뀝니다</div>
+  <div class="fig-sub">방마다 테마를 고르면 굴릴 때의 배경 그림과 판의 바닥과 테두리, 주사위 재질, 조명, 강조색이 한꺼번에 바뀝니다.</div>
+  <div class="fig-body" style="margin-top:16px">
+    <div class="themes" id="themes"></div>
+  </div>
+  <div class="fig-note" style="margin-top:14px;padding-top:8px;font-size:13px;line-height:1.5">
+    <p>값은 src/stage3d/skins.ts(판, 주사위, 조명)와 src/page/stage-themes.ts(배경 그림, 강조색)에서 옮겼습니다. 학원의 배경 줄은 skins.ts의 조명 이름(맑은 낮)입니다.</p>
+    <p>사진: 가짜 제타 페이지에 실제 익스텐션, 창 1440x900의 와이드 결과. 결과 등급은 무작위이고, 상대와 나는 익스텐션의 기본 그림입니다.</p>
+  </div>
+</div>
+<script type="module">
+import { h, ready, fail } from './fig.js';
+try {
+  const OB = ['obsidian', '흑요석', '흰 숫자, 보랏빛 그림자'];
+  const VE = ['velvet', '벨벳', '금색 숫자'];
+  const themes = [
+    ['default', '기본', '#b9a8ff', '그림 없이 옅은 보랏빛', '남보랏빛 천, 어두운 금속 테두리', OB],
+    ['romance', '로맨스', '#ffc2cf', '해 질 녘의 옥상', '장밋빛 천, 밝은 단풍나무 테두리', OB],
+    ['academy', '학원', '#ffe08a', '맑은 낮', '칠판의 초록 천, 참나무 테두리', OB],
+    ['fantasy', '판타지', '#f0b46a', '벽난로가 있는 주점', '붉은 갈색 가죽, 참나무 테두리', VE],
+    ['battle', '판타지 전투', '#ff9a5c', '불타는 성터', '판타지와 같은 가죽과 참나무, 결과 면의 빛만 더 붉음', VE],
+    ['noir', '느와르', '#8fd9cf', '비 오는 밤의 사무실', '초록 천, 검은 칠과 황동 선', VE],
+    ['east', '동양', '#e6c98a', '달 뜬 누각', '왕골 돗자리, 자단 나무 테두리', VE],
+  ];
+  const host = document.getElementById('themes');
+  for (const [id, name, accent, bg, tray, [die, dieName, dieNum]] of themes) {
+    host.append(h('div', {},
+      h('div', { class: 'shot' }, h('img', { src: '../images/frames/theme-' + id + '.jpg', alt: name })),
+      h('div', { class: 'tag' },
+        h('div', { class: 'head' }, h('span', { class: 'name' }, name), h('span', { class: 'sw', style: 'background:' + accent, title: '강조색' }), h('span', { class: 'bg' }, bg)),
+        h('div', { class: 'row', html: '<b>판</b>' + tray }),
+        h('div', { class: 'row', html: '<b>주사위</b><span class="die ' + die + '">' + dieName + '</span>' + dieNum }))));
+  }
+  host.append(h('div', { class: 'note', html:
+    '<div class="k">바뀌는 것과 그대로인 것</div>' +
+    '<div><b>바뀌는 것:</b> 배경 그림, 판의 바닥과 테두리 재질, 주사위 재질과 숫자색, 조명, 강조색(이름 옆의 색. 성공 쪽 결과 명판과 판 위에 고이는 빛).</div>' +
+    '<div><b>그대로인 것:</b> 판의 모양, 주사위가 굴러가는 길, 컷씬의 박자와 소리. 테마는 팝업의 "이 방의 테마"에서 방마다 따로 고르고, 처음은 기본입니다.</div>' }));
+  await Promise.all([...document.images].map((img) => img.decode()));
+  await ready();
+} catch (e) { fail(e); }
+</script>
+</body>
+</html>
+

@@ -4,7 +4,7 @@
  * 재질의 이름으로 갈라지지 않습니다. 새 재질을 더하려면 DieLook에 이름을 더하고 이 표를 채우면 됩니다(빠뜨리면 타입 검사가 알려 줍니다).
  */
 
-/** 주사위 면의 그림과 재질. obsidian은 보라 숫자, velvet은 금색 숫자, aether는 금속 결입니다. */
+/** 주사위 면의 그림과 재질. obsidian은 흰 숫자에 보랏빛 그림자, velvet은 금색 숫자, aether는 금속 결입니다. */
 export type DieLook = 'obsidian' | 'velvet' | 'aether';
 
 /** 면 안쪽 오각형의 장식. runes는 꼭짓점 안쪽의 작은 점, double은 얇은 이중 선, ticks는 모서리의 눈금입니다. */

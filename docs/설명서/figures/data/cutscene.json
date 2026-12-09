@@ -1,0 +1,66 @@
+{
+  "about": "와이드 굴림 한 번의 시각(ms, 판을 누른 때 0). scripts/docs-shots.mjs의 cutscene 장면이 찍은 글자 수로 코드의 값을 셈해 적었습니다. 손으로 고치지 마세요.",
+  "sources": [
+    "src/page/stage-timing.ts (전환 띠, 필름 띠와 패널, 도입의 묶음 NORMAL_INTRO, THROW_MS)",
+    "src/page/intro-plan.ts (planIntro, typeMs, meTypeMs)",
+    "src/stage3d/roll-path.ts (ROLL_MS, FOE_ROLL_MS), src/stage3d/die-pose.ts (T_LAND, T_WALL, T_HOP, SETTLE_MARK: 판에 닿는 때와 눈이 읽히는 때)",
+    "src/page/stage-controller.ts (FULL_HOLD_MS: 결과 뒤 스스로 닫히기까지), src/page/styles/result.ts (번쩍임, 흔들림 길이)"
+  ],
+  "theme": "battle",
+  "chars": {
+    "foe": 34,
+    "me": 22
+  },
+  "beats": {
+    "wipe": 0,
+    "wipeCover": 180,
+    "wipeEnd": 380,
+    "bars": 150,
+    "panelsIn": 600,
+    "foeOpen": 360,
+    "foeTypeStart": 460,
+    "foeTypeEnd": 1023,
+    "meOpen": 1140,
+    "meTypeStart": 1220,
+    "meFlash": 1700,
+    "meFlashEnd": 1980,
+    "throw": 2180,
+    "diceStop": 3730,
+    "result": 3605,
+    "close": 5705,
+    "closeEnd": 5945
+  },
+  "resultFx": {
+    "flashGood": 600,
+    "shakeBad": 320
+  },
+  "sound": {
+    "shake": [
+      0
+    ],
+    "foeHits": [
+      2786,
+      3010,
+      3235
+    ],
+    "meHits": [
+      2855,
+      3130,
+      3405
+    ],
+    "result": 3605
+  },
+  "measured": {
+    "note": "이 환경(화면 없는 Chromium, 소프트웨어 렌더링)에서 잰 값. 그림에는 쓰지 않습니다.",
+    "press": 0,
+    "full": 23,
+    "foeOpen": 386,
+    "meOpen": 1168,
+    "flash": 1723,
+    "vfx": 3635
+  },
+  "shots": {
+    "result": "good",
+    "introRoll": "fumble"
+  }
+}

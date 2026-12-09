@@ -4,22 +4,24 @@
 // 브라우저는 scripts/browser.mjs의 방식대로 엽니다(.cache/ms-playwright의 Chromium, 없으면 설치된 Chrome).
 // 다른 곳에 받아 둔 Chromium을 쓰려면 PLAYWRIGHT_BROWSERS_PATH를 그 폴더로 줍니다.
 // 그림은 자료 json을 fetch로 읽으므로, 이 스크립트가 figures 폴더를 잠깐 정적 서버로 띄워 엽니다.
+// 화면 사진을 넣는 그림(fig-10~12)은 ../images/frames/의 낱장을 상대 경로로 부르므로, 서버는 그 위 폴더(docs/설명서)를 엽니다.
 import { createServer } from 'node:http';
 import { readFile, readdir, mkdir } from 'node:fs/promises';
 import { extname, join, resolve, normalize } from 'node:path';
 import { launch } from './browser.mjs';
 
-const root = resolve('docs/설명서/figures');
+const docsRoot = resolve('docs/설명서');
+const root = join(docsRoot, 'figures');
 const outDir = resolve('docs/설명서/images');
 const only = process.argv.slice(2);
 
-const types = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.json': 'application/json; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png' };
+const types = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.json': 'application/json; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg' };
 
 const server = createServer(async (req, res) => {
   try {
     const path = normalize(decodeURIComponent(new URL(req.url, 'http://x').pathname)).replace(/^([/\\])+/, '');
-    const file = join(root, path);
-    if (!file.startsWith(root)) throw new Error('밖의 경로');
+    const file = join(docsRoot, path);
+    if (!file.startsWith(docsRoot)) throw new Error('밖의 경로');
     const body = await readFile(file);
     res.writeHead(200, { 'content-type': types[extname(file)] ?? 'application/octet-stream' });
     res.end(body);
@@ -29,7 +31,7 @@ const server = createServer(async (req, res) => {
   }
 });
 await new Promise((ok) => server.listen(0, '127.0.0.1', ok));
-const base = 'http://127.0.0.1:' + server.address().port + '/';
+const base = 'http://127.0.0.1:' + server.address().port + '/figures/';
 
 const files = (await readdir(root))
   .filter((f) => /^fig-.*\.html$/.test(f))
