@@ -10,7 +10,7 @@ import type { StageView } from './stage-controller';
 import { curseIcon, journeyDot, soundIcon } from './stage-icons';
 import { FULL_HEADROOM, PAD, fullLayoutFor, type StageLayout } from './stage-layout';
 import type { StageLib } from './stage-loader';
-import { STAGE_CSS } from './stage-styles';
+import { STAGE_CSS, WIPE_BANDS, WIPE_IN_MS, WIPE_OUT_MS } from './stage-styles';
 import { lookOf, mePortraitFile } from './stage-themes';
 
 /** 바깥 페이지에 붙이는 우리 요소의 이름 */
@@ -56,38 +56,49 @@ const SILHOUETTE =
   '<circle cx="12" cy="8.5" r="3.6"/><path d="M4.5 20c.9-3.6 3.9-5.6 7.5-5.6s6.6 2 7.5 5.6"/></svg>';
 const card = (name: string, alt: string) =>
   '<figure class="card ' + name + '" data-empty="true"><img alt="' + alt + '" decoding="async">' + SILHOUETTE + '</figure>';
+/** 전체 화면의 인물 패널. 편의 색 테두리(edge) 안에 그림을 비스듬히 잘라 넣습니다. */
+const panel = (side: 'foe' | 'me') => '<div class="panel ' + side + '-p"><div class="edge"></div>' + card(side + '-f', '') + '</div>';
+/** 판 틀의 모서리 장식. 바깥 꺾쇠, 안쪽 짧은 꺾쇠, 마름모 하나입니다. 왼쪽 위 모양을 뒤집어 네 모서리에 씁니다. */
+const CORNER_PATH =
+  '<path d="M3 40V13Q3 3 13 3H40"/><path d="M9 34V16Q9 9 16 9H34" opacity="0.55"/>' +
+  '<path d="M15 10.5L19.5 15L15 19.5L10.5 15Z" fill="currentColor" stroke="none"/><circle cx="40" cy="3" r="1.6" fill="currentColor" stroke="none"/>' +
+  '<circle cx="3" cy="40" r="1.6" fill="currentColor" stroke="none"/>';
+const FRAME =
+  '<div class="frame">' +
+  ['tl', 'tr', 'bl', 'br'].map((at) => '<svg class="' + at + '" viewBox="0 0 44 44" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" aria-hidden="true">' + CORNER_PATH + '</svg>').join('') +
+  '</div>';
 
 /** 누르지 않고 키만 누른 것으로 보지 않는 키 */
 const MODIFIERS = new Set(['Shift', 'Control', 'Alt', 'Meta', 'CapsLock']);
 
 /*
- * 전체 화면의 도입. 전체 화면이 열리면 배경과 두 인물 그림이 떠오르고,
+ * 전체 화면의 도입. 전체 화면이 열리면 사선 띠가 화면을 덮었다 걷히며(0.38초) 필름 띠와 두 인물 패널이 들어오고,
  * 1) 상대의 말풍선이 열려 상대의 말이 한 글자씩 써지고, 2) 내 말풍선이 열려 내 시도가 같은 방식으로 더 빠르게 써지고,
  * 3) 내 말풍선이 보낸 것처럼 한 번 빛나고, 4) 잠깐 쉰 뒤에 주사위를 던집니다.
  * 말이 없으면 그 단계를 건너뜁니다. 둘 다 없으면 도입 없이 바로 던집니다.
- * 다 합쳐 2.2초 안쪽입니다(상대의 말과 내 시도가 모두 길 때 2.16초).
+ * 다 합쳐 2.2초 안쪽입니다(상대의 말과 내 시도가 모두 길 때 2.18초). 전환이 0.16초 늘어난 만큼 글을 쓰는 시간의 끝을 줄였습니다.
  */
-/** 전체 화면이 열린 뒤 상대의 말풍선이 열리기까지. 상대 그림이 먼저 내려앉습니다. */
-export const SAY_OPEN_MS = 200;
+/** 전체 화면이 열린 뒤 상대의 말풍선이 열리기까지. 전환 띠가 위쪽부터 걷히고 상대 패널이 먼저 내려앉습니다. */
+export const SAY_OPEN_MS = 360;
 /** 말풍선이 열리고 첫 글자가 써지기까지 */
-export const TYPE_START_MS = 120;
-/** 상대의 말: 한 글자에 드는 시간과 말 전체를 쓰는 시간의 범위. 짧은 말도 0.3초는 걸리고, 긴 말(64자)도 0.64초 안에 다 써집니다. */
+export const TYPE_START_MS = 100;
+/** 상대의 말: 한 글자에 드는 시간과 말 전체를 쓰는 시간의 범위. 짧은 말도 0.3초는 걸리고, 긴 말도 0.58초 안에 다 써집니다. */
 export const TYPE_STEP_MS = 42;
 export const TYPE_MIN_MS = 300;
-export const TYPE_MAX_MS = 640;
+export const TYPE_MAX_MS = 580;
 /** 상대의 말을 다 쓴 뒤 내 말풍선이 열리기까지 */
-export const TYPE_BEAT_MS = 120;
-/** 상대의 말이 없을 때 내 말풍선이 열리는 때. 내 그림이 다 떠오른 뒤입니다. */
-export const ME_ALONE_MS = 300;
+export const TYPE_BEAT_MS = 100;
+/** 상대의 말이 없을 때 내 말풍선이 열리는 때. 전환이 끝나고 내 패널이 다 올라온 뒤입니다. */
+export const ME_ALONE_MS = 420;
 /** 내 말풍선이 열리고 첫 글자가 써지기까지. 말풍선이 밀려 들어오는 동안 쓰기 시작합니다. */
 export const ME_TYPE_START_MS = 80;
 /**
  * 내 시도: 한 글자에 드는 시간과 전체 시간의 범위. 내가 방금 쓴 글이라 읽히기보다 보내지는 느낌을 주면 되므로 상대의 말보다 빠릅니다.
- * 시도는 120자까지 오므로, 길면 한 글자 간격을 줄여 0.52초 안에 다 써지게 합니다.
+ * 시도는 120자까지 오므로, 길면 한 글자 간격을 줄여 0.48초 안에 다 써지게 합니다.
  */
 export const ME_TYPE_STEP_MS = 24;
 export const ME_TYPE_MIN_MS = 240;
-export const ME_TYPE_MAX_MS = 520;
+export const ME_TYPE_MAX_MS = 480;
 /** 내 시도를 다 쓴 뒤 말풍선이 한 번 빛나는 시간 */
 export const ME_FLASH_MS = 280;
 /** 빛남이 끝나고 주사위를 던지기까지 쉬는 시간. 주사위는 그동안 떠서 돕니다. */
@@ -163,6 +174,7 @@ export class MarginStageView implements StageView {
   private typing: HTMLElement[] = [];
   private meTyping: HTMLElement[] = [];
   private introTimers: ReturnType<typeof setTimeout>[] = [];
+  private wipeTimer: ReturnType<typeof setTimeout> | undefined;
   private readonly onKey = (event: KeyboardEvent) => {
     if (event.repeat || MODIFIERS.has(event.key)) return;
     // 판(누르는 자리)에서 누른 스페이스와 엔터는 판이 받습니다.
@@ -185,13 +197,14 @@ export class MarginStageView implements StageView {
     this.root.innerHTML =
       '<div class="backdrop tall" aria-hidden="true"></div>' +
       '<div class="scene-m" aria-hidden="true">' + card('foe-m', '') + '<p class="foe-num m" hidden></p></div>' +
-      '<div class="full" aria-hidden="true"><div class="backdrop wide"></div>' +
-      card('foe-f', '') + '<div class="say foe-say" hidden><p></p></div>' +
-      card('me-f', '') + '<div class="say me-say" hidden><p></p></div>' +
+      '<div class="full" aria-hidden="true"><div class="backdrop wide"></div><div class="light"></div>' + FRAME +
+      '<i class="bar top"></i><i class="bar bottom"></i>' +
+      panel('foe') + '<div class="say foe-say" hidden><p></p></div>' +
+      panel('me') + '<div class="say me-say" hidden><p></p></div>' +
       '<div class="vfx"></div><p class="foe-num f" hidden></p></div>' +
       '<div class="flash" aria-hidden="true"></div>' +
       '<div class="aura" aria-hidden="true"></div>' +
-      '<p class="caption" hidden><b></b><span class="word"><i class="vs"></i><span></span></span></p>' +
+      '<p class="caption" hidden><b></b><span class="word"><i class="vs"></i><i class="layer" aria-hidden="true"></i><span></span></span></p>' +
       '<p class="hint" hidden></p>' +
       '<p class="coach" hidden>눌러서 굴리기</p>' +
       '<p class="enc" hidden><i aria-hidden="true"></i><span></span>' +
@@ -203,7 +216,8 @@ export class MarginStageView implements StageView {
       '<span class="curse" role="img" hidden>' + curseIcon() + '</span>' +
       '<button type="button" class="sound" aria-pressed="true"></button></div>' +
       '<div class="journey" role="img"></div></div>' +
-      '<div class="sr" role="status" aria-live="polite"></div>';
+      '<div class="sr" role="status" aria-live="polite"></div>' +
+      '<div class="wipe" aria-hidden="true">' + '<i></i>'.repeat(WIPE_BANDS) + '</div>';
     shadow.append(this.root);
     const find = <T extends HTMLElement>(selector: string) => this.root.querySelector(selector) as T;
     this.board = find('.board');
@@ -278,6 +292,7 @@ export class MarginStageView implements StageView {
 
   remove(): void {
     clearTimeout(this.hintTimer);
+    clearTimeout(this.wipeTimer);
     this.stopIntro();
     this.listenKeys(false);
     this.table.dispose();
@@ -325,6 +340,10 @@ export class MarginStageView implements StageView {
     this.full = full;
     this.stopIntro();
     delete this.root.dataset.vfx;
+    // 사선 띠의 전환: 열릴 때는 띠가 덮었다 걷히고, 닫힐 때는 덮인 채로 시작해 걷히기만 합니다. 장면은 띠가 덮은 동안 바뀝니다.
+    clearTimeout(this.wipeTimer);
+    retrigger(this.root, 'wipe', full ? 'in' : 'out');
+    this.wipeTimer = setTimeout(() => delete this.root.dataset.wipe, (full ? WIPE_IN_MS : WIPE_OUT_MS) + 40);
     if (full) {
       // 말풍선은 띄우는 순간의 글로 채우고, 떠 있는 동안에는 바꾸지 않습니다. 지문이 붙어 글이 바뀌어도 흔들리지 않습니다.
       this.fillSays(this.state?.scene ?? null);
@@ -505,6 +524,8 @@ export class MarginStageView implements StageView {
       this.root.dataset.theme = theme;
       this.root.dataset.bright = String(look.bright);
       this.root.style.setProperty('--accent', look.accent);
+      this.root.style.setProperty('--frame', look.frame);
+      this.root.style.setProperty('--fail', look.fail);
       this.tall.style.backgroundImage = look.tall ? cssUrl(this.assetUrl(look.tall)) : '';
       this.wide.style.backgroundImage = look.wide ? cssUrl(this.assetUrl(look.wide)) : '';
       this.table.setTheme(theme, this.assetUrl);
@@ -629,14 +650,22 @@ export class MarginStageView implements StageView {
     // 전체 화면의 자리는 창 전체에서 잽니다. 여백의 왼쪽 끝과 폭을 더하면 창의 폭입니다.
     const full = fullLayoutFor({ width: layout.left + layout.width, height: layout.height });
     style.setProperty('--vw', full.width + 'px');
-    style.setProperty('--card-f', full.card + 'px');
-    style.setProperty('--edge-x', full.edgeX + 'px');
-    style.setProperty('--edge-y', full.edgeY + 'px');
+    style.setProperty('--bar', full.bar + 'px');
+    style.setProperty('--pw', full.panel.width + 'px');
+    style.setProperty('--ph', full.panel.height + 'px');
+    style.setProperty('--ps', full.panel.slant + 'px');
+    style.setProperty('--px', full.panel.edge + 'px');
+    style.setProperty('--pt', full.panel.inset + 'px');
+    style.setProperty('--fm', full.frame + 'px');
+    style.setProperty('--word-fs', full.word + 'px');
     style.setProperty('--fx0', full.table.left + 'px');
     style.setProperty('--fy0', full.table.top + 'px');
     style.setProperty('--fw', full.table.width + 'px');
     style.setProperty('--fh', full.table.height + 'px');
-    this.root.dataset.narrow = String(full.narrow);
+    style.setProperty('--tx0', full.tray.left + 'px');
+    style.setProperty('--ty0', full.tray.top + 'px');
+    style.setProperty('--tw', full.tray.width + 'px');
+    style.setProperty('--th', full.tray.height + 'px');
   }
 
   private showResult(roll: StageRoll, fresh: boolean): void {
@@ -649,7 +678,16 @@ export class MarginStageView implements StageView {
     // 내 눈을 크게, 등급 이름을 그 아래에 적습니다. 맞굴림이면 상대의 눈은 상대 그림 가까이에 크게 둡니다.
     this.meNum.textContent = String(roll.final);
     this.vs.textContent = duel ? '상대 ' + roll.foeFinal + ' · ' : '';
-    this.word.textContent = answer.name;
+    // 등급 이름은 한 글자씩 감쌉니다. 전체 화면에서 글자마다 조금씩 기울고 크기를 달리합니다. 띄어쓰기는 그대로 둡니다.
+    this.word.replaceChildren(
+      ...Array.from(answer.name).map((letter) => {
+        if (letter === ' ') return this.doc.createTextNode(' ');
+        const span = this.doc.createElement('span');
+        span.className = 'lt';
+        span.textContent = letter;
+        return span;
+      }),
+    );
     for (const num of this.foeNums) {
       num.textContent = duel ? String(roll.foeFinal) : '';
       num.hidden = !duel;

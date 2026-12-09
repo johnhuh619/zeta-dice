@@ -1,23 +1,32 @@
 // 전체 화면(와이드)의 도입과 결과 연출을 순간마다 찍습니다(가짜 제타 페이지, 실제 익스텐션).
 // 저장소 루트에서: node scripts/shots-intro.mjs [테마...]   결과는 artifacts/intro/에 쌓이고, 테마마다 한눈에 보는 묶음 sheet-*.png도 만듭니다.
+// 창 크기와 담을 곳은 환경 변수로 바꿉니다: SIZE=1100x700 OUT=artifacts/intro-1100 node scripts/shots-intro.mjs battle
 // 테마를 주지 않으면 로맨스, 판타지 전투, 기본을 찍습니다.
-// 찍는 순간: 열림(말풍선 전), 상대의 말이 써지는 중, 내 시도가 써지는 중, 내 말풍선이 빛남, 높이 솟은 주사위, 결과(번쩍이는 순간과 자리 잡은 뒤).
+// 찍는 순간: 전환 중(띠가 화면을 덮음), 대치(말풍선 전), 상대의 말이 써지는 중, 내 시도가 써지는 중, 내 말풍선이 빛남, 높이 솟은 주사위, 결과(번쩍이는 순간과 자리 잡은 뒤).
 // 도입은 프레임 흐름에서 고르고, 결과는 테마마다 성공 쪽과 실패 쪽이 둘 다 나올 때까지 더 굴려 결과가 나온 뒤 움직임을 느리게 해서 찍습니다.
 import { mkdtempSync, readFileSync, rmSync, mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { chromium } from './browser.mjs';
 
-const extensionPath = resolve('dist');
+// DIST로 다른 빌드를 찍을 수 있습니다(고치기 전 모습과 견줄 때).
+const extensionPath = resolve(process.env.DIST || 'dist');
 const fakeZeta = readFileSync('harness/build/fake-zeta.js', 'utf8');
 const harnessCss = readFileSync('harness/harness.css', 'utf8');
-const outerPage = '<!doctype html><html><head><meta charset="utf-8"><style>html,body{margin:0;height:100%;background:#000}iframe{border:0;display:block;margin:0 auto;width:min(100%,480px);height:100%}</style></head><body><iframe src="https://frame.pingpong.ai/v1/index.html#run=1&host=zeta-ai.io"></iframe></body></html>';
+const [width, height] = (process.env.SIZE || '1440x900').split('x').map(Number);
+// 채팅 칸(480px)은 가운데에 둡니다. 창이 좁아 여백이 판을 둘 만큼(320px) 남지 않으면 채팅 칸을 왼쪽으로 옮겨 여백을 340px 남깁니다.
+const chatLeft = Math.max(0, Math.min((width - 480) / 2, width - 480 - 340));
+const outerPage = '<!doctype html><html><head><meta charset="utf-8"><style>html,body{margin:0;height:100%;background:#000}iframe{border:0;display:block;margin:0 0 0 ' + chatLeft + 'px;width:min(100%,480px);height:100%}</style></head><body><iframe src="https://frame.pingpong.ai/v1/index.html#run=1&host=zeta-ai.io"></iframe></body></html>';
 const framePage = '<!doctype html><html lang="ko"><head><meta charset="utf-8"><style>' + harnessCss + '</style></head><body><script>window.__harnessChrome = { currentRoom: () => "", setRoom() {}, resetStorage() {}, dump: () => ({}) };</script><script>' + fakeZeta.replace(/<\/script/g, '<\\/script') + '</script></body></html>';
-const OUT = 'artifacts/intro';
+const OUT = process.env.OUT || 'artifacts/intro';
 mkdirSync(OUT, { recursive: true });
 const THEMES = process.argv.slice(2).length ? process.argv.slice(2) : ['romance', 'battle', 'default'];
-const ATTEMPT = '*숨을 고르고, 그의 손목을 낚아채며* 이번엔 안 놓쳐.';
-const [width, height] = [1440, 900];
+// LONG=1이면 상대의 말과 내 시도를 말풍선이 세 줄을 채울 만큼 길게 넣어 겹침을 봅니다.
+const LONG = Boolean(process.env.LONG);
+const ATTEMPT = LONG
+  ? '*숨을 고르고, 무너진 성벽 너머로 그의 손목을 낚아채며* 이번엔 절대 안 놓쳐. 네가 무슨 말을 하든, 끝까지 같이 간다고 했잖아.'
+  : '*숨을 고르고, 그의 손목을 낚아채며* 이번엔 안 놓쳐.';
+const REPLY = '*검을 거두며 한참을 말없이 바라본다* 그래, 알았어. 하지만 이번이 마지막이야. 다음에 또 이러면 그땐 정말로 너를 두고 갈 거니까, 똑똑히 기억해 둬.';
 
 const dir = mkdtempSync(join(tmpdir(), 'zeta-dice-intro-'));
 const context = await chromium.launchPersistentContext(dir, {
@@ -41,6 +50,8 @@ try {
   const page = await context.newPage();
   await page.goto('https://zeta-ai.io/ko/rooms/intro');
   const frame = page.frameLocator('iframe');
+  /** 긴 대사를 쓸 때는 페이지를 열 때마다 가짜 채팅에 알려 둡니다. */
+  const longReply = () => LONG && page.frames().find((f) => f.url().startsWith('https://frame.pingpong.ai/'))?.evaluate((line) => (window.__harnessReply = line), REPLY);
   const text = frame.locator('[data-testid="composer-input-box"] textarea');
   const stage = page.locator('zeta-dice-stage');
   const pad = stage.locator('.pad');
@@ -111,6 +122,7 @@ try {
     if (index > 0) await page.reload();
     await stage.and(page.locator('[data-on="true"]')).waitFor({ timeout: 10000 });
     await watch();
+    await longReply();
     // 처음 여는 전체 화면은 큰 캔버스와 테마 그림을 준비하느라 첫 몇백 ms가 멈칫합니다. 한 번 굴려 데워 둡니다.
     const warm = await roll();
     console.log(theme + ' 데우기: ' + warm);
@@ -130,7 +142,9 @@ try {
       const LAG = 150;
       const pickAt = (at) => frames.reduce((best, f) => (Math.abs(f.at - at) < Math.abs(best.at - at) ? f : best), frames[0]);
       const moments = [
-        ['1-open', m.open - 40],
+        ['0-cover', m.full + 120 + LAG],
+        // 대치: 띠가 다 걷히고 상대의 말풍선이 막 열리는 때. 처음 그리는 큰 캔버스 때문에 화면이 0.2~0.3초 늦게 그려지므로 그만큼 늦춰 고릅니다.
+        ['1-faceoff', m.open + 240],
         ['2-typing', m.open + 120 + typing * 0.45 + LAG],
         ['3-me-typing', m.meOpen + 80 + meTyping * 0.5 + LAG],
         ['4-flash', m.flash + 60 + LAG],
@@ -160,7 +174,7 @@ try {
         await page.waitForTimeout(500);
         await shot(theme, '7-' + kind + '-b');
         await cdp.send('Animation.setPlaybackRate', { playbackRate: 1 });
-        await page.waitForTimeout(900);
+        await page.waitForTimeout(400);
         await shot(theme, '8-' + kind + '-held');
       });
       console.log(theme + ' 결과 ' + round + ': ' + kind);

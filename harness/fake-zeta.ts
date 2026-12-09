@@ -120,7 +120,8 @@ function send(): void {
     const reply: AiMessage = { role: 'ai', key: `local-reply-${replyNo}`, index: state.nextIndex++, narration: '캐릭터가 잠시 생각에 잠긴다.', speech: [] };
     const item = appendMessage(reply);
     setTimeout(() => {
-      reply.speech = ['...그래, 알았어.'];
+      // 화면을 찍는 스크립트가 긴 대사를 넣어 볼 수 있게 window.__harnessReply로 답을 바꿀 수 있습니다.
+      reply.speech = [(window as unknown as { __harnessReply?: string }).__harnessReply ?? '...그래, 알았어.'];
       const fresh = buildItem(reply);
       item.replaceWith(fresh);
       state.generating = false;

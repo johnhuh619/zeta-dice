@@ -1,4 +1,15 @@
-import { CAPTION_ROOM, CARD_TOP, FULL_HEADROOM, HUD_HEIGHT, PAD, TABLE_ASPECT } from './stage-layout';
+import { CAPTION_ROOM, CARD_TOP, FULL_HEADROOM, HUD_HEIGHT, PAD, SAY_GAP, TABLE_ASPECT, WORD_ABOVE } from './stage-layout';
+
+/**
+ * 전체 화면의 전환(사선 띠). 열릴 때 띠가 다 덮는 때(WIPE_COVER_MS)에 장면이 드러나고, WIPE_IN_MS에 띠가 다 빠져나갑니다.
+ * 닫힐 때는 덮인 채로 시작해 WIPE_OUT_MS 안에 빠져나갑니다. 들어올 때보다 빨리 나갑니다.
+ */
+export const WIPE_BANDS = 7;
+export const WIPE_STAGGER = 8;
+export const WIPE_OUT_STAGGER = 6;
+export const WIPE_IN_MS = 380;
+export const WIPE_COVER_MS = 180;
+export const WIPE_OUT_MS = 240;
 
 /**
  * 오른쪽 여백에 놓이는 주사위 판의 스타일입니다. 제타의 어두운 화면에 맞춥니다.
@@ -10,7 +21,9 @@ import { CAPTION_ROOM, CARD_TOP, FULL_HEADROOM, HUD_HEIGHT, PAD, TABLE_ASPECT } 
  *   data-grown="true": 굴리는 동안과 결과. 여백에 배경이 떠오르고 판이 커지며 상대 그림이 나옵니다.
  *   data-full="true": 전체 화면. 창 전체에 가로 배경, 상대와 내 그림, 말풍선, 가운데의 넓은 판을 둡니다.
  *   data-vfx: 전체 화면에서 결과가 나온 순간의 반응(good 성공 쪽, bad 실패 쪽, crit 대성공, fumble 대실패).
+ *   data-wipe: 전체 화면이 열리고(in) 닫히는(out) 동안의 사선 띠 전환.
  * 나타날 때는 부드럽게 떠오르고, 전체 화면이 닫힐 때는 기다리지 않고 바로 걷힙니다(data-snap).
+ * 테마는 --accent(강조색), --frame(판 틀과 전환 띠의 선), --fail(실패 쪽 결과 명판)을 넘깁니다(stage-themes.ts).
  */
 export const STAGE_CSS = `
 :host {
@@ -33,9 +46,12 @@ export const STAGE_CSS = `
 button { font: inherit; color: inherit; cursor: pointer; border: 0; background: transparent; padding: 0; }
 button:focus-visible { outline: 2px solid var(--violet); outline-offset: 2px; }
 
-.root { position: absolute; inset: 0; overflow: hidden; color: #fff; --h: calc(var(--w) / ${TABLE_ASPECT}); --accent: #b9a8ff; }
-/* 전체 화면을 닫는 순간에는 움직임 없이 바로 제자리로 돌아갑니다. */
-.root[data-snap="true"], .root[data-snap="true"] * { transition: none !important; animation: none !important; }
+.root {
+  position: absolute; inset: 0; overflow: hidden; color: #fff; --h: calc(var(--w) / ${TABLE_ASPECT});
+  --accent: #b9a8ff; --frame: #a796f0; --fail: #4b3047;
+}
+/* 전체 화면을 닫는 순간에는 움직임 없이 바로 제자리로 돌아갑니다. 걷히는 전환 띠만 움직입니다. */
+.root[data-snap="true"], .root[data-snap="true"] *:not(.wipe, .wipe i) { transition: none !important; animation: none !important; }
 
 /* ---------- 여백의 장면: 세로 배경과 상대 그림 ---------- */
 
@@ -67,9 +83,8 @@ button:focus-visible { outline: 2px solid var(--violet); outline-offset: 2px; }
 .root[data-grown="true"] .scene-m { opacity: 1; }
 .root[data-full="true"] .scene-m { display: none; }
 .foe-m { left: var(--gx); top: ${CARD_TOP}px; width: var(--card); transform: translateY(-8px); transition: transform 360ms var(--ease); }
-/* 상대 그림은 은빛, 내 그림은 보랏빛 테를 두릅니다. 판 위 주사위 밑의 빛 고리와 같은 색입니다. */
-.foe-m, .foe-f { box-shadow: 0 0 0 2px rgba(var(--foe-tint), 0.62), 0 0 20px rgba(var(--foe-tint), 0.16), 0 24px 48px -20px rgba(0, 0, 0, 0.9); }
-.me-f { box-shadow: 0 0 0 2px rgba(var(--me-tint), 0.95), 0 0 24px rgba(var(--me-tint), 0.4), 0 24px 48px -20px rgba(0, 0, 0, 0.9); }
+/* 상대 그림은 은빛 테를 두릅니다. 판 위 주사위 밑의 빛 고리와 같은 색입니다. */
+.foe-m { box-shadow: 0 0 0 2px rgba(var(--foe-tint), 0.62), 0 0 20px rgba(var(--foe-tint), 0.16), 0 24px 48px -20px rgba(0, 0, 0, 0.9); }
 .root[data-grown="true"] .foe-m { transform: none; }
 
 /* 눈: 상대의 눈은 상대 그림 가까이, 내 눈은 판 아래 오른쪽(결과 글자)에 둡니다. 숫자는 주사위가 멈춘 뒤에 나옵니다. */
@@ -137,7 +152,7 @@ button:focus-visible { outline: 2px solid var(--violet); outline-offset: 2px; }
 .caption[data-tier="no-but"], .caption[data-tier="no"] { color: rgba(255, 255, 255, 0.78); }
 .caption[data-tier="no-and"] { color: #ff8295; }
 /* 장면이 떠 있는 동안 등급 낱말은 테마의 색을 씁니다. 대성공과 대실패만 제 색을 지킵니다. */
-.root[data-grown="true"] .caption:not([data-tier="yes-and"]):not([data-tier="no-and"]) .word { color: var(--accent); }
+.root[data-grown="true"]:not([data-full="true"]) .caption:not([data-tier="yes-and"]):not([data-tier="no-and"]) .word { color: var(--accent); }
 /* 장면이 떠 있는 동안 내 눈은 보랏빛을 띠어 상대의 은빛 눈과 갈립니다. */
 .root[data-grown="true"] .caption b { color: #fff; text-shadow: 0 0 18px rgba(var(--me-tint), 0.85), 0 1px 12px rgba(0, 0, 0, 0.6); }
 
@@ -229,43 +244,126 @@ button:focus-visible { outline: 2px solid var(--violet); outline-offset: 2px; }
 
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 
-/* ---------- 전체 화면: 왼쪽 위에 상대와 상대의 말, 가운데에 넓은 판, 오른쪽 아래에 나와 내 시도 ---------- */
+/* ---------- 전체 화면: 필름 띠, 왼쪽 위의 상대 패널과 상대의 말, 틀을 두른 가운데 판, 오른쪽 아래의 내 패널과 내 시도 ---------- */
 
-.full { display: none; position: absolute; inset: 0; }
-.root[data-full="true"] .full { display: block; }
-/* 실패 쪽 결과에서 화면이 흔들려도 가장자리가 비지 않게 배경을 창보다 조금 크게 깝니다. */
-.backdrop.wide { inset: -16px; background-position: center; animation: fade-in 360ms var(--ease) both; }
-.backdrop.wide::after {
-  background: radial-gradient(120% 90% at 50% 50%, rgba(14, 14, 16, 0) 40%, rgba(14, 14, 16, 0.55) 100%),
-    linear-gradient(to bottom, rgba(14, 14, 16, 0.3) 0, rgba(14, 14, 16, 0.1) 40%, rgba(14, 14, 16, 0.62) 100%);
+/*
+ * 전환. 열릴 때는 사선 띠 일곱 장이 양쪽에서 번갈아 밀려 들어와 화면을 덮고(0.17초), 덮인 동안 장면이 바뀌고,
+ * 띠가 같은 방향으로 계속 빠져나가며 장면이 드러납니다(모두 0.38초). 닫힐 때는 덮인 채로 시작해 띠가 빠져나가기만 합니다(0.24초).
+ * 띠는 창 전체에 고정되어 채팅 칸까지 덮습니다. 띠의 앞 가장자리에는 테마의 틀 색 선이 있어 속도감을 줍니다.
+ */
+.wipe { display: none; position: fixed; inset: 0; z-index: 10; overflow: hidden; pointer-events: none; }
+.root[data-wipe] .wipe { display: block; }
+.wipe i {
+  position: absolute; left: -20%; width: 140%; height: calc(100% / ${WIPE_BANDS} + 2px); --dir: 1;
+  background: #07070a; transform: skewX(-24deg); box-shadow: inset -4px 0 0 var(--frame);
+  animation: wipe-in ${WIPE_IN_MS - WIPE_STAGGER * (WIPE_BANDS - 1)}ms cubic-bezier(0.55, 0, 0.3, 1) both;
 }
+.wipe i:nth-child(even) { --dir: -1; background: color-mix(in srgb, var(--frame) 16%, #0b0b0e); box-shadow: inset 4px 0 0 var(--frame); }
+${bandRules('.wipe i', WIPE_STAGGER, true)}
+.root[data-wipe="out"] .wipe i { animation: wipe-out ${WIPE_OUT_MS - WIPE_OUT_STAGGER * (WIPE_BANDS - 1)}ms cubic-bezier(0.5, 0, 0.75, 0.4) both; }
+${bandRules('.root[data-wipe="out"] .wipe i', WIPE_OUT_STAGGER, false)}
+@keyframes wipe-in { 0% { translate: calc(var(--dir) * -105%) 0; } 38%, 58% { translate: 0 0; } 100% { translate: calc(var(--dir) * 105%) 0; } }
+@keyframes wipe-out { from { translate: 0 0; } to { translate: calc(var(--dir) * 105%) 0; } }
+
+/* 장면과 판은 띠가 다 덮은 뒤에 드러납니다. 그 전에는 채팅 화면 위로 띠만 지나갑니다. */
+.full { display: none; position: absolute; inset: 0; }
+.root[data-full="true"] .full { display: block; animation: under-wipe ${WIPE_COVER_MS}ms linear; }
+@keyframes under-wipe { from, to { opacity: 0; } }
+/* 실패 쪽 결과에서 화면이 흔들려도 가장자리가 비지 않게 배경을 창보다 조금 크게 깝니다. 드러날 때 카메라가 살짝 다가서듯 줄어듭니다. */
+.backdrop.wide { inset: -16px; background-position: center; animation: push-in 900ms var(--ease) ${WIPE_COVER_MS}ms both; }
+.backdrop.wide::after { background: linear-gradient(to bottom, rgba(14, 14, 16, 0.25) 0, rgba(14, 14, 16, 0.08) 45%, rgba(14, 14, 16, 0.4) 100%); }
 .root[data-theme="default"] .backdrop.wide { background: #0e0e10 radial-gradient(70% 60% at 50% 56%, rgba(91, 51, 240, 0.26), transparent 72%); }
-.root[data-bright="true"] .backdrop.wide::after { background: linear-gradient(to bottom, rgba(14, 14, 16, 0.42) 0, rgba(14, 14, 16, 0.12) 36%, rgba(14, 14, 16, 0.3) 62%, rgba(14, 14, 16, 0.78) 100%); }
-@keyframes fade-in { from { opacity: 0; } }
+.root[data-bright="true"] .backdrop.wide::after { background: linear-gradient(to bottom, rgba(14, 14, 16, 0.42) 0, rgba(14, 14, 16, 0.18) 45%, rgba(14, 14, 16, 0.5) 100%); }
+@keyframes push-in { from { scale: 1.05; } }
 
-.foe-f { top: var(--edge-y); left: var(--edge-x); width: var(--card-f); animation: card-down 300ms var(--ease) both; }
-.me-f { bottom: var(--edge-y); right: var(--edge-x); width: var(--card-f); animation: card-up 300ms var(--ease) 80ms both; }
-@keyframes card-down { from { opacity: 0; transform: translateY(-8px); } }
-@keyframes card-up { from { opacity: 0; transform: translateY(8px); } }
+/*
+ * 조명. 판 위로 떨어지는 빛(판 가운데가 밝고 바깥으로 갈수록 어두운 비네트)이 판을 화면의 주인공으로 세우고,
+ * 왼쪽 위에서는 상대 쪽의 차가운 은빛이, 오른쪽 아래에서는 내 쪽의 보랏빛이 비스듬히 들어와 대치의 무게를 나눕니다.
+ */
+.light {
+  position: absolute; inset: 0; pointer-events: none;
+  background: radial-gradient(calc(var(--tw) * 0.95) calc(var(--th) * 1.6) at calc(var(--tx0) + var(--tw) / 2) calc(var(--ty0) + var(--th) * 0.4),
+    rgba(4, 4, 7, 0) 0, rgba(4, 4, 7, 0) 45%, rgba(4, 4, 7, 0.7) 100%);
+}
+.light::before, .light::after { content: ""; position: absolute; inset: 0; mix-blend-mode: screen; }
+.light::before { background: radial-gradient(55% 75% at 0 0, rgba(var(--foe-tint), 0.2), transparent 72%); }
+.light::after { background: radial-gradient(55% 75% at 100% 100%, rgba(var(--me-tint), 0.28), transparent 72%); }
 
-/* 말풍선: 상대의 직전 말은 상대 그림의 오른쪽에, 내가 써 둔 시도는 내 그림의 왼쪽에 붙습니다. 색은 제타의 말풍선을 따릅니다. */
+/*
+ * 판의 틀. 보이는 쟁반 둘레에 테마의 틀 색으로 가는 두 줄 테두리를 두르고, 네 모서리에 장식을 답니다. 위 가장자리 가운데의 마름모에 결과 명판이 걸립니다.
+ * 틀 안에는 주사위와 결과 낱말만 놓입니다. 틀 안쪽 바닥에는 테마 색이 아주 옅게 고여 판에 빛이 떨어지는 느낌을 줍니다.
+ * 높이 던진 주사위는 틀 위로 솟았다가 틀 안으로 떨어집니다.
+ */
+.frame {
+  position: absolute; left: calc(var(--tx0) - var(--fm)); top: calc(var(--ty0) - var(--fm));
+  width: calc(var(--tw) + 2 * var(--fm)); height: calc(var(--th) + 2 * var(--fm)); color: var(--frame);
+  border: 1px solid color-mix(in srgb, var(--frame) 62%, transparent); border-radius: 6px;
+  background: radial-gradient(60% 70% at 50% 55%, color-mix(in srgb, var(--accent) 12%, transparent), transparent 75%);
+  box-shadow: 0 0 0 5px rgba(5, 5, 8, 0.32), 0 30px 60px -30px rgba(0, 0, 0, 0.9);
+  animation: frame-in 320ms var(--ease) ${WIPE_COVER_MS + 40}ms both;
+}
+.frame::before { content: ""; position: absolute; inset: 5px; border: 1px solid color-mix(in srgb, var(--frame) 26%, transparent); border-radius: 3px; }
+.frame::after { content: ""; position: absolute; left: 50%; top: -6px; width: 11px; height: 11px; margin-left: -5.5px; rotate: 45deg; background: var(--frame); }
+.frame svg { position: absolute; width: 44px; height: 44px; overflow: visible; }
+.frame .tl { left: -9px; top: -9px; }
+.frame .tr { right: -9px; top: -9px; scale: -1 1; }
+.frame .bl { left: -9px; bottom: -9px; scale: 1 -1; }
+.frame .br { right: -9px; bottom: -9px; scale: -1 -1; }
+@keyframes frame-in { from { opacity: 0; transform: scale(1.025); } }
+
+/* 위아래 필름 띠. 띠가 들어오면서 화면이 영화의 한 장면처럼 좁아집니다. */
+.bar { position: absolute; left: 0; right: 0; height: var(--bar); background: #040405; }
+.bar.top { top: 0; box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06); animation: bar-top 300ms var(--ease) ${WIPE_COVER_MS - 30}ms both; }
+.bar.bottom { bottom: 0; box-shadow: 0 -1px 0 rgba(255, 255, 255, 0.06); animation: bar-bottom 300ms var(--ease) ${WIPE_COVER_MS - 30}ms both; }
+@keyframes bar-top { from { transform: translateY(-100%); } }
+@keyframes bar-bottom { from { transform: translateY(100%); } }
+
+/*
+ * 인물 패널. 정사각형 그림을 비스듬히 잘린 세로 패널에 채우고 키워서 얼굴 쪽(가운데 위)을 크게 잡습니다.
+ * 상대 패널은 위 띠 안에서 시작해 띠를 뚫고 내려오고, 내 패널은 아래 띠 안에서 시작해 띠를 뚫고 올라옵니다.
+ * 테두리와 빛은 편의 색입니다(상대 은빛, 나 보라). 판 위 주사위 밑의 빛 고리와 같은 색입니다.
+ */
+.panel {
+  position: absolute; width: var(--pw); height: var(--ph); --tint: var(--foe-tint);
+  filter: drop-shadow(0 0 18px rgba(var(--tint), 0.32)) drop-shadow(0 24px 30px rgba(0, 0, 0, 0.75));
+}
+.foe-p { left: var(--px); top: var(--pt); animation: panel-foe 360ms var(--ease) ${WIPE_COVER_MS}ms both; }
+.me-p {
+  right: var(--px); bottom: var(--pt); --tint: var(--me-tint); animation: panel-me 360ms var(--ease) ${WIPE_COVER_MS + 60}ms both;
+  filter: drop-shadow(0 0 22px rgba(var(--tint), 0.5)) drop-shadow(0 24px 30px rgba(0, 0, 0, 0.75));
+}
+@keyframes panel-foe { from { opacity: 0; transform: translate(-28px, -36px); } }
+@keyframes panel-me { from { opacity: 0; transform: translate(28px, 36px); } }
+.panel .edge, .panel .card { clip-path: polygon(var(--ps) 0, 100% 0, calc(100% - var(--ps)) 100%, 0 100%); }
+.panel .edge { position: absolute; inset: 0; background: rgba(var(--tint), 0.92); }
+.panel .card { position: absolute; inset: 3px; aspect-ratio: auto; border-radius: 0; box-shadow: none; background: #16161a; }
+.panel .card img { object-position: 50% 22%; transform: scale(1.3); transform-origin: 50% 22%; }
+.panel .card svg { left: 18%; top: 24%; width: 64%; height: auto; aspect-ratio: 1; }
+.panel .card::after { content: ""; position: absolute; inset: 0; pointer-events: none; }
+.foe-p .card::after { background: linear-gradient(155deg, rgba(var(--foe-tint), 0.24) 0, transparent 36%, transparent 60%, rgba(4, 4, 7, 0.55) 100%); }
+.me-p .card::after { background: linear-gradient(-25deg, rgba(var(--me-tint), 0.38) 0, transparent 40%, transparent 64%, rgba(4, 4, 7, 0.45) 100%); }
+
+/*
+ * 말풍선: 상대의 직전 말은 상대 패널의 오른쪽, 위 띠 바로 아래에 붙고, 내 시도는 내 패널의 왼쪽, 아래 띠 바로 위에 붙습니다.
+ * 꼬리가 각자의 패널을 가리킵니다. 색은 제타의 말풍선을 따릅니다.
+ */
 .say {
   position: absolute; padding: 11px 15px; border-radius: 14px; color: #f1f1f3; line-height: 1.5;
   font-size: clamp(15px, 1.05vw, 18px); box-shadow: 0 14px 30px -14px rgba(0, 0, 0, 0.85);
 }
 .say[hidden] { display: none; }
-.say::before { content: ""; position: absolute; top: 50%; width: 11px; height: 11px; margin-top: -5.5px; background: inherit; border-radius: 2px; rotate: 45deg; }
+.say::before { content: ""; position: absolute; width: 11px; height: 11px; background: inherit; border-radius: 2px; rotate: 45deg; }
 .say p { position: relative; margin: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; word-break: keep-all; overflow-wrap: anywhere; }
 /* 별표로 감싼 행동 지문은 별표를 떼고 기울여 보여 줍니다. */
 .say em { font-style: italic; color: #e3defc; }
 .foe-say {
-  left: calc(var(--edge-x) + var(--card-f) + 18px); top: calc(var(--edge-y) + var(--card-f) / 2); transform: translateY(-50%);
-  max-width: min(440px, calc(var(--vw) - 2 * var(--edge-x) - var(--card-f) - 18px)); background: rgba(35, 35, 37, 0.96);
-  transform-origin: 0 50%;
+  left: calc(var(--px) + var(--pw) + 16px); top: calc(var(--bar) + ${SAY_GAP}px);
+  max-width: min(440px, calc(var(--vw) - 2 * var(--px) - 2 * var(--pw) - 32px)); background: rgba(35, 35, 37, 0.96);
+  transform-origin: 0 0;
 }
-.foe-say::before { left: -5px; }
+.foe-say::before { left: -5px; top: 16px; }
 /*
- * 두 말은 채팅에서 메시지가 오듯 나타납니다. 말풍선은 처음에 숨어 있다가(wait) 제 그림 쪽에서 살짝 밀려 들어오며 커지고(open),
+ * 두 말은 채팅에서 메시지가 오듯 나타납니다. 말풍선은 처음에 숨어 있다가(wait) 제 패널 쪽에서 살짝 밀려 들어오며 커지고(open),
  * 글자가 한 자씩 드러납니다. 글자는 처음부터 제자리를 차지하고 있어서 써지는 동안 말풍선의 크기와 줄바꿈이 바뀌지 않습니다.
  * 상대의 말이 먼저, 내 시도가 그다음입니다.
  */
@@ -277,11 +375,11 @@ button:focus-visible { outline: 2px solid var(--violet); outline-offset: 2px; }
 .say .ch { opacity: 0; transition: opacity 90ms ease-out; }
 .say .ch[data-on] { opacity: 1; }
 .me-say {
-  right: calc(var(--edge-x) + var(--card-f) + 18px); bottom: calc(var(--edge-y) + var(--card-f) / 2); transform: translateY(50%);
-  max-width: min(380px, calc(var(--vw) / 2 - var(--card-f) - var(--edge-x) - 18px - 130px)); background: rgba(72, 49, 178, 0.96);
-  transform-origin: 100% 50%;
+  right: calc(var(--px) + var(--pw) + 16px); bottom: calc(var(--bar) + ${SAY_GAP}px);
+  max-width: min(420px, calc(var(--vw) - 2 * var(--px) - 2 * var(--pw) - 32px)); background: rgba(72, 49, 178, 0.96);
+  transform-origin: 100% 100%;
 }
-.me-say::before { right: -5px; }
+.me-say::before { right: -5px; bottom: 16px; }
 /* 내 시도를 다 쓰면 보낸 것처럼 말풍선의 테두리와 빛이 한 번 밝아졌다 꺼집니다. */
 .me-say::after {
   content: ""; position: absolute; inset: -3px; border-radius: 17px; pointer-events: none; opacity: 0;
@@ -291,29 +389,62 @@ button:focus-visible { outline: 2px solid var(--violet); outline-offset: 2px; }
 .me-say[data-flash="true"]::after { animation: me-glow 280ms ease-out both; }
 @keyframes me-glow { 0% { opacity: 0; } 28% { opacity: 1; } 100% { opacity: 0; } }
 
-/* 숫자: 상대의 눈은 상대 그림 아래에, 내 눈은 내 그림 위에 둡니다. 등급 낱말은 판 아래 가운데에 둡니다. */
-.foe-num.f { left: var(--edge-x); width: var(--card-f); top: calc(var(--edge-y) + var(--card-f) + 14px); text-align: center; font-size: clamp(48px, 9vh, 80px); }
-.root[data-full="true"] .caption { display: contents; }
+/*
+ * 숫자 명판: 상대의 눈은 상대 패널 아래 가장자리에, 내 눈은 내 패널 위 가장자리에 반쯤 걸쳐 붙습니다.
+ * 검은 사선 판 아래쪽에 편의 색 줄이 있고, 숫자는 편의 색으로 빛나 같은 색의 패널 테두리, 주사위 밑의 빛 고리와 이어집니다.
+ */
+.root[data-full="true"] .foe-num.f, .root[data-full="true"] .caption b {
+  position: absolute; z-index: 3; min-width: 1.75em; padding: 0.1em 0.38em 0.08em; text-align: center; line-height: 1;
+  font-size: clamp(40px, 7.4vh, 72px); font-weight: 800; letter-spacing: -0.03em; isolation: isolate;
+}
+.root[data-full="true"] .foe-num.f::before, .root[data-full="true"] .caption b::before {
+  content: ""; position: absolute; inset: 0; z-index: -1; transform: skewX(-12deg); background: rgba(8, 8, 11, 0.92);
+  box-shadow: inset 0 -3px 0 rgba(var(--tint), 0.95), 0 14px 26px -10px rgba(0, 0, 0, 0.85);
+}
+.root[data-full="true"] .foe-num.f {
+  --tint: var(--foe-tint); left: calc(var(--px) + (var(--pw) - var(--ps)) / 2); top: calc(var(--pt) + var(--ph) - 0.45em); translate: -50% 0;
+  text-shadow: 0 0 22px rgba(var(--foe-tint), 0.6), 0 1px 3px rgba(0, 0, 0, 0.6);
+}
+.root[data-full="true"] .caption { display: contents; pointer-events: none; }
 .root[data-full="true"] .caption[hidden] { display: none; }
 .root[data-full="true"] .caption b {
-  position: absolute; right: var(--edge-x); width: var(--card-f); bottom: calc(var(--edge-y) + var(--card-f) + 14px);
-  text-align: center; line-height: 1; font-size: clamp(48px, 9vh, 80px); animation: caption-in 220ms var(--ease);
+  --tint: var(--me-tint); right: calc(var(--px) + (var(--pw) - var(--ps)) / 2); bottom: calc(var(--pt) + var(--ph) - 0.45em); translate: 50% 0;
+  color: #fff; text-shadow: 0 0 22px rgba(var(--me-tint), 0.95), 0 0 44px rgba(var(--me-tint), 0.45), 0 1px 3px rgba(0, 0, 0, 0.6);
 }
+
+/*
+ * 결과 낱말: 판 틀의 위 가장자리 가운데에 걸린 기울어진 명판 위에 크고 두꺼운 글자로 찍힙니다. 글자는 한 자씩 조금씩 기울고 크기가 달라
+ * 오려 붙인 것처럼 보이고, 뒤에 반대 색으로 한 겹 더 찍혀 겹쳐 보입니다. 명판 뒤에는 검은 판이 한 장 더 어긋나게 깔립니다.
+ * 성공 쪽 명판은 테마의 강조색, 실패 쪽은 테마의 어두운 색(붉은색이나 회색)입니다. 대성공(금빛)과 대실패(붉은색)는 더 크고 판이 한 장 더 깔립니다.
+ * 명판은 판 위로 솟아 주사위를 거의 가리지 않습니다. 결과가 나올 때 주사위는 이미 판에 내려앉아 있습니다.
+ */
 .root[data-full="true"] .caption .word {
-  position: absolute; left: 50%; bottom: calc(var(--edge-y) + var(--card-f) / 2); transform: translate(-50%, 50%);
-  font-size: clamp(28px, 5vh, 44px); font-weight: 700; letter-spacing: -0.02em; line-height: 1.2; animation: fade-in 220ms ease-out;
+  position: absolute; z-index: 3; left: 50%; top: calc(var(--ty0) - var(--fm)); translate: -50% -${Math.round(WORD_ABOVE * 100)}%; rotate: -3deg;
+  padding: 0.1em 0.5em 0.14em; font-size: var(--word-fs); font-weight: 900; letter-spacing: -0.02em; line-height: 1; white-space: nowrap;
+  color: #0b0b0e; text-shadow: 0.055em 0.055em 0 rgba(255, 255, 255, 0.9); isolation: isolate; --plate: var(--accent);
 }
-.root[data-full="true"][data-narrow="true"] .me-say { max-width: calc(var(--vw) - 2 * var(--edge-x) - var(--card-f) - 18px); }
-.root[data-full="true"][data-narrow="true"] .caption .word { left: var(--edge-x); bottom: calc(var(--edge-y) + var(--card-f) + 18px); transform: none; }
-.root[data-full="true"] .caption { text-shadow: 0 1px 3px rgba(0, 0, 0, 0.6), 0 2px 18px rgba(0, 0, 0, 0.8); }
-/* 큰 두 눈은 편의 색으로 빛나 같은 색의 그림 테두리, 주사위 밑의 빛 고리와 이어집니다. */
-.root[data-full="true"] .foe-num.f { text-shadow: 0 0 24px rgba(var(--foe-tint), 0.6), 0 1px 3px rgba(0, 0, 0, 0.6), 0 2px 18px rgba(0, 0, 0, 0.8); }
-.root[data-full="true"] .caption b { text-shadow: 0 0 24px rgba(var(--me-tint), 0.95), 0 0 48px rgba(var(--me-tint), 0.45), 0 1px 3px rgba(0, 0, 0, 0.6); }
+.root[data-full="true"] .caption .word::before, .root[data-full="true"] .caption .word::after, .root[data-full="true"] .caption .layer {
+  content: ""; position: absolute; inset: 0; transform: skewX(-14deg);
+}
+.root[data-full="true"] .caption .word::before { z-index: -1; background: var(--plate); box-shadow: 0 16px 34px -12px rgba(0, 0, 0, 0.85); }
+.root[data-full="true"] .caption .word::after { z-index: -2; background: #050507; translate: 0.16em 0.16em; rotate: 2deg; }
+.caption .layer { display: none; }
+.root[data-full="true"] .caption .word .lt { display: inline-block; rotate: -3deg; }
+.root[data-full="true"] .caption .word .lt:nth-child(even of .lt) { rotate: 3deg; scale: 0.86; translate: 0 0.05em; }
+.root[data-full="true"] .caption .word .lt:first-child { scale: 1.14; rotate: -5deg; }
+.root[data-full="true"] .caption:is([data-tier="no-but"], [data-tier="no"]) .word {
+  --plate: var(--fail); color: #f5f1e8; text-shadow: 0.055em 0.055em 0 #000;
+}
+.root[data-full="true"] .caption[data-tier="yes-and"] .word { --plate: var(--gold); font-size: calc(var(--word-fs) * 1.18); }
+.root[data-full="true"] .caption[data-tier="no-and"] .word { --plate: #b3243a; color: #fff; text-shadow: 0.055em 0.055em 0 #000; font-size: calc(var(--word-fs) * 1.18); }
+.root[data-full="true"] .caption:is([data-tier="yes-and"], [data-tier="no-and"]) .layer { display: block; z-index: -3; inset: -0.1em -0.32em; }
+.root[data-full="true"] .caption[data-tier="yes-and"] .layer { background: #fff7e2; rotate: -6deg; translate: -0.1em -0.06em; }
+.root[data-full="true"] .caption[data-tier="no-and"] .layer { background: #0b0b0e; rotate: 5deg; translate: 0.12em 0.04em; box-shadow: inset 0 0 0 3px #b3243a; }
 
 /* 판: 창 가운데의 넓은 판. 3D 그림을 이 크기로 다시 그립니다. 누르는 자리는 창 전체입니다. */
 .root[data-full="true"] .board {
   left: var(--fx0); top: var(--fy0); bottom: auto; width: var(--fw); height: var(--fh); transition: none;
-  filter: drop-shadow(0 22px 26px rgba(0, 0, 0, 0.6)); animation: tray-in 420ms var(--ease) both;
+  filter: drop-shadow(0 22px 26px rgba(0, 0, 0, 0.6)); animation: tray-in 320ms var(--ease) ${WIPE_COVER_MS}ms both;
 }
 .root[data-full="true"] .board[data-nudge="true"] { animation: nudge 260ms cubic-bezier(0.3, 0.1, 0.3, 1); }
 /* 3D 그림은 판 위로 판 높이의 FULL_HEADROOM만큼 더 그립니다. 판은 아래쪽에 그대로 있고, 높이 던진 주사위가 그 빈 곳까지 솟습니다. */
@@ -323,28 +454,28 @@ button:focus-visible { outline: 2px solid var(--violet); outline-offset: 2px; }
 .root[data-full="true"] .pad { left: 0; top: 0; bottom: auto; width: 100%; height: 100%; border-radius: 0; cursor: default; }
 .root[data-full="true"] .hud, .root[data-full="true"] .aura, .root[data-full="true"] .enc,
 .root[data-full="true"] .hint, .root[data-full="true"] .coach { display: none; }
-@keyframes tray-in { from { opacity: 0; transform: translateY(8px) scale(0.96); } }
+@keyframes tray-in { from { opacity: 0; transform: translateY(10px) scale(0.97); } }
 
 /*
- * 결과가 나온 순간(전체 화면). 등급 낱말이 크게 튀어나왔다가 자리 잡고, 두 눈의 숫자도 튀어나옵니다.
+ * 결과가 나온 순간(전체 화면). 결과 명판이 크게 찍히듯 내려앉고, 뒤의 검은 판이 조금 늦게 어긋나 깔리고, 두 눈의 명판도 튀어나옵니다.
  * 성공 쪽은 화면에 테마 색의 밝은 빛이 번쩍이고, 실패 쪽은 화면이 잠깐 어두워지며 짧게 흔들립니다.
  * 대성공과 대실패는 한 단계 더 셉니다. 빛과 어둠은 숫자와 낱말 아래에 깔려 글은 늘 읽힙니다.
  */
 .vfx { position: absolute; inset: 0; opacity: 0; pointer-events: none; }
 .root[data-vfx="good"] .vfx {
-  background: radial-gradient(72% 82% at 50% 50%, color-mix(in srgb, var(--accent) 60%, #fff 40%) 0, color-mix(in srgb, var(--accent) 45%, transparent) 48%, transparent 82%);
-  mix-blend-mode: screen; animation: vfx-flash 640ms ease-out both;
+  background: radial-gradient(72% 82% at 50% 50%, color-mix(in srgb, var(--accent) 50%, #fff 30%) 0, color-mix(in srgb, var(--accent) 35%, transparent) 48%, transparent 82%);
+  mix-blend-mode: screen; animation: vfx-flash 600ms ease-out both;
 }
 .root[data-vfx="crit"] .vfx {
   background: radial-gradient(75% 85% at 50% 50%, #fff3cf 0, color-mix(in srgb, var(--gold) 70%, var(--accent) 30%) 34%, transparent 78%);
-  mix-blend-mode: screen; animation: vfx-flash 980ms ease-out both;
+  mix-blend-mode: screen; animation: vfx-flash 900ms ease-out both;
 }
 .root[data-vfx="bad"] .vfx { background: radial-gradient(90% 90% at 50% 50%, rgba(6, 6, 10, 0.35), rgba(6, 6, 10, 0.78)); animation: vfx-dim 780ms ease-out both; }
 .root[data-vfx="fumble"] .vfx { background: radial-gradient(90% 90% at 50% 50%, rgba(40, 4, 12, 0.5), rgba(6, 2, 4, 0.9)); animation: vfx-dim 1100ms ease-out both; }
 @keyframes vfx-flash { 0% { opacity: 0; } 14% { opacity: 1; } 100% { opacity: 0; } }
 @keyframes vfx-dim { 0% { opacity: 0; } 12% { opacity: 1; } 55% { opacity: 0.85; } 100% { opacity: 0; } }
-.root[data-full="true"][data-vfx="good"] .board { animation: board-glow 640ms ease-out; }
-.root[data-full="true"][data-vfx="crit"] .board { animation: board-glow 980ms ease-out, board-pop 420ms var(--ease); }
+.root[data-full="true"][data-vfx="good"] .board { animation: board-glow 600ms ease-out; }
+.root[data-full="true"][data-vfx="crit"] .board { animation: board-glow 900ms ease-out, board-pop 420ms var(--ease); }
 @keyframes board-glow { 14% { filter: drop-shadow(0 22px 26px rgba(0, 0, 0, 0.6)) brightness(1.3); } }
 @keyframes board-pop { 30% { scale: 1.03; } }
 .root[data-vfx="bad"] .full, .root[data-full="true"][data-vfx="bad"] .board { animation: shake 320ms cubic-bezier(0.3, 0.1, 0.3, 1); }
@@ -354,15 +485,15 @@ button:focus-visible { outline: 2px solid var(--violet); outline-offset: 2px; }
   0%, 100% { translate: 0 0; } 12% { translate: -12px 4px; } 26% { translate: 11px -3px; } 40% { translate: -9px 2px; }
   56% { translate: 7px -2px; } 72% { translate: -4px 1px; } 86% { translate: 2px 0; }
 }
-.root[data-full="true"] .caption[data-fresh="true"] .word { animation: punch 480ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.root[data-full="true"] .caption[data-fresh="true"] .word { animation: slam 440ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.root[data-full="true"] .caption[data-fresh="true"] .word::after { animation: back-in 260ms var(--ease) 90ms both; }
+.root[data-full="true"] .caption[data-fresh="true"] .layer { animation: back-in 300ms var(--ease) 150ms both; }
+.root[data-full="true"] .caption[data-fresh="true"]:is([data-tier="yes-and"], [data-tier="no-and"]) .word { animation: slam-big 600ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
 .root[data-full="true"] .caption[data-fresh="true"] b, .root[data-full="true"] .foe-num.f[data-fresh="true"] { animation: num-pop 420ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
-.root[data-vfx="crit"] .caption[data-fresh="true"] .word, .root[data-vfx="fumble"] .caption[data-fresh="true"] .word { animation: punch-big 640ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
-@keyframes punch { 0% { opacity: 0; scale: 2.2; } 45% { opacity: 1; scale: 0.9; } 72% { scale: 1.06; } 100% { scale: 1; } }
-@keyframes punch-big { 0% { opacity: 0; scale: 3; } 40% { opacity: 1; scale: 0.86; } 66% { scale: 1.12; } 84% { scale: 0.97; } 100% { scale: 1; } }
+@keyframes slam { 0% { opacity: 0; scale: 1.9; rotate: -9deg; } 45% { opacity: 1; scale: 0.94; rotate: -2deg; } 72% { scale: 1.04; } 100% { scale: 1; rotate: -3deg; } }
+@keyframes slam-big { 0% { opacity: 0; scale: 2.6; rotate: -12deg; } 40% { opacity: 1; scale: 0.9; rotate: -1deg; } 66% { scale: 1.07; } 84% { scale: 0.98; } 100% { scale: 1; rotate: -3deg; } }
+@keyframes back-in { from { opacity: 0; translate: -0.4em -0.3em; } }
 @keyframes num-pop { 0% { opacity: 0; scale: 1.8; } 55% { opacity: 1; scale: 0.92; } 100% { scale: 1; } }
-.root[data-vfx="good"] .caption .word { text-shadow: 0 0 22px color-mix(in srgb, var(--accent) 75%, transparent), 0 2px 18px rgba(0, 0, 0, 0.8); }
-.root[data-vfx="crit"] .caption .word { text-shadow: 0 0 26px rgba(244, 210, 122, 0.9), 0 0 60px rgba(244, 210, 122, 0.5), 0 2px 18px rgba(0, 0, 0, 0.8); }
-.root[data-vfx="fumble"] .caption .word { text-shadow: 0 0 24px rgba(224, 82, 104, 0.85), 0 2px 18px rgba(0, 0, 0, 0.9); }
 
 @media (prefers-reduced-motion: reduce) {
   .board, .stage, .caption, .backdrop.tall, .scene-m, .foe-m { transition: none; }
@@ -370,6 +501,14 @@ button:focus-visible { outline: 2px solid var(--violet); outline-offset: 2px; }
   .aura, .enc { transition: none; }
   .root[data-enc-level="strong"] .aura { animation: none; opacity: 0.8; }
   .enc[data-fresh] { animation: none; }
-  .full *, .root[data-full="true"] .board, .root[data-full="true"] .caption * { animation: none; }
+  .root .wipe { display: none; }
+  .full, .full *, .root[data-full="true"] .board, .root[data-full="true"] .caption *, .root[data-full="true"] .caption *::before, .root[data-full="true"] .caption *::after { animation: none; }
 }
 `;
+
+/** 전환 띠마다 자리(열릴 때만)와 늦춤을 적습니다. */
+function bandRules(selector: string, stagger: number, withTop: boolean): string {
+  return Array.from({ length: WIPE_BANDS }, (_, i) =>
+    selector + ':nth-child(' + (i + 1) + ') { ' + (withTop ? 'top: calc(100% * ' + i + ' / ' + WIPE_BANDS + '); ' : '') + 'animation-delay: ' + i * stagger + 'ms; }',
+  ).join('\n');
+}

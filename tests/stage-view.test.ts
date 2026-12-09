@@ -4,6 +4,7 @@ import { DEFAULT_SCENE, type DieSide, type StageRoll, type StageState } from '..
 import type { TableRoll, TableStage } from '../src/stage3d/main';
 import { layoutFor } from '../src/page/stage-layout';
 import type { StageLib } from '../src/page/stage-loader';
+import { WIPE_BANDS, WIPE_IN_MS, WIPE_OUT_MS } from '../src/page/stage-styles';
 import {
   ME_ALONE_MS,
   ME_FLASH_MS,
@@ -219,8 +220,8 @@ describe('전체 화면의 도입', () => {
       const meTyping = meTypeMs(myChars.length);
       const flashAt = meOpenAt + ME_TYPE_START_MS + meTyping;
       expect(total).toBe(flashAt + ME_FLASH_MS + THROW_REST_MS);
-      expect(typing).toBeGreaterThanOrEqual(600);
-      expect(typing).toBeLessThanOrEqual(TYPE_MAX_MS);
+      // 15자는 한 글자 간격으로 셈하면 0.63초라 가장 긴 시간(0.58초)에 걸립니다.
+      expect(typing).toBe(TYPE_MAX_MS);
 
       vi.advanceTimersByTime(SAY_OPEN_MS);
       expect(say.dataset.stage).toBe('open');
@@ -257,7 +258,8 @@ describe('전체 화면의 도입', () => {
 
   it('짧은 말도 너무 빨리 끝나지 않고, 말이 없으면 그 단계를 건너뛰고, 둘 다 길어도 2.2초 안에 던져요', () => {
     expect(typeMs(3)).toBe(300);
-    expect(typeMs(64)).toBe(640);
+    expect(typeMs(12)).toBe(504);
+    expect(typeMs(64)).toBe(TYPE_MAX_MS);
     expect(meTypeMs(3)).toBe(240);
     expect(meTypeMs(120)).toBe(ME_TYPE_MAX_MS);
     const alone = makeView();
@@ -294,6 +296,28 @@ describe('전체 화면의 도입', () => {
       expect(Array.from($('.me-say').querySelectorAll<HTMLElement>('.ch')).filter((ch) => ch.textContent?.trim()).every((ch) => ch.dataset.on)).toBe(true);
       vi.advanceTimersByTime(3000);
       expect($('.me-say').dataset.flash).toBeUndefined();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('전체 화면이 열릴 때는 사선 띠가 덮었다 걷히고, 닫힐 때는 덮인 채로 시작해 더 빨리 걷혀요', () => {
+    vi.useFakeTimers();
+    try {
+      const { view, $ } = makeView();
+      view.render(STATE);
+      view.setFull(true);
+      expect($('.root').dataset.wipe).toBe('in');
+      expect($('.wipe').querySelectorAll('i')).toHaveLength(WIPE_BANDS);
+      vi.advanceTimersByTime(WIPE_IN_MS + 60);
+      expect($('.root').dataset.wipe).toBeUndefined();
+      view.setFull(false);
+      // 장면은 바로 여백으로 돌아가고, 띠만 남아 걷힙니다.
+      expect($('.root').dataset.full).toBe('false');
+      expect($('.root').dataset.wipe).toBe('out');
+      expect(WIPE_OUT_MS).toBeLessThan(WIPE_IN_MS);
+      vi.advanceTimersByTime(WIPE_OUT_MS + 60);
+      expect($('.root').dataset.wipe).toBeUndefined();
     } finally {
       vi.useRealTimers();
     }
