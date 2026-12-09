@@ -194,17 +194,6 @@
   };
 
   // src/core/encounter.ts
-  var YES_AT = 0.5;
-  function judgeReply(s, yes = YES_AT) {
-    const on = (id) => s[id] >= yes;
-    if (on("closed")) return null;
-    if (on("threat") && on("danger")) return { kind: "crisis", level: "strong" };
-    if (!on("demand") || !on("stakes")) return null;
-    const kind = on("account") || on("sanction") ? "clash" : "chance";
-    if (on("force") || on("account") || on("sanction")) return { kind, level: "strong" };
-    if (on("inner")) return { kind, level: "weak" };
-    return null;
-  }
   var RECENT_TURNS = 6;
   var MAX_FX_IN_WINDOW = 2;
   var IGNORED_FX_LIMIT = 2;
@@ -1204,7 +1193,7 @@ button[data-level="weak"]::after { background: #1c1c1e; box-shadow: 0 0 0 2px #1
     return index + ":" + (hash >>> 0).toString(36);
   }
   function judgeTurn(reply, lines) {
-    if (reply.ok) return { judged: judgeReply(reply.scores), by: "model" };
+    if (reply.ok) return { judged: reply.judged, by: "model" };
     const judged = judgeLocal(lines);
     if (reply.reason === "off" || reply.reason === "nokey") return { judged, by: "local" };
     return { judged, by: "local", modelError: reply.reason };

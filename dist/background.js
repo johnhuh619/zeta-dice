@@ -1,6 +1,39 @@
 "use strict";
 (() => {
-  // src/core/jev-questions.json
+  // src/contract/messages.ts
+  var ROUTES = {
+    "room-changed": { from: "page", to: "background" },
+    "get-room": { from: "frame", to: "background" },
+    room: { from: "background", to: "frame" },
+    "get-tab-room": { from: "popup", to: "background" },
+    "dice-state": { from: "frame", to: "page" },
+    "dice-rolled": { from: "frame", to: "page" },
+    "dice-fx-skip": { from: "frame", to: "page" },
+    "dice-full-key": { from: "frame", to: "page" },
+    "stage-hello": { from: "page", to: "frame" },
+    "stage-roll": { from: "page", to: "frame" },
+    "stage-bet": { from: "page", to: "frame" },
+    "stage-poke": { from: "page", to: "frame" },
+    "stage-played": { from: "page", to: "frame" },
+    "stage-dismiss": { from: "page", to: "frame" },
+    "stage-full": { from: "page", to: "frame" },
+    "encounter-judge": { from: "frame", to: "background" }
+  };
+  function isMessageType(type) {
+    return typeof type === "string" && Object.hasOwn(ROUTES, type);
+  }
+
+  // src/shared/bridge.ts
+  function answer(result, sendResponse) {
+    if (result instanceof Promise) {
+      result.then(sendResponse, () => sendResponse(void 0));
+      return true;
+    }
+    if (result !== void 0) sendResponse(result);
+    return void 0;
+  }
+
+  // src/background/judges/jev-questions.json
   var jev_questions_default = {
     closed: {
       type: "noul",
@@ -76,14 +109,13 @@
     }
   };
 
-  // src/core/encounter.ts
-  var JUDGE_IDS = ["closed", "demand", "force", "account", "sanction", "stakes", "inner", "threat", "danger"];
-
-  // src/core/jev.ts
+  // src/background/judges/jev.ts
   var JEV_ENDPOINT = "https://api.typesafe.ai/v1/systemone";
   var JEV_MODEL = "jev-1.14.0";
   var JEV_TIMEOUT_MS = 3e3;
   var JEV_MAX_CHARS = 1200;
+  var JUDGE_IDS = ["closed", "demand", "force", "account", "sanction", "stakes", "inner", "threat", "danger"];
+  var YES_AT = 0.5;
   function clipReply(text, max = JEV_MAX_CHARS) {
     const trimmed = text.trim();
     return trimmed.length <= max ? trimmed : trimmed.slice(trimmed.length - max);
@@ -102,42 +134,42 @@
     }
     return scores;
   }
-
-  // src/contract/messages.ts
-  var ROUTES = {
-    "room-changed": { from: "page", to: "background" },
-    "get-room": { from: "frame", to: "background" },
-    room: { from: "background", to: "frame" },
-    "get-tab-room": { from: "popup", to: "background" },
-    "dice-state": { from: "frame", to: "page" },
-    "dice-rolled": { from: "frame", to: "page" },
-    "dice-fx-skip": { from: "frame", to: "page" },
-    "dice-full-key": { from: "frame", to: "page" },
-    "stage-hello": { from: "page", to: "frame" },
-    "stage-roll": { from: "page", to: "frame" },
-    "stage-bet": { from: "page", to: "frame" },
-    "stage-poke": { from: "page", to: "frame" },
-    "stage-played": { from: "page", to: "frame" },
-    "stage-dismiss": { from: "page", to: "frame" },
-    "stage-full": { from: "page", to: "frame" },
-    "encounter-judge": { from: "frame", to: "background" }
-  };
-  function isMessageType(type) {
-    return typeof type === "string" && Object.hasOwn(ROUTES, type);
+  function judgeReply(s, yes = YES_AT) {
+    const on = (id) => s[id] >= yes;
+    if (on("closed")) return null;
+    if (on("threat") && on("danger")) return { kind: "crisis", level: "strong" };
+    if (!on("demand") || !on("stakes")) return null;
+    const kind = on("account") || on("sanction") ? "clash" : "chance";
+    if (on("force") || on("account") || on("sanction")) return { kind, level: "strong" };
+    if (on("inner")) return { kind, level: "weak" };
+    return null;
+  }
+  function jevJudge(key) {
+    return {
+      async judge(text) {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), JEV_TIMEOUT_MS);
+        try {
+          const response = await fetch(JEV_ENDPOINT, {
+            method: "POST",
+            headers: { Authorization: "Bearer " + key, "Content-Type": "application/json" },
+            body: buildJudgeBody(text),
+            signal: controller.signal
+          });
+          if (response.status === 401 || response.status === 403) return { ok: false, reason: "key" };
+          if (!response.ok) return { ok: false, reason: "error" };
+          const scores = parseJudgeReply(await response.json());
+          return scores ? { ok: true, judged: judgeReply(scores) } : { ok: false, reason: "error" };
+        } catch {
+          return { ok: false, reason: controller.signal.aborted ? "timeout" : "error" };
+        } finally {
+          clearTimeout(timer);
+        }
+      }
+    };
   }
 
-  // src/shared/bridge.ts
-  function answer(result, sendResponse) {
-    if (result instanceof Promise) {
-      result.then(sendResponse, () => sendResponse(void 0));
-      return true;
-    }
-    if (result !== void 0) sendResponse(result);
-    return void 0;
-  }
-
-  // src/background.ts
-  var tabKey = (tabId) => `tab:${tabId}`;
+  // src/background/judges/index.ts
   var ENCOUNTER_ENABLED_KEY = "encounter-enabled";
   var ENCOUNTER_KEY_KEY = "encounter-key";
   async function judge(text) {
@@ -145,29 +177,11 @@
     const key = typeof items[ENCOUNTER_KEY_KEY] === "string" ? items[ENCOUNTER_KEY_KEY].trim() : "";
     if (items[ENCOUNTER_ENABLED_KEY] === false) return { ok: false, reason: "off" };
     if (key === "") return { ok: false, reason: "nokey" };
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), JEV_TIMEOUT_MS);
-    let reply;
-    try {
-      const response = await fetch(JEV_ENDPOINT, {
-        method: "POST",
-        headers: { Authorization: "Bearer " + key, "Content-Type": "application/json" },
-        body: buildJudgeBody(text),
-        signal: controller.signal
-      });
-      if (response.status === 401 || response.status === 403) reply = { ok: false, reason: "key" };
-      else if (!response.ok) reply = { ok: false, reason: "error" };
-      else {
-        const scores = parseJudgeReply(await response.json());
-        reply = scores ? { ok: true, scores } : { ok: false, reason: "error" };
-      }
-    } catch {
-      reply = { ok: false, reason: controller.signal.aborted ? "timeout" : "error" };
-    } finally {
-      clearTimeout(timer);
-    }
-    return reply;
+    return jevJudge(key).judge(text);
   }
+
+  // src/background/main.ts
+  var tabKey = (tabId) => `tab:${tabId}`;
   async function roomOfTab(tabId) {
     const items = await chrome.storage.session.get(tabKey(tabId));
     const roomId = items[tabKey(tabId)];
