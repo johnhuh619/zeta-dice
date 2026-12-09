@@ -17,6 +17,37 @@
     }
   }
 
+  // src/core/encounter-colors.ts
+  var ENCOUNTER_RGB = {
+    crisis: [224, 82, 104],
+    clash: [226, 164, 69],
+    chance: [63, 201, 180]
+  };
+  function encounterRgb(kind) {
+    return ENCOUNTER_RGB[kind].join(", ");
+  }
+  function encounterVars(selector, name) {
+    return Object.keys(ENCOUNTER_RGB).map((kind) => selector(kind) + " { " + name + ": " + encounterRgb(kind) + "; }").join("\n");
+  }
+
+  // src/frame/shadow.ts
+  function createShadowHost(doc, tagName, css) {
+    const host = doc.createElement(tagName);
+    const root = host.attachShadow({ mode: "open" });
+    const SheetCtor = doc.defaultView?.CSSStyleSheet;
+    try {
+      if (!SheetCtor || !("adoptedStyleSheets" in root)) throw new Error("constructable stylesheet 없음");
+      const sheet = new SheetCtor();
+      sheet.replaceSync(css);
+      root.adoptedStyleSheets = [sheet];
+    } catch {
+      const style = doc.createElement("style");
+      style.textContent = css;
+      root.append(style);
+    }
+    return host;
+  }
+
   // src/core/encounter.ts
   var ENCOUNTER_COPY = {
     crisis: {
@@ -39,82 +70,102 @@
     }
   };
 
-  // src/frame/shadow.ts
-  function createShadowHost(doc, tagName, css) {
-    const host = doc.createElement(tagName);
-    const root = host.attachShadow({ mode: "open" });
-    const SheetCtor = doc.defaultView?.CSSStyleSheet;
-    try {
-      if (!SheetCtor || !("adoptedStyleSheets" in root)) throw new Error("constructable stylesheet 없음");
-      const sheet = new SheetCtor();
-      sheet.replaceSync(css);
-      root.adoptedStyleSheets = [sheet];
-    } catch {
-      const style = doc.createElement("style");
-      style.textContent = css;
-      root.append(style);
-    }
-    return host;
+  // src/page/encounter-plate.ts
+  function plateCss(sel) {
+    return `
+${sel} {
+  display: inline-block; padding: 0.1em 0.46em 0.14em; white-space: nowrap; line-height: 1; isolation: isolate;
+  font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Pretendard", sans-serif;
+  font-weight: 900; letter-spacing: -0.02em; color: #0b0b0e; text-shadow: 0.055em 0.055em 0 rgba(255, 255, 255, 0.9);
+}
+${sel}::before, ${sel}::after { content: ""; position: absolute; inset: 0; transform: skewX(-14deg); }
+${sel}::before { z-index: -1; background: rgb(var(--enc)); box-shadow: 0 16px 34px -12px rgba(0, 0, 0, 0.85); }
+${sel}::after { z-index: -2; background: #050507; translate: 0.16em 0.16em; rotate: 2deg; }
+${sel} .lt { display: inline-block; rotate: -3deg; }
+${sel} .lt:nth-child(even) { rotate: 3deg; scale: 0.86; translate: 0 0.05em; }
+${sel} .lt:first-child { scale: 1.14; rotate: -5deg; }
+`;
+  }
+  function fillPlate(el, kind) {
+    const doc = el.ownerDocument;
+    el.replaceChildren(
+      ...Array.from(ENCOUNTER_COPY[kind].word).map((letter) => {
+        const span = doc.createElement("span");
+        span.className = "lt";
+        span.textContent = letter;
+        return span;
+      })
+    );
   }
 
   // src/page/encounter-fx.ts
   var FX_HOST = "zeta-dice-fx";
   var FX_MS = 1250;
+  var FX_COVER_MS = 550;
+  var at = (ms) => Math.round(ms / FX_MS * 1e3) / 10 + "%";
   var FX_CSS = `
 :host {
   all: initial; position: fixed; inset: 0; z-index: 5; pointer-events: none; overflow: hidden; color-scheme: dark;
-  --enc: 152, 125, 255;
+  --enc: 224, 82, 104; --fs: clamp(40px, 8vh, 76px); --edge: clamp(30px, 6.5vh, 58px);
 }
-:host([data-kind="crisis"]) { --enc: 224, 82, 104; }
-:host([data-kind="clash"]) { --enc: 226, 164, 69; }
-:host([data-kind="chance"]) { --enc: 124, 92, 255; }
+${encounterVars((kind) => ':host([data-kind="' + kind + '"])', "--enc")}
 * { box-sizing: border-box; }
 
 .dim {
   position: absolute; inset: 0; opacity: 0;
-  background: radial-gradient(circle at 50% 50%, rgba(11, 12, 20, 0.72), rgba(11, 12, 20, 0.32));
-  animation: dim ${FX_MS}ms ease-in-out forwards;
+  background: radial-gradient(70% 60% at 50% 50%, rgba(8, 8, 12, 0.78), rgba(8, 8, 12, 0.4));
+  animation: dim ${FX_MS}ms linear forwards;
 }
-@keyframes dim { 0% { opacity: 0; } 14% { opacity: 1; } 34% { opacity: 0.88; } 44%, 100% { opacity: 0; } }
+@keyframes dim { 0% { opacity: 0; } ${at(90)} { opacity: 1; } ${at(400)} { opacity: 0.9; } ${at(FX_COVER_MS)}, 100% { opacity: 0; } }
 
-.bar { position: absolute; left: 0; right: 0; height: 54px; background: #0b0c14; opacity: 0; }
-.bar.top { top: 0; border-bottom: 1px solid rgba(216, 220, 235, 0.14); animation: bar-top ${FX_MS}ms cubic-bezier(0.22, 0.85, 0.3, 1) forwards; }
-.bar.bottom { bottom: 0; border-top: 1px solid rgba(216, 220, 235, 0.14); animation: bar-bottom ${FX_MS}ms cubic-bezier(0.22, 0.85, 0.3, 1) forwards; }
-@keyframes bar-top {
-  0% { opacity: 0; transform: translateY(-100%); }
-  20%, 70% { opacity: 0.96; transform: translateY(0); }
-  100% { opacity: 0; transform: translateY(-100%); }
+/* 위아래 가장자리. 검은 사선 띠가 들어와 머물다 같은 방향으로 빠져나가고, 종류 색의 가는 띠 둘이 그 안쪽을 빠르게 스칩니다. */
+.edge { position: absolute; left: 0; right: 0; height: calc(var(--edge) + 24px); --dir: 1; }
+.edge.top { top: 0; }
+.edge.bottom { bottom: 0; --dir: -1; }
+.edge i { position: absolute; left: -20%; width: 140%; transform: skewX(-24deg); }
+.edge .bar { height: var(--edge); background: #07070a; animation: bar ${FX_MS}ms cubic-bezier(0.55, 0, 0.3, 1) both; }
+.top .bar { top: 0; box-shadow: inset 0 -3px 0 rgb(var(--enc)); }
+.bottom .bar { bottom: 0; box-shadow: inset 0 3px 0 rgb(var(--enc)); }
+@keyframes bar {
+  0% { translate: calc(var(--dir) * -105%) 0; }
+  ${at(200)}, ${at(880)} { translate: 0 0; }
+  100% { translate: calc(var(--dir) * 105%) 0; }
 }
-@keyframes bar-bottom {
-  0% { opacity: 0; transform: translateY(100%); }
-  20%, 70% { opacity: 0.96; transform: translateY(0); }
-  100% { opacity: 0; transform: translateY(100%); }
+.edge .slash { width: 70%; background: rgb(var(--enc)); animation: slash 440ms cubic-bezier(0.3, 0.6, 0.3, 1) both; }
+.top .s1 { top: calc(var(--edge) + 6px); height: 6px; }
+.top .s2 { top: calc(var(--edge) + 17px); height: 2px; animation-delay: 50ms; }
+.bottom .s1 { bottom: calc(var(--edge) + 6px); height: 6px; animation-delay: 30ms; }
+.bottom .s2 { bottom: calc(var(--edge) + 17px); height: 2px; animation-delay: 80ms; }
+@keyframes slash { 0% { translate: calc(var(--dir) * -110%) 0; opacity: 1; } 80% { opacity: 1; } 100% { translate: calc(var(--dir) * 150%) 0; opacity: 0; } }
+
+/* 가운데 띠: 명판 뒤로 화면을 가로지르는 기울어진 검은 띠. 왼쪽에서 그어지고 오른쪽으로 걷힙니다. */
+.cut {
+  position: absolute; left: -5%; width: 110%; top: 50%; height: calc(var(--fs) * 2); margin-top: calc(var(--fs) * -1);
+  background: rgba(7, 7, 10, 0.9); box-shadow: inset 0 2px 0 rgba(var(--enc), 0.9), inset 0 -2px 0 rgba(var(--enc), 0.9);
+  rotate: -3deg; animation: cut ${FX_MS}ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+@keyframes cut {
+  0% { transform: scaleX(0); transform-origin: 0 50%; }
+  ${at(140)} { transform: scaleX(1); transform-origin: 0 50%; }
+  ${at(420)} { transform: scaleX(1); transform-origin: 100% 50%; }
+  ${at(FX_COVER_MS)}, 100% { transform: scaleX(0); transform-origin: 100% 50%; }
 }
 
-.center {
-  position: absolute; left: 50%; top: 50%; width: min(76%, 430px); opacity: 0;
-  display: flex; flex-direction: column; align-items: center; gap: 10px;
-  animation: center ${FX_MS}ms ease-out forwards;
+${plateCss(".plate")}
+.plate {
+  position: absolute; left: 50%; top: 50%; translate: -50% -50%; font-size: var(--fs); rotate: -3deg;
+  animation: plate ${FX_MS}ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
-@keyframes center {
-  0% { opacity: 0; transform: translate(-50%, -46%); }
-  15%, 34% { opacity: 1; transform: translate(-50%, -50%); }
-  44%, 100% { opacity: 0; transform: translate(-50%, -53%); }
+.plate::after { animation: back ${FX_MS}ms ease-out both; }
+@keyframes plate {
+  0%, ${at(60)} { opacity: 0; scale: 1.9; rotate: -9deg; transform: translateX(0); }
+  ${at(160)} { opacity: 1; scale: 0.94; rotate: -2deg; }
+  ${at(230)} { scale: 1.04; }
+  ${at(290)}, ${at(420)} { opacity: 1; scale: 1; rotate: -3deg; transform: translateX(0); }
+  ${at(FX_COVER_MS - 20)}, 100% { opacity: 0; scale: 1; rotate: -3deg; transform: translateX(1.4em); }
 }
-.rule {
-  width: 100%; height: 1px; transform: scaleX(0.12);
-  background: linear-gradient(90deg, transparent, #d8dceb 28%, rgb(var(--enc)) 50%, #d8dceb 72%, transparent);
-  animation: rule ${FX_MS}ms ease-out forwards;
-}
-@keyframes rule { 0% { transform: scaleX(0.12); } 28% { transform: scaleX(1); } 46%, 100% { transform: scaleX(1.1); } }
-.motif { display: flex; color: rgb(var(--enc)); opacity: 0.92; }
-.word {
-  font-family: "AppleMyungjo", "Nanum Myeongjo", "Batang", Georgia, serif;
-  font-size: 24px; font-weight: 300; letter-spacing: 0.52em; padding-left: 0.52em; line-height: 1.2;
-  color: #f4f6ff; text-shadow: 0 0 22px rgba(var(--enc), 0.6);
-}
+@keyframes back { 0%, ${at(140)} { opacity: 0; translate: -0.24em -0.2em; } ${at(260)} { opacity: 1; translate: 0.16em 0.16em; } }
 `;
-  var MOTIF = '<svg viewBox="0 0 64 24" width="64" height="24" fill="none" aria-hidden="true"><line x1="2" y1="12" x2="22" y2="12" stroke="currentColor" stroke-width="1" stroke-opacity="0.65"/><line x1="42" y1="12" x2="62" y2="12" stroke="currentColor" stroke-width="1" stroke-opacity="0.65"/><polygon points="32,3 40,12 32,21 24,12" stroke="currentColor" stroke-width="1.4"/><polygon points="32,7.5 36.2,12 32,16.5 27.8,12" fill="currentColor"/></svg>';
   var EncounterFx = class {
     constructor(doc) {
       this.doc = doc;
@@ -132,8 +183,8 @@
       host.dataset.kind = kind;
       host.setAttribute("aria-hidden", "true");
       const root = this.doc.createElement("div");
-      root.innerHTML = '<div class="dim"></div><div class="bar top"></div><div class="bar bottom"></div><div class="center"><div class="rule"></div><span class="motif">' + MOTIF + '</span><strong class="word"></strong><div class="rule"></div></div>';
-      root.querySelector(".word").textContent = ENCOUNTER_COPY[kind].word;
+      root.innerHTML = '<div class="dim"></div><div class="edge top"><i class="bar"></i><i class="slash s1"></i><i class="slash s2"></i></div><div class="edge bottom"><i class="bar"></i><i class="slash s1"></i><i class="slash s2"></i></div><div class="cut"></div><strong class="plate"></strong>';
+      fillPlate(root.querySelector(".plate"), kind);
       host.shadowRoot.append(...root.childNodes);
       this.doc.documentElement.append(host);
       this.host = host;
@@ -189,6 +240,8 @@
     pressedAt = Number.NEGATIVE_INFINITY;
     /** 지금 전체 화면인지 */
     full = false;
+    /** 이번 굴림을 연 인카운터의 종류 */
+    rollKind = null;
     /** 멎는 동안 닫아 달라는 누름이 있었는지. 결과가 나오면 기다리지 않고 닫습니다. */
     closeWhenDone = false;
     /** 굴림마다 하나씩 늘어납니다. 늦게 도착한 타이머가 다음 굴림을 건드리지 않게 합니다. */
@@ -250,6 +303,7 @@
         this.begin();
         this.view.clearResult();
         this.view.setLineup(state.lineup);
+        this.openWith(state.encounter?.kind ?? null);
         this.view.setGrown(true);
         this.openFull(wantsFull(state.scene.full, likelyBig(state), this.reducedMotion()));
       }
@@ -290,6 +344,7 @@
       this.phase = "holding";
       this.view.clearResult();
       this.view.setLineup(roll.sides);
+      if (!spinning) this.openWith(roll.encounter ?? null);
       this.view.setGrown(true);
       this.openFull(wantsFull(this.state.scene.full, roll.big, this.reducedMotion()));
       if (spinning) {
@@ -337,7 +392,11 @@
       this.phase = "holding";
       const turn = this.turn;
       this.view.setLineup(roll.sides);
-      if (this.state) this.openFull(wantsFull(this.state.scene.full, roll.big, this.reducedMotion()));
+      if (this.state && !this.full) {
+        const kind = roll.encounter ?? null;
+        if (kind !== null && kind !== this.rollKind) this.openWith(kind);
+        this.openFull(wantsFull(this.state.scene.full, roll.big, this.reducedMotion()));
+      }
       if (this.introEnd) {
         await this.introDone;
         if (this.phase !== "holding" || turn !== this.turn) return;
@@ -362,6 +421,11 @@
       }
       this.closeWhenDone = false;
       if (this.state) this.showRest(this.state);
+    }
+    /** 이번 굴림을 연 인카운터의 종류를 판에 알립니다. */
+    openWith(kind) {
+      this.rollKind = kind;
+      this.view.encounterRoll(kind);
     }
     openFull(on) {
       if (!on || this.full) return;
@@ -757,6 +821,9 @@
   var WIPE_IN_MS = 380;
   var WIPE_COVER_MS = 180;
   var WIPE_OUT_MS = 240;
+  var ENC_STAMP_AT_MS = WIPE_COVER_MS + 20;
+  var ENC_STAMP_MS = 450;
+  var ENC_GLOW_MS = 900;
   var STAGE_CSS = `
 :host {
   all: initial;
@@ -900,41 +967,76 @@ button:focus-visible { outline: 2px solid var(--violet); outline-offset: 2px; }
 .coach { font-size: 12.5px; font-weight: 500; color: rgba(255, 255, 255, 0.6); }
 
 /*
- * 인카운터: 캐릭터의 답변이 승부처일 때 판 둘레에 그 종류의 색이 은은하게 남습니다.
- * 테두리 선의 색(운의 금빛, 액운의 붉은빛)과 섞이지 않게 판 바깥의 빛으로만 알립니다.
+ * 인카운터: 캐릭터의 답변이 승부처일 때 판 위에 종류의 명판이 놓입니다. 와이드 화면의 결과 명판을 작게 줄인 모양입니다.
+ * 강하게 알릴 때는 명판이 종류의 색으로 채워지고, 판 네 모서리에 그 색의 장식(와이드 화면의 판 틀과 같은 꺾쇠)이 켜지고 그 안쪽이 옅게 숨 쉽니다.
+ * 작게 알릴 때는 테두리만 있는 명판뿐입니다. 판의 테두리 선 색(운의 금빛, 액운의 붉은빛)과 섞이지 않게 장식은 판 바깥에 둡니다.
+ * 인카운터에서 시작한 굴림은 data-roll-enc에 그 종류를 적습니다(--renc). 우측에서는 모서리 장식이 그 색으로 한 번 빛나고,
+ * 와이드에서는 전환 띠와 도입의 명판이 그 색입니다.
  */
-.root[data-enc="crisis"] { --enc: 224, 82, 104; }
-.root[data-enc="clash"] { --enc: 226, 164, 69; }
-.root[data-enc="chance"] { --enc: 152, 125, 255; }
+${encounterVars((kind) => '.root[data-enc="' + kind + '"]', "--enc")}
+${encounterVars((kind) => '.root[data-roll-enc="' + kind + '"]', "--renc")}
 .aura {
-  position: absolute; left: calc(var(--bx) - ${PAD}px); bottom: ${HUD_HEIGHT - 22}px; width: calc(var(--w) + ${PAD * 2}px); height: calc(var(--h) + 44px);
-  opacity: 0; background: radial-gradient(ellipse at 50% 52%, rgba(var(--enc, 152, 125, 255), 0.3), rgba(var(--enc, 152, 125, 255), 0) 70%);
+  position: absolute; left: calc(var(--bx) - 6px); bottom: ${HUD_HEIGHT - 6}px; width: calc(var(--w) + 12px); height: calc(var(--h) + 12px);
+  opacity: 0; color: rgb(var(--enc, 224, 82, 104));
   transition: opacity 320ms ease-out, left 260ms var(--ease), width 260ms var(--ease), height 260ms var(--ease);
 }
-.root[data-enc-level="strong"] .aura { opacity: 1; animation: aura 3600ms ease-in-out infinite; }
-@keyframes aura { 0%, 100% { opacity: 0.55; } 50% { opacity: 1; } }
+.aura::before {
+  content: ""; position: absolute; inset: -10px;
+  background: radial-gradient(ellipse at 50% 55%, rgba(var(--enc, 224, 82, 104), 0.2), rgba(var(--enc, 224, 82, 104), 0) 68%);
+}
+.aura svg { position: absolute; width: 28px; height: 28px; overflow: visible; filter: drop-shadow(0 0 5px rgba(var(--enc, 224, 82, 104), 0.75)); }
+.aura .tl { left: -3px; top: -3px; }
+.aura .tr { right: -3px; top: -3px; scale: -1 1; }
+.aura .bl { left: -3px; bottom: -3px; scale: 1 -1; }
+.aura .br { right: -3px; bottom: -3px; scale: -1 -1; }
+.root[data-enc-level="strong"] .aura { opacity: 1; }
+.root[data-enc-level="strong"] .aura::before { animation: aura 3600ms ease-in-out infinite; }
+@keyframes aura { 0%, 100% { opacity: 0.5; } 50% { opacity: 1; } }
+/* 인카운터에서 시작한 굴림(우측): 커지는 판의 모서리 장식이 그 종류의 색으로 한 번 빛났다 꺼집니다. */
+.root[data-roll-enc] .aura { --enc: var(--renc); animation: aura-flash ${ENC_GLOW_MS}ms ease-out both; }
+@keyframes aura-flash { 0% { opacity: 0; } 16%, 55% { opacity: 1; } 100% { opacity: 0; } }
 
-/* 판 위의 낱말 하나(위기, 대립, 기회). 누른 자리의 안내가 뜨는 동안에는 자리를 내줍니다. */
+/* 판 위의 명판 하나(위기, 대립, 기회)와 넘기기. 누른 자리의 안내가 뜨는 동안에는 자리를 내줍니다. */
 .enc {
-  position: absolute; left: calc(var(--bx) + 4px); bottom: calc(${HUD_HEIGHT}px + var(--h) + 6px); margin: 0;
-  height: ${CAPTION_ROOM - 10}px; display: inline-flex; align-items: center; gap: 7px; padding: 0 2px 0 10px;
-  border-radius: 999px; white-space: nowrap; pointer-events: auto;
-  font-size: 12.5px; font-weight: 650; letter-spacing: 0.04em; color: rgb(var(--enc));
-  background: rgba(var(--enc), 0.12); box-shadow: inset 0 0 0 1px rgba(var(--enc), 0.4);
+  position: absolute; left: calc(var(--bx) + 10px); bottom: calc(${HUD_HEIGHT}px + var(--h) + 8px); margin: 0;
+  height: ${CAPTION_ROOM - 8}px; display: inline-flex; align-items: center; gap: 10px; white-space: nowrap; pointer-events: auto;
   transition: bottom 260ms var(--ease), left 260ms var(--ease);
 }
 .enc[hidden] { display: none; }
-/* 약한 인카운터: 채우지 않은 테두리와 옅은 글자. 판 둘레의 빛은 켜지 않습니다. */
-.root[data-enc-level="weak"] .enc { background: transparent; color: rgba(var(--enc), 0.82); box-shadow: inset 0 0 0 1px rgba(var(--enc), 0.32); }
-.root[data-enc-level="weak"] .enc i { opacity: 0.6; }
-.enc[data-fresh="true"] { animation: caption-in 220ms var(--ease) 620ms backwards; }
-.enc i { width: 6px; height: 6px; transform: rotate(45deg); background: rgb(var(--enc)); }
-.enc-skip {
-  width: 20px; height: 20px; display: grid; place-items: center; border-radius: 999px; color: rgba(255, 255, 255, 0.6);
-  transition: color 140ms ease-out, background-color 140ms ease-out;
+${plateCss(".enc .tag")}
+/* 작은 명판에서는 흰 글자의 겹 찍기가 번져 보여 뺍니다. 뒤의 검은 판은 남깁니다. */
+.enc .tag { position: relative; font-size: 16px; rotate: -3deg; text-shadow: none; }
+/* 명판 옆의 한마디. 무엇을 하라는 표시인지 알려 줍니다. 명판보다 한 단계 옅게 둡니다. */
+.enc .note { font-size: 12.5px; font-weight: 600; letter-spacing: -0.01em; color: rgba(255, 255, 255, 0.66); text-shadow: 0 1px 10px rgba(0, 0, 0, 0.7); }
+/*
+ * 약한 인카운터(키 없이 쓰는 기본 규칙은 늘 이것입니다): 속이 어두운 명판에 종류 색의 테두리와 글자, 왼쪽 가장자리에 종류 색의 굵은 띠.
+ * 채운 명판보다 조용하지만 같은 모양이라 같은 표시로 읽힙니다. 판 모서리의 장식은 켜지 않습니다.
+ */
+.root[data-enc-level="weak"] .enc .tag { color: rgb(var(--enc)); }
+.root[data-enc-level="weak"] .enc .tag::before {
+  background: rgba(10, 10, 14, 0.82); box-shadow: inset 0 0 0 1.5px rgba(var(--enc), 0.85), inset 5px 0 0 rgb(var(--enc)), 0 10px 22px -10px rgba(0, 0, 0, 0.8);
 }
-.enc-skip:hover { color: #fff; background: rgba(255, 255, 255, 0.12); }
-.enc-skip svg { width: 10px; height: 10px; display: block; }
+.root[data-enc-level="weak"] .enc .tag { padding-left: 0.62em; }
+.root[data-enc-level="weak"] .enc .tag::after { translate: 0.12em 0.12em; }
+/*
+ * 방금 뜬 인카운터. 등장 연출을 쓴 것은 큰 명판이 비켜난 뒤(0.62초)에 작은 명판이 찍히듯 내려앉고, 한마디와 넘기기가 뒤따릅니다.
+ * 연출이 없는 것(작게 알림, 연출을 아낀 크게 알림)은 기다리지 않고 바로 옆에서 미끄러져 들어옵니다.
+ */
+.enc[data-fresh="true"] .tag { animation: tag-in 260ms var(--ease) backwards; }
+.enc[data-fresh="true"] .note, .enc[data-fresh="true"] .enc-skip { animation: caption-in 220ms var(--ease) 120ms backwards; }
+.enc[data-fresh="true"][data-fx="true"] .tag { animation: tag-slam 360ms cubic-bezier(0.2, 0.8, 0.2, 1) 620ms backwards; }
+.enc[data-fresh="true"][data-fx="true"] .note, .enc[data-fresh="true"][data-fx="true"] .enc-skip { animation-delay: 820ms; }
+@keyframes tag-in { from { opacity: 0; translate: -10px 0; } }
+@keyframes tag-slam { 0% { opacity: 0; scale: 1.8; rotate: -9deg; } 50% { opacity: 1; scale: 0.94; rotate: -2deg; } 100% { scale: 1; rotate: -3deg; } }
+/* 넘기기: 명판 옆의 작은 사선 단추. 누르는 자리는 보이는 단추보다 사방 6px 넓습니다. */
+.enc-skip {
+  position: relative; width: 26px; height: 24px; display: grid; place-items: center; color: rgba(255, 255, 255, 0.92);
+  background: rgba(12, 12, 16, 0.86); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.3); transform: skewX(-14deg);
+  transition: color 140ms ease-out, background-color 140ms ease-out, box-shadow 140ms ease-out;
+}
+.enc-skip::after { content: ""; position: absolute; inset: -6px; }
+.enc-skip:hover { color: #fff; background: rgba(40, 40, 48, 0.95); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.6); }
+.enc-skip svg { width: 12px; height: 12px; display: block; transform: skewX(14deg); stroke-width: 2; }
 
 /* 누르는 자리. 평소에는 판의 크기만큼이고, 판이 커져 있는 동안에는 커진 판 전체입니다. 떠 있는 주사위를 바로 눌러도 눌립니다. */
 .pad {
@@ -996,6 +1098,9 @@ ${bandRules(".wipe i", WIPE_STAGGER, true)}
 ${bandRules('.root[data-wipe="out"] .wipe i', WIPE_OUT_STAGGER, false)}
 @keyframes wipe-in { 0% { translate: calc(var(--dir) * -105%) 0; } 38%, 58% { translate: 0 0; } 100% { translate: calc(var(--dir) * 105%) 0; } }
 @keyframes wipe-out { from { translate: 0 0; } to { translate: calc(var(--dir) * 105%) 0; } }
+/* 인카운터에서 시작한 굴림: 띠를 그 종류의 색으로 칠합니다. 짝수 띠는 종류의 색, 홀수 띠는 검정에 종류 색의 앞 가장자리입니다. */
+.root[data-roll-enc] .wipe i { background: #07070a; box-shadow: inset -4px 0 0 rgb(var(--renc)); }
+.root[data-roll-enc] .wipe i:nth-child(even) { background: color-mix(in srgb, rgb(var(--renc)) 86%, #000); box-shadow: inset 4px 0 0 #07070a; }
 
 /* 장면과 판은 띠가 다 덮은 뒤에 드러납니다. 그 전에는 채팅 화면 위로 띠만 지나갑니다. */
 .full { display: none; position: absolute; inset: 0; }
@@ -1227,12 +1332,33 @@ ${bandRules('.root[data-wipe="out"] .wipe i', WIPE_OUT_STAGGER, false)}
 @keyframes back-in { from { opacity: 0; translate: -0.4em -0.3em; } }
 @keyframes num-pop { 0% { opacity: 0; scale: 1.8; } 55% { opacity: 1; scale: 0.92; } 100% { scale: 1; } }
 
+/*
+ * 인카운터에서 시작한 와이드 굴림의 종류 명판. 전환 띠가 걷히기 시작할 때 판 가운데에 결과 명판보다 조금 크게 찍히고,
+ * 잠깐 머문 뒤 오른쪽으로 비켜나며 사라집니다. 그 뒤에 상대의 말풍선이 열립니다(stage-view.ts의 ENC_SAY_OPEN_MS).
+ */
+${plateCss(".enc-stamp")}
+.enc-stamp {
+  display: none; position: absolute; z-index: 4; margin: 0; --enc: var(--renc);
+  left: calc(var(--tx0) + var(--tw) / 2); top: calc(var(--ty0) + var(--th) * 0.42); translate: -50% -50%; rotate: -3deg;
+  font-size: calc(var(--word-fs) * 1.1);
+}
+.root[data-full="true"][data-roll-enc] .enc-stamp { display: inline-block; animation: enc-stamp ${ENC_STAMP_MS}ms cubic-bezier(0.2, 0.8, 0.2, 1) ${ENC_STAMP_AT_MS}ms both; }
+.root[data-full="true"][data-roll-enc] .enc-stamp::after { animation: back-in 220ms var(--ease) ${ENC_STAMP_AT_MS + 70}ms both; }
+@keyframes enc-stamp {
+  0% { opacity: 0; scale: 1.9; rotate: -9deg; transform: translateX(0); }
+  30% { opacity: 1; scale: 0.94; rotate: -2deg; }
+  45% { scale: 1.04; }
+  58%, 76% { opacity: 1; scale: 1; rotate: -3deg; transform: translateX(0); }
+  100% { opacity: 0; scale: 1; rotate: -3deg; transform: translateX(1.6em); }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .board, .stage, .caption, .backdrop.tall, .scene-m, .foe-m { transition: none; }
   .flash[data-kind], .board[data-nudge], .caption[data-fresh], .hint[data-fresh] { animation: none; }
   .aura, .enc { transition: none; }
-  .root[data-enc-level="strong"] .aura { animation: none; opacity: 0.8; }
-  .enc[data-fresh] { animation: none; }
+  .root[data-enc-level="strong"] .aura::before { animation: none; opacity: 0.8; }
+  .root[data-roll-enc] .aura { animation: none; }
+  .enc[data-fresh] .tag, .enc[data-fresh] .note, .enc[data-fresh] .enc-skip { animation: none !important; }
   .root .wipe { display: none; }
   .full, .full *, .root[data-full="true"] .board, .root[data-full="true"] .caption *, .root[data-full="true"] .caption *::before, .root[data-full="true"] .caption *::after { animation: none; }
 }
@@ -1279,7 +1405,9 @@ ${bandRules('.root[data-wipe="out"] .wipe i', WIPE_OUT_STAGGER, false)}
   var card = (name, alt) => '<figure class="card ' + name + '" data-empty="true"><img alt="' + alt + '" decoding="async">' + SILHOUETTE + "</figure>";
   var panel = (side) => '<div class="panel ' + side + '-p"><div class="edge"></div>' + card(side + "-f", "") + "</div>";
   var CORNER_PATH = '<path d="M3 40V13Q3 3 13 3H40"/><path d="M9 34V16Q9 9 16 9H34" opacity="0.55"/><path d="M15 10.5L19.5 15L15 19.5L10.5 15Z" fill="currentColor" stroke="none"/><circle cx="40" cy="3" r="1.6" fill="currentColor" stroke="none"/><circle cx="3" cy="40" r="1.6" fill="currentColor" stroke="none"/>';
-  var FRAME = '<div class="frame">' + ["tl", "tr", "bl", "br"].map((at) => '<svg class="' + at + '" viewBox="0 0 44 44" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" aria-hidden="true">' + CORNER_PATH + "</svg>").join("") + "</div>";
+  var corners = (width) => ["tl", "tr", "bl", "br"].map((at2) => '<svg class="' + at2 + '" viewBox="0 0 44 44" fill="none" stroke="currentColor" stroke-width="' + width + '" stroke-linecap="round" aria-hidden="true">' + CORNER_PATH + "</svg>").join("");
+  var FRAME = '<div class="frame">' + corners(1.4) + "</div>";
+  var AURA = '<div class="aura" aria-hidden="true">' + corners(2.6) + "</div>";
   var MODIFIERS = /* @__PURE__ */ new Set(["Shift", "Control", "Alt", "Meta", "CapsLock"]);
   var SAY_OPEN_MS = 360;
   var TYPE_START_MS = 100;
@@ -1294,11 +1422,16 @@ ${bandRules('.root[data-wipe="out"] .wipe i', WIPE_OUT_STAGGER, false)}
   var ME_TYPE_MAX_MS = 480;
   var ME_FLASH_MS = 280;
   var THROW_REST_MS = 200;
-  function typeMs(count) {
-    return Math.min(TYPE_MAX_MS, Math.max(TYPE_MIN_MS, count * TYPE_STEP_MS));
+  var ENC_SAY_OPEN_MS = 620;
+  var ENC_TYPE_MAX_MS = 480;
+  var ENC_TYPE_BEAT_MS = 80;
+  var ENC_ME_TYPE_MAX_MS = 420;
+  var ENC_THROW_REST_MS = 120;
+  function typeMs(count, max = TYPE_MAX_MS) {
+    return Math.min(max, Math.max(TYPE_MIN_MS, count * TYPE_STEP_MS));
   }
-  function meTypeMs(count) {
-    return Math.min(ME_TYPE_MAX_MS, Math.max(ME_TYPE_MIN_MS, count * ME_TYPE_STEP_MS));
+  function meTypeMs(count, max = ME_TYPE_MAX_MS) {
+    return Math.min(max, Math.max(ME_TYPE_MIN_MS, count * ME_TYPE_STEP_MS));
   }
   var MarginStageView = class {
     host;
@@ -1320,6 +1453,8 @@ ${bandRules('.root[data-wipe="out"] .wipe i', WIPE_OUT_STAGGER, false)}
     hintLine;
     coachLine;
     encounterChip;
+    encounterTag;
+    stamp;
     pad;
     luck;
     curse;
@@ -1354,6 +1489,9 @@ ${bandRules('.root[data-wipe="out"] .wipe i', WIPE_OUT_STAGGER, false)}
     meTyping = [];
     introTimers = [];
     wipeTimer;
+    /** 이번 굴림을 연 인카운터의 종류. 없으면 null입니다. */
+    rollKind = null;
+    rollKindTimer;
     onKey = (event) => {
       if (event.repeat || MODIFIERS.has(event.key)) return;
       if (event.composedPath().includes(this.pad)) return;
@@ -1371,7 +1509,7 @@ ${bandRules('.root[data-wipe="out"] .wipe i', WIPE_OUT_STAGGER, false)}
       const shadow = this.host.shadowRoot;
       this.root = doc.createElement("div");
       this.root.className = "root";
-      this.root.innerHTML = '<div class="backdrop tall" aria-hidden="true"></div><div class="scene-m" aria-hidden="true">' + card("foe-m", "") + '<p class="foe-num m" hidden></p></div><div class="full" aria-hidden="true"><div class="backdrop wide"></div><div class="light"></div>' + FRAME + '<i class="bar top"></i><i class="bar bottom"></i>' + panel("foe") + '<div class="say foe-say" hidden><p></p></div>' + panel("me") + '<div class="say me-say" hidden><p></p></div><div class="vfx"></div><p class="foe-num f" hidden></p></div><div class="flash" aria-hidden="true"></div><div class="aura" aria-hidden="true"></div><p class="caption" hidden><b></b><span class="word"><i class="vs"></i><i class="layer" aria-hidden="true"></i><span></span></span></p><p class="hint" hidden></p><p class="coach" hidden>눌러서 굴리기</p><p class="enc" hidden><i aria-hidden="true"></i><span></span><button type="button" class="enc-skip" aria-label="이번 인카운터 넘기기" title="넘기기">' + closeIcon() + '</button></p><div class="board"><div class="stage"></div></div><button type="button" class="pad" aria-label="주사위 굴리기. 누를 때마다 다시 돌고, 멈추면 눈이 나와요"></button><div class="hud"><div class="row"><button type="button" class="luck" aria-pressed="false"></button><span class="curse" role="img" hidden>' + curseIcon() + '</span><button type="button" class="sound" aria-pressed="true"></button></div><div class="journey" role="img"></div></div><div class="sr" role="status" aria-live="polite"></div><div class="wipe" aria-hidden="true">' + "<i></i>".repeat(WIPE_BANDS) + "</div>";
+      this.root.innerHTML = '<div class="backdrop tall" aria-hidden="true"></div><div class="scene-m" aria-hidden="true">' + card("foe-m", "") + '<p class="foe-num m" hidden></p></div><div class="full" aria-hidden="true"><div class="backdrop wide"></div><div class="light"></div>' + FRAME + '<i class="bar top"></i><i class="bar bottom"></i>' + panel("foe") + '<div class="say foe-say" hidden><p></p></div>' + panel("me") + '<div class="say me-say" hidden><p></p></div><p class="enc-stamp"></p><div class="vfx"></div><p class="foe-num f" hidden></p></div><div class="flash" aria-hidden="true"></div>' + AURA + '<p class="caption" hidden><b></b><span class="word"><i class="vs"></i><i class="layer" aria-hidden="true"></i><span></span></span></p><p class="hint" hidden></p><p class="coach" hidden>눌러서 굴리기</p><p class="enc" hidden><span class="tag"></span><span class="note" aria-hidden="true">굴려 볼까요?</span><button type="button" class="enc-skip" aria-label="이번 인카운터 넘기기" title="넘기기">' + closeIcon() + '</button></p><div class="board"><div class="stage"></div></div><button type="button" class="pad" aria-label="주사위 굴리기. 누를 때마다 다시 돌고, 멈추면 눈이 나와요"></button><div class="hud"><div class="row"><button type="button" class="luck" aria-pressed="false"></button><span class="curse" role="img" hidden>' + curseIcon() + '</span><button type="button" class="sound" aria-pressed="true"></button></div><div class="journey" role="img"></div></div><div class="sr" role="status" aria-live="polite"></div><div class="wipe" aria-hidden="true">' + "<i></i>".repeat(WIPE_BANDS) + "</div>";
       shadow.append(this.root);
       const find = (selector) => this.root.querySelector(selector);
       this.board = find(".board");
@@ -1390,6 +1528,8 @@ ${bandRules('.root[data-wipe="out"] .wipe i', WIPE_OUT_STAGGER, false)}
       this.hintLine = find(".hint");
       this.coachLine = find(".coach");
       this.encounterChip = find(".enc");
+      this.encounterTag = find(".enc .tag");
+      this.stamp = find(".enc-stamp");
       this.pad = find(".pad");
       this.luck = find(".luck");
       this.curse = find(".curse");
@@ -1440,6 +1580,7 @@ ${bandRules('.root[data-wipe="out"] .wipe i', WIPE_OUT_STAGGER, false)}
     remove() {
       clearTimeout(this.hintTimer);
       clearTimeout(this.wipeTimer);
+      clearTimeout(this.rollKindTimer);
       this.stopIntro();
       this.listenKeys(false);
       this.table.dispose();
@@ -1480,6 +1621,7 @@ ${bandRules('.root[data-wipe="out"] .wipe i', WIPE_OUT_STAGGER, false)}
       this.full = full;
       this.stopIntro();
       delete this.root.dataset.vfx;
+      if (!full) this.encounterRoll(null);
       clearTimeout(this.wipeTimer);
       retrigger(this.root, "wipe", full ? "in" : "out");
       this.wipeTimer = setTimeout(() => delete this.root.dataset.wipe, (full ? WIPE_IN_MS : WIPE_OUT_MS) + 40);
@@ -1508,36 +1650,49 @@ ${bandRules('.root[data-wipe="out"] .wipe i', WIPE_OUT_STAGGER, false)}
       this.table.kick();
       this.sound.chatter(combo);
     }
+    encounterRoll(kind) {
+      clearTimeout(this.rollKindTimer);
+      this.rollKind = kind;
+      if (!kind) {
+        delete this.root.dataset.rollEnc;
+        return;
+      }
+      fillPlate(this.stamp, kind);
+      retrigger(this.root, "rollEnc", kind);
+      this.rollKindTimer = setTimeout(() => delete this.root.dataset.rollEnc, Math.max(ENC_GLOW_MS, ENC_STAMP_AT_MS + ENC_STAMP_MS) + 60);
+    }
     intro() {
       if (!this.full) return 0;
+      const enc = this.rollKind !== null;
+      const sayOpen = enc ? ENC_SAY_OPEN_MS : SAY_OPEN_MS;
       const later = (ms, fn) => this.introTimers.push(setTimeout(fn, ms));
       const typeOut = (chars2, start, total) => {
         const step = total / chars2.length;
         chars2.forEach((ch, i) => later(start + Math.round(i * step), () => ch.dataset.on = "true"));
       };
       const chars = this.typing;
-      let at = ME_ALONE_MS;
+      let at2 = enc ? ENC_SAY_OPEN_MS : ME_ALONE_MS;
       if (chars.length > 0) {
-        later(SAY_OPEN_MS, () => {
+        later(sayOpen, () => {
           this.foeSay.dataset.stage = "open";
           this.live.textContent = "상대의 말: " + (this.foeSay.textContent ?? "").trim();
         });
-        const total = typeMs(chars.length);
-        typeOut(chars, SAY_OPEN_MS + TYPE_START_MS, total);
-        at = SAY_OPEN_MS + TYPE_START_MS + total + TYPE_BEAT_MS;
+        const total = typeMs(chars.length, enc ? ENC_TYPE_MAX_MS : TYPE_MAX_MS);
+        typeOut(chars, sayOpen + TYPE_START_MS, total);
+        at2 = sayOpen + TYPE_START_MS + total + (enc ? ENC_TYPE_BEAT_MS : TYPE_BEAT_MS);
       }
       const mine = this.meTyping;
       if (mine.length > 0) {
-        later(at, () => this.meSay.dataset.stage = "open");
-        const total = meTypeMs(mine.length);
-        typeOut(mine, at + ME_TYPE_START_MS, total);
-        at += ME_TYPE_START_MS + total;
-        later(at, () => retrigger(this.meSay, "flash", "true"));
-        at += ME_FLASH_MS;
+        later(at2, () => this.meSay.dataset.stage = "open");
+        const total = meTypeMs(mine.length, enc ? ENC_ME_TYPE_MAX_MS : ME_TYPE_MAX_MS);
+        typeOut(mine, at2 + ME_TYPE_START_MS, total);
+        at2 += ME_TYPE_START_MS + total;
+        later(at2, () => retrigger(this.meSay, "flash", "true"));
+        at2 += ME_FLASH_MS;
       } else if (chars.length === 0) {
-        return 0;
+        return enc ? ENC_STAMP_AT_MS + ENC_STAMP_MS : 0;
       }
-      return at + THROW_REST_MS;
+      return at2 + (enc ? ENC_THROW_REST_MS : THROW_REST_MS);
     }
     endIntro() {
       this.stopIntro();
@@ -1707,7 +1862,8 @@ ${bandRules('.root[data-wipe="out"] .wipe i', WIPE_OUT_STAGGER, false)}
       const copy = ENCOUNTER_COPY[encounter.kind];
       this.root.dataset.enc = encounter.kind;
       this.root.dataset.encLevel = encounter.level;
-      this.encounterChip.querySelector("span").textContent = copy.word;
+      this.encounterChip.dataset.fx = String(encounter.fx);
+      fillPlate(this.encounterTag, encounter.kind);
       this.encounterChip.title = copy.title + " " + copy.invite;
       this.syncCoach();
       if (Date.now() - encounter.raisedAt > ENCOUNTER_FRESH_MS) return;

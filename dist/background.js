@@ -1,19 +1,5 @@
 "use strict";
 (() => {
-  // src/core/encounter.ts
-  var JUDGE_IDS = ["closed", "demand", "force", "account", "sanction", "stakes", "inner", "threat", "danger"];
-  var YES_AT = 0.5;
-  function judgeReply(s, yes = YES_AT) {
-    const on = (id) => s[id] >= yes;
-    if (on("closed")) return null;
-    if (on("threat") && on("danger")) return { kind: "crisis", level: "strong" };
-    if (!on("demand") || !on("stakes")) return null;
-    const kind = on("account") || on("sanction") ? "clash" : "chance";
-    if (on("force") || on("account") || on("sanction")) return { kind, level: "strong" };
-    if (on("inner")) return { kind, level: "weak" };
-    return null;
-  }
-
   // src/core/jev-questions.json
   var jev_questions_default = {
     closed: {
@@ -90,6 +76,9 @@
     }
   };
 
+  // src/core/encounter.ts
+  var JUDGE_IDS = ["closed", "demand", "force", "account", "sanction", "stakes", "inner", "threat", "danger"];
+
   // src/core/jev.ts
   var JEV_ENDPOINT = "https://api.typesafe.ai/v1/systemone";
   var JEV_MODEL = "jev-1.14.0";
@@ -118,11 +107,11 @@
   var tabKey = (tabId) => `tab:${tabId}`;
   var ENCOUNTER_ENABLED_KEY = "encounter-enabled";
   var ENCOUNTER_KEY_KEY = "encounter-key";
-  var ENCOUNTER_STATUS_KEY = "encounter-status";
   async function judge(text) {
     const items = await chrome.storage.local.get([ENCOUNTER_ENABLED_KEY, ENCOUNTER_KEY_KEY]);
     const key = typeof items[ENCOUNTER_KEY_KEY] === "string" ? items[ENCOUNTER_KEY_KEY].trim() : "";
-    if (items[ENCOUNTER_ENABLED_KEY] !== true || key === "") return { ok: false, reason: "off" };
+    if (items[ENCOUNTER_ENABLED_KEY] === false) return { ok: false, reason: "off" };
+    if (key === "") return { ok: false, reason: "nokey" };
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), JEV_TIMEOUT_MS);
     let reply;
@@ -144,9 +133,6 @@
     } finally {
       clearTimeout(timer);
     }
-    const judged = reply.ok ? judgeReply(reply.scores) : null;
-    const status = reply.ok ? { result: "ok", verdict: judged?.kind ?? "none", level: judged?.level } : { result: reply.reason };
-    void chrome.storage.local.set({ [ENCOUNTER_STATUS_KEY]: { at: Date.now(), ...status } });
     return reply;
   }
   async function roomOfTab(tabId) {

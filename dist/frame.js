@@ -175,6 +175,129 @@
     return oddsFor(pick).filter(({ answer }) => answer.family === "yes").reduce((sum, { chance }) => sum + chance, 0);
   }
 
+  // src/core/encounter.ts
+  var ENCOUNTER_COPY = {
+    crisis: {
+      word: "위기",
+      title: "위기가 찾아왔어요",
+      invite: "지금 움직여야 해요. 주사위로 넘겨 볼까요?",
+      prompt: "어떻게 벗어날지 적어 보세요"
+    },
+    clash: {
+      word: "대립",
+      title: "팽팽한 순간이에요",
+      invite: "쉽게 넘어가지 않을 것 같아요. 주사위에 맡겨 볼까요?",
+      prompt: "어떻게 설득하거나 맞설지 적어 보세요"
+    },
+    chance: {
+      word: "기회",
+      title: "결정적인 순간이에요",
+      invite: "흐름을 바꿀 기회예요. 주사위를 굴려 볼까요?",
+      prompt: "지금 어떤 말이나 행동을 할지 적어 보세요"
+    }
+  };
+  var YES_AT = 0.5;
+  function judgeReply(s, yes = YES_AT) {
+    const on = (id) => s[id] >= yes;
+    if (on("closed")) return null;
+    if (on("threat") && on("danger")) return { kind: "crisis", level: "strong" };
+    if (!on("demand") || !on("stakes")) return null;
+    const kind = on("account") || on("sanction") ? "clash" : "chance";
+    if (on("force") || on("account") || on("sanction")) return { kind, level: "strong" };
+    if (on("inner")) return { kind, level: "weak" };
+    return null;
+  }
+  var RECENT_TURNS = 6;
+  var MAX_FX_IN_WINDOW = 2;
+  var IGNORED_FX_LIMIT = 2;
+  function emptyEncounter() {
+    return { recentFx: [], recentLocal: [], ignoredFx: 0, active: null, lastTurn: null };
+  }
+  var KINDS = ["crisis", "clash", "chance"];
+  var LEVELS = ["strong", "weak"];
+  var isCount = (value) => typeof value === "number" && Number.isInteger(value) && value >= 0;
+  function normalizeEncounter(value) {
+    if (!value || typeof value !== "object") return emptyEncounter();
+    const raw = value;
+    const state = emptyEncounter();
+    if (Array.isArray(raw.recentFx)) state.recentFx = raw.recentFx.filter((v) => typeof v === "boolean").slice(-RECENT_TURNS);
+    if (Array.isArray(raw.recentLocal)) state.recentLocal = raw.recentLocal.filter((v) => typeof v === "boolean").slice(-RECENT_TURNS);
+    if (isCount(raw.ignoredFx)) state.ignoredFx = raw.ignoredFx;
+    const active = raw.active;
+    if (active && typeof active.id === "string" && KINDS.includes(active.kind) && typeof active.turnId === "string" && typeof active.tailKey === "string" && typeof active.raisedAt === "number") {
+      state.active = {
+        id: active.id,
+        kind: active.kind,
+        level: LEVELS.includes(active.level) ? active.level : "strong",
+        fx: active.fx === true,
+        turnId: active.turnId,
+        tailKey: active.tailKey,
+        raisedAt: active.raisedAt
+      };
+    }
+    const last = raw.lastTurn;
+    if (last && typeof last.id === "string" && typeof last.tailKey === "string") state.lastTurn = { id: last.id, tailKey: last.tailKey };
+    return state;
+  }
+  function beginTurn(state, turn) {
+    const last = state.lastTurn;
+    if (last && last.id === turn.id) {
+      if (last.tailKey === turn.tailKey) return { state, ask: false };
+      const own = state.active?.turnId === turn.id;
+      return {
+        state: {
+          ...state,
+          recentFx: own ? [...state.recentFx.slice(0, -1), false] : state.recentFx,
+          recentLocal: own ? [...state.recentLocal.slice(0, -1), false] : state.recentLocal,
+          active: own ? null : state.active,
+          lastTurn: { ...turn }
+        },
+        ask: true
+      };
+    }
+    return {
+      state: {
+        ...state,
+        active: null,
+        recentFx: [...state.recentFx, false].slice(-RECENT_TURNS),
+        recentLocal: [...state.recentLocal, false].slice(-RECENT_TURNS),
+        lastTurn: { ...turn }
+      },
+      ask: true
+    };
+  }
+  function fxAllowed(state) {
+    const before = state.recentFx.slice(0, -1);
+    const previous = before[before.length - 1] === true;
+    const inWindow = before.slice(-(RECENT_TURNS - 1)).filter(Boolean).length;
+    return !previous && inWindow < MAX_FX_IN_WINDOW && state.ignoredFx < IGNORED_FX_LIMIT;
+  }
+  function localAllowed(state) {
+    const before = state.recentLocal.slice(0, -1);
+    return before[before.length - 1] !== true;
+  }
+  function raiseEncounter(state, raised) {
+    const turn = state.lastTurn;
+    if (!turn) return state;
+    const { by = "model", ...shown } = raised;
+    const local = by === "local";
+    const fx = !local && shown.level === "strong" && fxAllowed(state);
+    const recentFx = state.recentFx.length ? [...state.recentFx.slice(0, -1), fx] : [fx];
+    const recentLocal = state.recentLocal.length ? [...state.recentLocal.slice(0, -1), local] : [local];
+    return { ...state, recentFx, recentLocal, active: { ...shown, fx, turnId: turn.id, tailKey: turn.tailKey } };
+  }
+  function endEncounter(state, how) {
+    if (how === "rolled") {
+      const fresh = !state.active && state.ignoredFx === 0 && !state.recentFx.includes(true) && !state.recentLocal.includes(true);
+      return fresh ? state : { ...state, active: null, ignoredFx: 0, recentFx: state.recentFx.map(() => false), recentLocal: state.recentLocal.map(() => false) };
+    }
+    const active = state.active;
+    if (!active) return state;
+    if (how === "ignored" && active.fx) return { ...state, active: null, ignoredFx: state.ignoredFx + 1 };
+    return { ...state, active: null };
+  }
+  var ENCOUNTER_STATUS_KEY = "encounter-status";
+
   // src/core/room-state.ts
   var HISTORY_LIMIT = 50;
   function diceOf(roll) {
@@ -211,6 +334,7 @@
       luckUsed: req.luckUsed,
       ...cursed ? { cursed: true } : {},
       ...req.encounter ? { encounter: true } : {},
+      ...req.encounter && req.encounterKind ? { encounterKind: req.encounterKind } : {},
       final,
       answerId: answerForDiff(final - foeFinal).id,
       rolledAt: req.rolledAt,
@@ -288,9 +412,10 @@
   function isFace(v) {
     return typeof v === "number" && Number.isInteger(v) && v >= 1 && v <= DIE_FACES;
   }
+  var ENCOUNTER_KINDS = ["crisis", "clash", "chance"];
   function isRoll(v) {
     return isObject(v) && typeof v.id === "string" && typeof v.face === "number" && typeof v.final === "number" && (v.second === void 0 || isFace(v.second)) && // 상대의 눈은 함께 있어야 합니다. 둘 다 없으면 예전 규칙(혼자 굴림)의 기록입니다.
-    (v.foe === void 0 && v.foeFinal === void 0 || Array.isArray(v.foe) && v.foe.length >= 1 && v.foe.length <= 2 && v.foe.every(isFace) && isFace(v.foeFinal)) && typeof v.luckUsed === "boolean" && (v.cursed === void 0 || typeof v.cursed === "boolean") && (v.encounter === void 0 || typeof v.encounter === "boolean") && typeof v.answerId === "string" && typeof v.rolledAt === "number" && v.final >= 1 && v.final <= DIE_FACES;
+    (v.foe === void 0 && v.foeFinal === void 0 || Array.isArray(v.foe) && v.foe.length >= 1 && v.foe.length <= 2 && v.foe.every(isFace) && isFace(v.foeFinal)) && typeof v.luckUsed === "boolean" && (v.cursed === void 0 || typeof v.cursed === "boolean") && (v.encounter === void 0 || typeof v.encounter === "boolean") && (v.encounterKind === void 0 || ENCOUNTER_KINDS.includes(v.encounterKind)) && typeof v.answerId === "string" && typeof v.rolledAt === "number" && v.final >= 1 && v.final <= DIE_FACES;
   }
   function isPending(v) {
     return isRoll(v) && typeof v.afterIndex === "number";
@@ -323,7 +448,8 @@
       foeFinal: pending.foe ? pending.foeFinal ?? null : null,
       answerId: pending.answerId,
       mark: !extra ? "none" : pick === "high" ? "bet" : pick === "low" ? "curse" : "none",
-      big: pending.luckUsed || pending.cursed === true || pending.encounter === true
+      big: pending.luckUsed || pending.cursed === true || pending.encounter === true,
+      encounter: pending.encounter === true ? pending.encounterKind ?? null : null
     };
   }
   function lineupFor(bet, cursed) {
@@ -661,111 +787,17 @@ b { font-weight: 600; font-variant-numeric: tabular-nums; color: rgba(255, 255, 
     }
   }
 
-  // src/core/encounter.ts
-  var ENCOUNTER_COPY = {
-    crisis: {
-      word: "위기",
-      title: "위기가 찾아왔어요",
-      invite: "지금 움직여야 해요. 주사위로 넘겨 볼까요?",
-      prompt: "어떻게 벗어날지 적어 보세요"
-    },
-    clash: {
-      word: "대립",
-      title: "팽팽한 순간이에요",
-      invite: "쉽게 넘어가지 않을 것 같아요. 주사위에 맡겨 볼까요?",
-      prompt: "어떻게 설득하거나 맞설지 적어 보세요"
-    },
-    chance: {
-      word: "기회",
-      title: "결정적인 순간이에요",
-      invite: "흐름을 바꿀 기회예요. 주사위를 굴려 볼까요?",
-      prompt: "지금 어떤 말이나 행동을 할지 적어 보세요"
-    }
+  // src/core/encounter-colors.ts
+  var ENCOUNTER_RGB = {
+    crisis: [224, 82, 104],
+    clash: [226, 164, 69],
+    chance: [63, 201, 180]
   };
-  var YES_AT = 0.5;
-  function judgeReply(s, yes = YES_AT) {
-    const on = (id) => s[id] >= yes;
-    if (on("closed")) return null;
-    if (on("threat") && on("danger")) return { kind: "crisis", level: "strong" };
-    if (!on("demand") || !on("stakes")) return null;
-    const kind = on("account") || on("sanction") ? "clash" : "chance";
-    if (on("force") || on("account") || on("sanction")) return { kind, level: "strong" };
-    if (on("inner")) return { kind, level: "weak" };
-    return null;
+  function encounterRgb(kind) {
+    return ENCOUNTER_RGB[kind].join(", ");
   }
-  var RECENT_TURNS = 6;
-  var MAX_FX_IN_WINDOW = 2;
-  var IGNORED_FX_LIMIT = 2;
-  function emptyEncounter() {
-    return { recentFx: [], ignoredFx: 0, active: null, lastTurn: null };
-  }
-  var KINDS = ["crisis", "clash", "chance"];
-  var LEVELS = ["strong", "weak"];
-  var isCount = (value) => typeof value === "number" && Number.isInteger(value) && value >= 0;
-  function normalizeEncounter(value) {
-    if (!value || typeof value !== "object") return emptyEncounter();
-    const raw = value;
-    const state = emptyEncounter();
-    if (Array.isArray(raw.recentFx)) state.recentFx = raw.recentFx.filter((v) => typeof v === "boolean").slice(-RECENT_TURNS);
-    if (isCount(raw.ignoredFx)) state.ignoredFx = raw.ignoredFx;
-    const active = raw.active;
-    if (active && typeof active.id === "string" && KINDS.includes(active.kind) && typeof active.turnId === "string" && typeof active.tailKey === "string" && typeof active.raisedAt === "number") {
-      state.active = {
-        id: active.id,
-        kind: active.kind,
-        level: LEVELS.includes(active.level) ? active.level : "strong",
-        fx: active.fx === true,
-        turnId: active.turnId,
-        tailKey: active.tailKey,
-        raisedAt: active.raisedAt
-      };
-    }
-    const last = raw.lastTurn;
-    if (last && typeof last.id === "string" && typeof last.tailKey === "string") state.lastTurn = { id: last.id, tailKey: last.tailKey };
-    return state;
-  }
-  function beginTurn(state, turn) {
-    const last = state.lastTurn;
-    if (last && last.id === turn.id) {
-      if (last.tailKey === turn.tailKey) return { state, ask: false };
-      const own = state.active?.turnId === turn.id;
-      return {
-        state: {
-          ...state,
-          recentFx: own ? [...state.recentFx.slice(0, -1), false] : state.recentFx,
-          active: own ? null : state.active,
-          lastTurn: { ...turn }
-        },
-        ask: true
-      };
-    }
-    return {
-      state: { ...state, active: null, recentFx: [...state.recentFx, false].slice(-RECENT_TURNS), lastTurn: { ...turn } },
-      ask: true
-    };
-  }
-  function fxAllowed(state) {
-    const before = state.recentFx.slice(0, -1);
-    const previous = before[before.length - 1] === true;
-    const inWindow = before.slice(-(RECENT_TURNS - 1)).filter(Boolean).length;
-    return !previous && inWindow < MAX_FX_IN_WINDOW && state.ignoredFx < IGNORED_FX_LIMIT;
-  }
-  function raiseEncounter(state, raised) {
-    const turn = state.lastTurn;
-    if (!turn) return state;
-    const fx = raised.level === "strong" && fxAllowed(state);
-    const recentFx = state.recentFx.length ? [...state.recentFx.slice(0, -1), fx] : [fx];
-    return { ...state, recentFx, active: { ...raised, fx, turnId: turn.id, tailKey: turn.tailKey } };
-  }
-  function endEncounter(state, how) {
-    if (how === "rolled") {
-      const fresh = !state.active && state.ignoredFx === 0 && !state.recentFx.includes(true);
-      return fresh ? state : { ...state, active: null, ignoredFx: 0, recentFx: state.recentFx.map(() => false) };
-    }
-    const active = state.active;
-    if (!active) return state;
-    if (how === "ignored" && active.fx) return { ...state, active: null, ignoredFx: state.ignoredFx + 1 };
-    return { ...state, active: null };
+  function encounterVars(selector, name) {
+    return Object.keys(ENCOUNTER_RGB).map((kind) => selector(kind) + " { " + name + ": " + encounterRgb(kind) + "; }").join("\n");
   }
 
   // src/frame/theme.ts
@@ -814,13 +846,11 @@ svg { width: 20px; height: 20px; }
 button[data-encounter] { position: relative; color: #fff; }
 button[data-encounter]::after {
   content: ""; position: absolute; top: 4px; right: 4px; width: 7px; height: 7px; border-radius: 999px;
-  background: var(--enc); box-shadow: 0 0 0 2px #1c1c1e;
+  background: rgb(var(--enc)); box-shadow: 0 0 0 2px #1c1c1e;
 }
-button[data-encounter="crisis"] { --enc: #e05268; }
-button[data-encounter="clash"] { --enc: #e2a445; }
-button[data-encounter="chance"] { --enc: #987dff; }
+${encounterVars((kind) => 'button[data-encounter="' + kind + '"]', "--enc")}
 /* 약한 인카운터는 속이 빈 점입니다. */
-button[data-level="weak"]::after { background: #1c1c1e; box-shadow: 0 0 0 2px #1c1c1e, inset 0 0 0 1.5px var(--enc); }
+button[data-level="weak"]::after { background: #1c1c1e; box-shadow: 0 0 0 2px #1c1c1e, inset 0 0 0 1.5px rgb(var(--enc)); }
 `;
   var BUTTON_LABEL = "주사위 굴리기";
   function ensureDiceButton(doc, onPress, expanded, encounter = null) {
@@ -884,8 +914,90 @@ button[data-level="weak"]::after { background: #1c1c1e; box-shadow: 0 0 0 2px #1
     return host;
   }
 
+  // src/core/encounter-local.ts
+  var TAIL = "[.!?~…ㅋㅎㅠㅜ♡♥\\s]*$";
+  var DEMANDS = [
+    { name: "물음", re: /[가-힣A-Za-z0-9][^?]*\?[?!~…\s]*$/ },
+    { name: "말해", re: new RegExp("(말|대답|설명|해명|선택|결정|고백|증명|얘기|이야기)(을|를|좀)?\\s?(해|하라|하라고|하든가|하던가|해\\s?봐|해\\s?줘|하세요|해요|하시죠|하십시오)" + TAIL) },
+    { name: "골라", re: new RegExp("(골라|고르든가|골라\\s?봐|택해)" + TAIL) },
+    { name: "둘 중", re: /둘\s?중(에)?\s?(하나|뭐|누구|어느)/ },
+    { name: "-든가", re: new RegExp("[가-힣](든가|던가|든지)" + TAIL) },
+    { name: "명령", re: new RegExp("(그만둬|그만해|멈춰|비켜|꺼져|내놔|따라와|돌아와|내려와|가만있어|기다려|들어와|나와)(요)?" + TAIL) },
+    { name: "-지 마", re: new RegExp("지\\s?마(세요|요|라)?" + TAIL) },
+    { name: "-해 봐", re: new RegExp("[가-힣](어|아|해)\\s?봐(요)?" + TAIL) }
+  ];
+  var PRESSURES = [
+    // 시한: 흘려들을 수 없게 몰아붙임
+    { kind: "chance", name: "시한", re: /당장/ },
+    { kind: "chance", name: "시한", re: /(^|[\s.,!?])지금[.!~…]*$/ },
+    { kind: "chance", name: "시한", re: /지금\s?(당장|바로|빨리)?\s?(말|대답|골라|고르|선택|결정|그만|해\s|해[.!])/ },
+    { kind: "chance", name: "시한", re: /(빨리|얼른|어서)\s?(말|대답|골라|고르|결정)/ },
+    // 양자택일: 답의 선택지를 좁힘
+    { kind: "chance", name: "양자택일", re: /둘\s?중/ },
+    { kind: "chance", name: "양자택일", re: /[가-힣][?,]?\s+아니면\s+[^.]*\?/ },
+    { kind: "chance", name: "양자택일", re: /^아니면\s[^.]*\?/ },
+    { kind: "chance", name: "양자택일", re: /(거야|건데|거니|거냐)[?,]?\s*(아닌|말)\s?(거야|거냐|건데)/ },
+    // 대답을 피했다고 짚으며 다시 요구함
+    { kind: "chance", name: "대답 추궁", re: /(대답|답)(을|도)?\s?안\s?(했|한|하)/ },
+    // 해명 요구: 잘못을 전제하고 따짐
+    { kind: "clash", name: "해명 요구", re: /왜\s?(이래|그래|이러|그러|맨날|자꾸|계속)/ },
+    { kind: "clash", name: "해명 요구", re: /이유가\s?뭔데/ },
+    { kind: "clash", name: "해명 요구", re: /어떻게\s?(그럴|이럴|그래|나한테|네가|니가)/ },
+    { kind: "clash", name: "해명 요구", re: /말이\s?(돼|되냐|되니|된다고)/ },
+    { kind: "clash", name: "해명 요구", re: /(^|\s)설마/ },
+    { kind: "clash", name: "해명 요구", re: /일부러/ },
+    { kind: "clash", name: "해명 요구", re: /(거|것)\s?아니(야|지|냐)\?/ },
+    // 조건부 불이익: 응하지 않으면 생길 일을 밝힘
+    { kind: "clash", name: "불이익", re: /안\s?그러면|그렇지\s?않으면/ },
+    { kind: "clash", name: "불이익", re: /그러면\s?가만|가만\s?(안|못)\s?(둬|둔다|둘|있|놔)/ },
+    { kind: "clash", name: "불이익", re: /(택시|차)(를|좀)?\s?세우|세워\s?달라/ },
+    { kind: "clash", name: "불이익", re: /(나|난)\s?(여기서\s?|그냥\s?)?(내린다|내릴|갈\s?거|간다|나갈|일어날)/ },
+    { kind: "clash", name: "불이익", re: /장난이면|끝이야|끝낼|헤어지|절교|다시는\s?안/ }
+  ];
+  var PERSON = /(^|[\s,.…"'“‘(])(나|너|난|넌|날|널|내가|네가|니가|내|네|니|나도|너도|나는|너는|나를|너를|나한테|너한테|나랑|너랑|우리|제가|당신)(?=[\s,.?!~…"'”’)]|$)/;
+  function looksLikeNarration(text) {
+    const t = text.trim();
+    if (!/[가-힣A-Za-z0-9]/.test(t)) return true;
+    if (!/[.!?~…ㅋㅎㅠㅜ♡♥"'”’)]$/.test(t)) return true;
+    const sentences = splitSentences(t);
+    const last = sentences[sentences.length - 1] ?? t;
+    if (/(니다|시다)[.!]*$/.test(last)) return false;
+    return /다[.!]*$/.test(last) && !PERSON.test(t);
+  }
+  function splitSentences(text) {
+    return text.split(/(?<=[.!?~…])\s+/).map((s) => s.trim()).filter(Boolean);
+  }
+  function toLines(input) {
+    const lines = typeof input === "string" ? input.split("\n").map((text) => ({ text })) : [...input];
+    return lines.map((l) => ({ text: l.text.trim(), narration: l.narration })).filter((l) => l.text !== "");
+  }
+  function readLocal(input) {
+    const dialogue = toLines(input).filter((l) => l.narration !== true && !looksLikeNarration(l.text));
+    const last = dialogue[dialogue.length - 1];
+    if (!last) return { judged: null, line: null, demand: [], pressure: [] };
+    const demand = /* @__PURE__ */ new Set();
+    for (const sentence of splitSentences(last.text)) {
+      for (const m of DEMANDS) if (m.re.test(sentence)) demand.add(m.name);
+    }
+    const near = dialogue.slice(-2).map((l) => l.text);
+    const found = /* @__PURE__ */ new Map();
+    for (const text of near) {
+      for (const sentence of splitSentences(text)) {
+        for (const m of PRESSURES) if (m.re.test(sentence)) found.set(m.name, m.kind);
+      }
+    }
+    const pressure = [...found.keys()];
+    if (demand.size === 0 || pressure.length === 0) return { judged: null, line: last.text, demand: [...demand], pressure };
+    const kind = [...found.values()].includes("clash") ? "clash" : "chance";
+    return { judged: { kind, level: "weak" }, line: last.text, demand: [...demand], pressure };
+  }
+  function judgeLocal(input) {
+    return readLocal(input).judged;
+  }
+
   // src/frame/encounter-watch.ts
   var ENCOUNTER_ENABLED_KEY = "encounter-enabled";
+  var encounterEnabled = (value) => value !== false;
   var encounterKey = (roomId) => "enc:" + roomId;
   var SETTLE_MS = 600;
   function readTail(doc) {
@@ -918,6 +1030,10 @@ button[data-level="weak"]::after { background: #1c1c1e; box-shadow: 0 0 0 2px #1
       }
     };
   }
+  function readTurnLines(doc, turnId) {
+    const items = listMessageItems(doc).filter((item) => messageIndex(item) >= Number(turnId)).sort((a, b) => messageIndex(a) - messageIndex(b));
+    return items.flatMap(messageParagraphs);
+  }
   function isGenerating(doc, asked) {
     if (findSendButton(doc)?.disabled) return true;
     return asked !== null && !isSavedMessageKey(messageKey(asked));
@@ -929,6 +1045,12 @@ button[data-level="weak"]::after { background: #1c1c1e; box-shadow: 0 0 0 2px #1
       hash = Math.imul(hash, 16777619);
     }
     return index + ":" + (hash >>> 0).toString(36);
+  }
+  function judgeTurn(reply, lines) {
+    if (reply.ok) return { judged: judgeReply(reply.scores), by: "model" };
+    const judged = judgeLocal(lines);
+    if (reply.reason === "off" || reply.reason === "nokey") return { judged, by: "local" };
+    return { judged, by: "local", modelError: reply.reason };
   }
   var EncounterWatch = class {
     constructor(host) {
@@ -1061,15 +1183,25 @@ button[data-level="weak"]::after { background: #1c1c1e; box-shadow: 0 0 0 2px #1
       }
       if (!begun.ask || turn.text === "" || !this.host.quiet()) return;
       this.asking = turn.tailKey;
-      const scores = await this.host.judge(turn.text);
+      const lines = readTurnLines(this.host.doc, turn.id);
+      const reply = await this.host.judge(turn.text);
       if (this.asking !== turn.tailKey || this.roomId !== roomId) return;
       this.asking = null;
-      const judged = scores ? judgeReply(scores) : null;
-      if (!judged || !this.enabled) return;
+      const { judged, by, modelError } = judgeTurn(reply, lines);
+      const held = judged !== null && by === "local" && !localAllowed(this.state);
+      const at = (this.host.now ?? Date.now)();
+      this.host.report?.({
+        at,
+        by,
+        verdict: judged?.kind ?? "none",
+        ...judged ? { level: judged.level } : {},
+        ...modelError ? { modelError } : {},
+        ...held ? { held } : {}
+      });
+      if (!judged || held || !this.enabled) return;
       const now = readTail(this.host.doc);
       if (now.kind !== "character" || now.turn.tailKey !== turn.tailKey || !this.host.quiet()) return;
-      const at = (this.host.now ?? Date.now)();
-      this.state = raiseEncounter(this.state, { id: at.toString(36) + "-" + turn.id, ...judged, raisedAt: at });
+      this.state = raiseEncounter(this.state, { id: at.toString(36) + "-" + turn.id, ...judged, raisedAt: at, by });
       this.onScreen = this.state.active !== null;
       void this.save();
       this.host.changed();
@@ -1098,9 +1230,9 @@ button[data-level="weak"]::after { background: #1c1c1e; box-shadow: 0 0 0 2px #1
     try {
       const message2 = { type: "encounter-judge", text };
       const reply = await chrome.runtime.sendMessage(message2);
-      return reply?.ok ? reply.scores : null;
+      return reply && typeof reply === "object" && "ok" in reply ? reply : { ok: false, reason: "error" };
     } catch {
-      return null;
+      return { ok: false, reason: "error" };
     }
   }
 
@@ -1782,14 +1914,14 @@ button:disabled { cursor: default; opacity: 0.4; }
   var ELLIPSIS = "…";
   var SENTENCE_END = /(?<=[.!?…~。]["'”’」』)\]]*)\s+/u;
   var chars = (text) => Array.from(text);
-  function splitSentences(text) {
+  function splitSentences2(text) {
     return text.split(/\n+/).map((paragraph) => paragraph.replace(/\s+/g, " ").trim()).filter(Boolean).flatMap((paragraph) => paragraph.split(SENTENCE_END)).map((sentence) => sentence.trim()).filter(Boolean);
   }
   function withLeadingEllipsis(text) {
     return /^(…|\.\.)/.test(text) ? text : ELLIPSIS + " " + text;
   }
   function foeLine(text, max = FOE_LINE_CHARS) {
-    const sentences = splitSentences(text);
+    const sentences = splitSentences2(text);
     if (sentences.length === 0) return null;
     const kept = [];
     let length = 0;
@@ -2178,7 +2310,8 @@ button:disabled { cursor: default; opacity: 0.4; }
         quiet: () => !this.busy && !this.room.pending && isBlankAttempt(findTextarea(doc)?.value ?? ""),
         changed: () => this.onEncounterChanged(),
         load: (roomId) => loadValue(encounterKey(roomId)),
-        save: (roomId, state) => saveValue(encounterKey(roomId), state)
+        save: (roomId, state) => saveValue(encounterKey(roomId), state),
+        report: (status) => void saveValue(ENCOUNTER_STATUS_KEY, status)
       });
       this.scene = new SceneWatch({
         doc,
@@ -2231,7 +2364,7 @@ button:disabled { cursor: default; opacity: 0.4; }
     strip;
     /** 바깥 페이지 여백의 주사위 판. 없으면 패널 안에서 굴립니다. */
     stage = NO_STAGE;
-    /** 팝업의 인카운터 스위치. 기본은 꺼짐입니다. */
+    /** 팝업의 인카운터 스위치. 저장소를 읽기 전에는 꺼 두고, 저장된 값이 없으면 켭니다(main.ts). */
     encounterOn = false;
     /** 캐릭터의 답변이 승부처인지 물어보고 인카운터를 띄우는 곳 */
     encounter;
@@ -2519,14 +2652,15 @@ button:disabled { cursor: default; opacity: 0.4; }
       const foe = Array.from({ length: count.foe }, () => rollFace(this.random));
       const face = rollFace(this.random);
       const second = count.me === 2 ? rollFace(this.random) : void 0;
-      const encounter = this.encounter.current() !== null;
+      const active = this.encounter.current();
       const outcome = startRoll(this.room, {
         id: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
         foe,
         face,
         ...second === void 0 ? {} : { second },
         luckUsed: bet,
-        encounter,
+        encounter: active !== null,
+        ...active ? { encounterKind: active.kind } : {},
         rolledAt: Date.now(),
         afterIndex: this.currentMaxIndex()
       });
@@ -2738,12 +2872,12 @@ button:disabled { cursor: default; opacity: 0.4; }
     });
     watchStorage((key, value) => {
       if (key === ENABLED_KEY) app.setEnabled(value !== false);
-      else if (key === ENCOUNTER_ENABLED_KEY) app.setEncounterEnabled(value === true);
+      else if (key === ENCOUNTER_ENABLED_KEY) app.setEncounterEnabled(encounterEnabled(value));
       else app.onStoredRoom(key, value);
     });
     watchRoomId((roomId) => void app.setRoom(roomId));
     void loadEnabled().then((on) => app.setEnabled(on));
-    void loadValue(ENCOUNTER_ENABLED_KEY).then((on) => app.setEncounterEnabled(on === true));
+    void loadValue(ENCOUNTER_ENABLED_KEY).then((on) => app.setEncounterEnabled(encounterEnabled(on)));
   }
   boot();
 })();

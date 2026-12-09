@@ -171,6 +171,27 @@
       prompt: "지금 어떤 말이나 행동을 할지 적어 보세요"
     }
   };
+  var KINDS = ["crisis", "clash", "chance"];
+  var LEVELS = ["strong", "weak"];
+  var ENCOUNTER_STATUS_KEY = "encounter-status";
+  var MODEL_ERRORS = ["key", "timeout", "error"];
+  function normalizeStatus(value) {
+    if (!value || typeof value !== "object") return void 0;
+    const raw = value;
+    if (typeof raw.at !== "number") return void 0;
+    const level = LEVELS.includes(raw.level) ? raw.level : void 0;
+    const verdict = KINDS.includes(raw.verdict) ? raw.verdict : "none";
+    if (raw.by === "model" || raw.by === "local") {
+      const status = { at: raw.at, by: raw.by, verdict };
+      if (verdict !== "none" && level) status.level = level;
+      if (MODEL_ERRORS.includes(raw.modelError)) status.modelError = raw.modelError;
+      if (raw.held === true) status.held = true;
+      return status;
+    }
+    if (raw.result === "ok") return { at: raw.at, by: "model", verdict, ...verdict !== "none" && level ? { level } : {} };
+    if (MODEL_ERRORS.includes(raw.result)) return { at: raw.at, by: "model", verdict: "none", modelError: raw.result };
+    return void 0;
+  }
 
   // src/core/stage-state.ts
   var THEME_IDS = ["default", "romance", "academy", "fantasy", "battle", "noir", "east"];
@@ -225,7 +246,6 @@
   var STAGE_KEY = "stage-enabled";
   var ENCOUNTER_KEY = "encounter-enabled";
   var ENCOUNTER_KEY_KEY = "encounter-key";
-  var ENCOUNTER_STATUS_KEY = "encounter-status";
   var STATUS_FRESH_MS = 10 * 60 * 1e3;
   var toggle = document.querySelector("#toggle");
   var state = document.querySelector("#state");
@@ -270,28 +290,30 @@
     const final = last >= 0 && last < 11172 ? last % 28 : 0;
     return word + (final === 0 || final === 8 ? "로" : "으로");
   }
+  var JUDGE_NAMES = { model: "판단 모델", local: "기본 규칙" };
   function lastVerdictLine(on, status) {
-    if (!on || status?.result !== "ok" || !status.verdict) return "";
+    if (!on || !status) return "";
     const minutes = Math.floor((Date.now() - status.at) / 6e4);
     const when = minutes < 1 ? "방금" : minutes < 60 ? minutes + "분 전" : Math.floor(minutes / 60) + "시간 전";
-    const what = status.verdict === "none" ? "승부처가 아니라고 봤어요" : withRo(ENCOUNTER_COPY[status.verdict].word) + " 봤어요" + (status.level === "weak" ? "(작게 알림)" : "");
-    return "마지막 판단: " + when + " 답변을 " + what + ".";
+    const what = status.verdict === "none" ? "승부처가 아니라고 봤어요" : withRo(ENCOUNTER_COPY[status.verdict].word) + " 봤어요" + (status.held ? "(바로 앞 턴에 알려서 이번에는 띄우지 않음)" : status.level === "weak" ? "(작게 알림)" : "");
+    const fallback = status.modelError ? " 판단 모델이 답하지 않아 기본 규칙이 대신했어요." : "";
+    return "마지막 판단(" + JUDGE_NAMES[status.by] + "): " + when + " 답변을 " + what + "." + fallback;
   }
   function encounterLine(on, hasKey, status) {
-    if (!on) return "꺼져 있어요. 켜면 캐릭터의 답변이 승부처일 때 굴려 보라고 알려 줘요.";
-    if (!hasKey) return "판단 모델(jev)의 키를 넣으면 동작해요. 키가 없어도 굴림은 그대로 돼요.";
+    if (!on) return "꺼져 있어요. 켜면 캐릭터의 답변이 승부처일 때 굴려 보라고 알려 줘요. 굴림은 그대로 돼요.";
+    if (!hasKey) return "켜져 있어요. 캐릭터의 답변을 이 기기 안의 기본 규칙으로 보고, 승부처면 작게 알려요. 답변은 바깥으로 보내지 않아요.";
     const fresh = status !== void 0 && Date.now() - status.at < STATUS_FRESH_MS;
-    if (fresh && status.result === "key") return "키가 거절됐어요. 키를 다시 확인해 주세요.";
-    if (fresh && (status.result === "timeout" || status.result === "error")) {
-      return "방금은 판단 모델이 답하지 않았어요. 굴림은 그대로 돼요.";
+    if (fresh && status.modelError === "key") return "키가 거절됐어요. 키를 다시 확인해 주세요. 그동안은 기본 규칙으로 작게만 알려요.";
+    if (fresh && status.modelError) {
+      return "방금은 판단 모델이 답하지 않아 기본 규칙으로 판단했어요. 굴림은 그대로 돼요.";
     }
-    return "켜져 있어요. 캐릭터의 마지막 답변 하나를 판단 모델(jev)에 보내 승부처인지 물어요.";
+    return "켜져 있어요. 캐릭터의 마지막 답변 하나를 판단 모델(jev)에 보내 승부처인지 묻고, 클 때는 크게 알려요.";
   }
   function renderEncounter(on, hasKey, status) {
     encounterToggle?.setAttribute("aria-checked", String(on));
     if (encounterState) encounterState.textContent = encounterLine(on, hasKey, status);
     if (encounterKeyRow) encounterKeyRow.hidden = !on;
-    const last = lastVerdictLine(on && hasKey, status);
+    const last = lastVerdictLine(on, status);
     if (encounterLast) {
       encounterLast.textContent = last;
       encounterLast.hidden = last === "";
@@ -382,9 +404,9 @@
       renderStageToggle(stageOn);
       await chrome.storage.local.set({ [STAGE_KEY]: stageOn });
     });
-    let encounterOn = items[ENCOUNTER_KEY] === true;
+    let encounterOn = items[ENCOUNTER_KEY] !== false;
     let key = typeof items[ENCOUNTER_KEY_KEY] === "string" ? items[ENCOUNTER_KEY_KEY] : "";
-    let status = items[ENCOUNTER_STATUS_KEY];
+    let status = normalizeStatus(items[ENCOUNTER_STATUS_KEY]);
     const paint = () => renderEncounter(encounterOn, key.trim() !== "", status);
     if (encounterKey) encounterKey.value = key;
     paint();
@@ -392,7 +414,6 @@
       encounterOn = !encounterOn;
       paint();
       await chrome.storage.local.set({ [ENCOUNTER_KEY]: encounterOn });
-      if (encounterOn && key.trim() === "") encounterKey?.focus();
     });
     encounterKey?.addEventListener("input", async () => {
       key = encounterKey.value.trim();
@@ -403,7 +424,7 @@
     });
     chrome.storage.onChanged.addListener((changes, area) => {
       if (area !== "local" || !(ENCOUNTER_STATUS_KEY in changes)) return;
-      status = changes[ENCOUNTER_STATUS_KEY]?.newValue;
+      status = normalizeStatus(changes[ENCOUNTER_STATUS_KEY]?.newValue);
       paint();
     });
   }

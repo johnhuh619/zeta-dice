@@ -29,12 +29,13 @@
           <p id="encounter-state" class="state"></p>
           <p id="encounter-last" class="state" hidden></p>
         </div>
-        <button id="encounter-toggle" class="switch" type="button" role="switch" aria-checked="false" aria-label="인카운터 켜기">
+        <button id="encounter-toggle" class="switch" type="button" role="switch" aria-checked="true" aria-label="인카운터 켜기">
           <span class="thumb"></span>
         </button>
-        <label id="encounter-key-row" class="key-row" hidden>
-          <span>판단 모델(jev)의 키</span>
-          <input id="encounter-key" type="password" autocomplete="off" spellcheck="false" placeholder="키를 붙여 넣어 주세요" />
+        <label id="encounter-key-row" class="key-row">
+          <span>판단 모델(jev)의 키 (선택)</span>
+          <input id="encounter-key" type="password" autocomplete="off" spellcheck="false" placeholder="없어도 돼요" aria-describedby="encounter-key-hint" />
+          <span id="encounter-key-hint" class="key-hint">키를 넣으면 판단 모델이 더 정확하게 고르고, 클 때는 크게 알려요. 키가 없으면 이 기기 안에서 판단해 작게만 알려요.</span>
         </label>
       </div>
       <div class="option option-scene">
