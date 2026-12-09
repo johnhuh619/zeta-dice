@@ -1,7 +1,7 @@
 
 // 인카운터 판단 질문(src/core/jev-questions.json)을 저장해 둔 답변에 물어, 지연과 점수를 잽니다. 익스텐션에는 들어가지 않습니다.
 // 쓰는 법: node scripts/jev-rule-probe.mjs [--out 파일]
-// 답변은 docs/tests/2026-12-09-jev-linguistic-probe.json의 86개입니다. 키는 jev-probe.mjs와 같은 곳에서 읽습니다.
+// 답변은 docs/검증-기록/자료/2026-12-09-jev-linguistic-probe.json의 86개입니다. 키는 jev-probe.mjs와 같은 곳에서 읽습니다.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
@@ -44,7 +44,7 @@ async function ask(key, text) {
 
 const out = process.argv.includes('--out') ? process.argv[process.argv.indexOf('--out') + 1] : undefined;
 const key = readKey();
-const cases = JSON.parse(readFileSync('docs/tests/2026-12-09-jev-linguistic-probe.json', 'utf8')).results.map((r) => ({ id: r.id, group: r.group, label: r.label ?? null, reply: r.reply }));
+const cases = JSON.parse(readFileSync('docs/검증-기록/자료/2026-12-09-jev-linguistic-probe.json', 'utf8')).results.map((r) => ({ id: r.id, group: r.group, label: r.label ?? null, reply: r.reply }));
 const results = new Array(cases.length);
 let next = 0;
 await Promise.all(Array.from({ length: 3 }, async () => {

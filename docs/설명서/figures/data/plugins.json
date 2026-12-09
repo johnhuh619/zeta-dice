@@ -1,0 +1,172 @@
+{
+  "source": "docs/검증-기록/자료/바깥/zeta-cohort-review/official-plugins.md (작성일 2026-12-09, 제타 고객센터 공지와 공개 플롯 API의 plugins 항목)",
+  "samples": {
+    "popular": {
+      "label": "인기 순위 표본",
+      "n": 250,
+      "desc": "일간, 주간, 월간, 실시간 순위에 오른 플롯"
+    },
+    "search": {
+      "label": "검색 표본",
+      "n": 490,
+      "desc": "판타지, 로맨스, 학원, 무협, 스릴러, TRPG, 주사위, 모험, 던전, 추리 검색 상위 50개씩, 중복 뺌"
+    }
+  },
+  "anyPlugin": {
+    "popular": [
+      185,
+      74
+    ],
+    "search": [
+      220,
+      45
+    ]
+  },
+  "plugins": [
+    {
+      "name": "캐릭터 일기",
+      "id": "character-diary",
+      "popular": 164,
+      "popularPct": 66,
+      "search": 162,
+      "searchPct": 33
+    },
+    {
+      "name": "휴대폰 몰래 보기",
+      "id": "phone-peek",
+      "popular": 142,
+      "popularPct": 57,
+      "search": 71,
+      "searchPct": 14
+    },
+    {
+      "name": "메시지",
+      "id": "message",
+      "popular": 130,
+      "popularPct": 52,
+      "search": 86,
+      "searchPct": 18
+    },
+    {
+      "name": "꿈",
+      "id": "dream",
+      "popular": 126,
+      "popularPct": 50,
+      "search": 128,
+      "searchPct": 26
+    },
+    {
+      "name": "zetagram",
+      "id": "zetagram",
+      "popular": 125,
+      "popularPct": 50,
+      "search": 79,
+      "searchPct": 16
+    },
+    {
+      "name": "웹툰",
+      "id": "cartoonify",
+      "popular": 123,
+      "popularPct": 49,
+      "search": 116,
+      "searchPct": 24
+    },
+    {
+      "name": "엔딩",
+      "id": "ending",
+      "popular": 88,
+      "popularPct": 35,
+      "search": 120,
+      "searchPct": 24
+    },
+    {
+      "name": "익명 게시판",
+      "id": "anonymous-board",
+      "popular": 72,
+      "popularPct": 29,
+      "search": 43,
+      "searchPct": 9
+    },
+    {
+      "name": "러브라인",
+      "id": "relationship-chart",
+      "popular": 69,
+      "popularPct": 28,
+      "search": 54,
+      "searchPct": 11
+    },
+    {
+      "name": "유령",
+      "id": "ghost-chat",
+      "popular": 42,
+      "popularPct": 17,
+      "search": 38,
+      "searchPct": 8
+    },
+    {
+      "name": "달력·시계",
+      "id": "clock",
+      "popular": 25,
+      "popularPct": 10,
+      "search": 41,
+      "searchPct": 8
+    },
+    {
+      "name": "이벤트 컷",
+      "id": "event-cut",
+      "popular": 19,
+      "popularPct": 8,
+      "search": 21,
+      "searchPct": 4
+    },
+    {
+      "name": "BGM",
+      "id": "bgm",
+      "popular": 16,
+      "popularPct": 6,
+      "search": 34,
+      "searchPct": 7
+    },
+    {
+      "name": "퀘스트",
+      "id": "quest",
+      "popular": 11,
+      "popularPct": 4,
+      "search": 42,
+      "searchPct": 9
+    },
+    {
+      "name": "돌발 이벤트",
+      "id": "sudden_event",
+      "popular": 10,
+      "popularPct": 4,
+      "search": 18,
+      "searchPct": 4
+    },
+    {
+      "name": "LIVE 채팅창",
+      "id": "live-chat",
+      "popular": 5,
+      "popularPct": 2,
+      "search": 1,
+      "searchPct": 0
+    },
+    {
+      "name": "티어 리스트",
+      "id": "rank-chart",
+      "popular": 4,
+      "popularPct": 2,
+      "search": 15,
+      "searchPct": 3
+    },
+    {
+      "name": "주사위",
+      "id": "dice",
+      "popular": 0,
+      "popularPct": 0,
+      "search": 34,
+      "searchPct": 7
+    }
+  ],
+  "fields": "popular, search는 플롯 수, Pct는 원자료에 적힌 반올림 비율(%)"
+}

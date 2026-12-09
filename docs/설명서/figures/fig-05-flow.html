@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>한 번의 굴림 흐름</title>
+<link rel="stylesheet" href="figure.css">
+<!--
+  출처: README.md "사용하기" 1~5, "판정 규칙: 맞굴림", "인카운터", 지문 설명(끝점만 정함, 세 가지 지문),
+  "굴린 결과는 보낼 때까지 잠깁니다". 운은 최대 3, 날마다 하나(오전 9시)는 README "사용하기" 3, 5.
+  숫자는 README에 적힌 것만 썼습니다. 예시의 눈은 README 띠의 예 "7 대 3 실패"(상대 7, 나 3, 차이 -4)를 옮겼습니다.
+  README "사용하기" 5의 배지 예 "실패 5 대 3"은 배지가 "상대 대 나" 순서(src/core/outcome.ts)라 차이 -2, 곧 아까운 실패가 되어 규칙과 맞지 않으므로 쓰지 않았습니다.
+-->
+<style>
+  .flow { position: relative; display: grid; grid-template-columns: repeat(4, 236px); column-gap: 50px; row-gap: 74px; padding: 10px 0 0; }
+  .node { position: relative; border-radius: 14px; padding: 14px 16px 14px; min-height: 172px; background: #fff; box-shadow: inset 0 0 0 1.5px var(--line); z-index: 1; }
+  .node .n { position: absolute; top: -13px; left: 14px; width: 28px; height: 28px; border-radius: 50%; background: var(--ink); color: #fff; font-weight: 800; font-size: 15px; display: grid; place-items: center; }
+  .node .who { margin: 6px 0 8px; }
+  .node .t { font-size: 18px; font-weight: 800; line-height: 1.35; }
+  .node .d { font-size: 15px; color: var(--ink-2); margin-top: 5px; line-height: 1.5; }
+  .node.me { background: var(--me-wash); box-shadow: inset 0 0 0 2px var(--me); }
+  .node.dice { box-shadow: inset 0 0 0 2px var(--ink); }
+  .node.foe { background: var(--foe-wash); box-shadow: inset 0 0 0 2px var(--foe); }
+  .node.carry { background: var(--gold-wash); box-shadow: inset 0 0 0 2px var(--gold); }
+  .node.hint { background: #fff; box-shadow: inset 0 0 0 1.5px var(--teal); border: 0; }
+  .node.hint .n { background: var(--teal); }
+  .duel { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 15px; }
+  .die { display: inline-grid; place-items: center; width: 36px; height: 36px; font-weight: 800; font-size: 16px; clip-path: polygon(50% 0, 100% 27%, 100% 73%, 50% 100%, 0 73%, 0 27%); }
+  .die.foe { background: var(--foe); color: var(--ink); }
+  .die.me { background: var(--me); color: #fff; }
+  .lock { font-size: 14px; font-weight: 700; color: var(--ink); background: var(--wash); border-radius: 6px; padding: 2px 8px; display: inline-block; margin-top: 8px; }
+  .alabel { position: absolute; font-size: 14px; font-weight: 700; white-space: nowrap; z-index: 2; background: #fff; padding: 0 6px; }
+  .verdict { font-size: 14px; background: #fff; border-radius: 6px; padding: 5px 8px; margin-top: 8px; color: var(--ink-2); box-shadow: inset 0 0 0 1px var(--line); line-height: 1.45; }
+  .badge { display: inline-block; font-size: 14px; font-weight: 700; background: #fff; color: var(--ink); border-radius: 999px; padding: 2px 10px; box-shadow: inset 0 0 0 1.5px var(--ink-2); margin-top: 6px; }
+  .center { position: absolute; left: 0; right: 0; text-align: center; font-size: 15px; color: var(--ink-3); }
+</style>
+</head>
+<body>
+<div class="figure">
+  <div class="fig-title">한 번의 굴림이 다음 굴림으로 이어지는 흐름</div>
+  <div class="fig-sub">유저가 쓰고 굴리면 주사위가 성패를 정하고, 모델이 과정을 씁니다. 결과는 배지와 운, 액운으로 남아 다음 굴림에 실립니다.</div>
+  <div class="fig-body" id="body">
+    <div class="legend" style="margin-bottom:22px">
+      <span class="key"><span class="chip me">유저</span></span>
+      <span class="key"><span class="chip dice">주사위와 익스텐션</span></span>
+      <span class="key"><span class="chip foe">모델 (상대 캐릭터)</span></span>
+      <span class="key"><span class="chip gold">다음 굴림에 남는 것</span></span>
+      <span class="key"><span class="chip teal">인카운터 (권하기만 함)</span></span>
+    </div>
+    <div class="flow" id="flow">
+      <div class="node me" id="n1"><div class="n">1</div><div class="t">시도를 쓴다</div><div class="d">입력창에 하려는 행동을 씁니다.</div><div class="verdict">*"주말에 영화 보러 가자"라고 넌지시 청한다.*</div></div>
+      <div class="node me" id="n2"><div class="n">2</div><div class="t">굴린다</div><div class="d">확률을 보고 굴립니다. 운이 있으면 걸 수 있습니다. 넓은 창에서는 판을 누르고, 와이드는 대치 장면이 창 전체에 뜹니다.</div></div>
+      <div class="node dice" id="n3"><div class="n">3</div><div class="t">맞굴림 결과</div><div class="duel"><span class="die foe">7</span><span>상대</span><span style="color:var(--ink-3)">대</span><span>나</span><span class="die me">3</span></div><div class="d">내 눈에서 상대 눈을 빼면 -4, 실패입니다. 여섯 등급 가운데 하나로 정해집니다.</div><span class="lock">보낼 때까지 잠김, 다시 굴릴 수 없음</span></div>
+      <div class="node dice" id="n4"><div class="n">4</div><div class="t">지문이 붙는다</div><div class="d">메시지 끝에 성패의 끝점만 적은 지문이 붙습니다. 지문은 세 가지입니다.</div><div class="verdict">[판정: 이 시도는 실패한다. …]</div></div>
+
+      <div class="node hint" id="n8"><div class="n">↺</div><div class="t">다음 턴</div><div class="d">캐릭터의 답변이 승부처(위기, 대립, 기회)이면 인카운터가 굴려 보라고 권합니다. 넘길 수 있습니다.</div></div>
+      <div class="node carry" id="n7"><div class="n">7</div><div class="t">배지와 운, 액운이 남는다</div><div class="d">아까운 실패나 대성공을 보내면 운 +1(최대 3). 대실패를 보내면 액운이 붙습니다.</div></div>
+      <div class="node foe" id="n6"><div class="n">6</div><div class="t">모델이 과정을 써 답한다</div><div class="d">지문의 끝점에 이르는 사건과 묘사를 모델이 정해 씁니다.</div></div>
+      <div class="node me" id="n5"><div class="n">5</div><div class="t">유저가 보낸다</div><div class="d">자동으로 보내지 않습니다. 그대로 보내거나 이어 써서 보냅니다. 내 말풍선의 지문은 배지로 보입니다.</div><span class="badge">실패 7 대 3</span></div>
+    </div>
+  </div>
+  <div class="fig-note">
+    <p>운을 걸면 다음 굴림의 내 쪽에, 액운이 붙으면 상대 쪽에 주사위가 하나 더 올라와 그쪽은 높은 눈을 씁니다. 둘이 겹치면 지워집니다. 운은 날마다 하나 채워집니다(오전 9시).</p>
+    <p>예시의 눈(상대 7, 나 3)과 시도 문장은 README의 예를 옮긴 것입니다. 배지의 두 눈은 상대 눈 대 내 눈입니다. 출처: README.md "사용하기", "판정 규칙: 맞굴림", "인카운터".</p>
+  </div>
+</div>
+<script type="module">
+import { arrowLayer, anchor, h, ready, fail } from './fig.js';
+try {
+  await document.fonts.ready;
+  const host = document.getElementById('flow');
+  const A = arrowLayer(host);
+  const $ = (id) => document.getElementById(id);
+  const link = (a, as, b, bs, color = 'ink') => A.path([anchor(host, { el: $(a), side: as }), anchor(host, { el: $(b), side: bs })], { color });
+  link('n1', 'right', 'n2', 'left', 'me');
+  link('n2', 'right', 'n3', 'left', 'me');
+  link('n3', 'right', 'n4', 'left');
+  link('n4', 'bottom', 'n5', 'top');
+  link('n5', 'left', 'n6', 'right', 'me');
+  link('n6', 'left', 'n7', 'right');
+  link('n7', 'left', 'n8', 'right', 'gold');
+  link('n8', 'top', 'n1', 'bottom', 'teal');
+  // 운과 액운이 다음 굴림(2)으로 실리는 길
+  const p7 = anchor(host, { el: $('n7'), side: 'top', at: 0.5 });
+  const p2 = anchor(host, { el: $('n2'), side: 'bottom', at: 0.5 });
+  A.path([p7, p2], { color: 'gold', dash: '7 5' });
+  const lab = (text, x, y, color) => host.append(h('div', { class: 'alabel', style: 'left:' + x + 'px;top:' + y + 'px;color:' + color + ';transform:translate(-50%,-50%)' }, text));
+  lab('운이나 액운을 다음 굴림에', p2[0], (p2[1] + p7[1]) / 2, 'var(--gold-deep)');
+  const p81 = anchor(host, { el: $('n8'), side: 'top' }), p1b = anchor(host, { el: $('n1'), side: 'bottom' });
+  lab('다시 시도를 쓴다', p81[0], (p81[1] + p1b[1]) / 2, 'var(--teal)');
+  const p45 = anchor(host, { el: $('n4'), side: 'bottom' }), p5t = anchor(host, { el: $('n5'), side: 'top' });
+  lab('입력창에 그대로 있음', p45[0], (p45[1] + p5t[1]) / 2, 'var(--ink-2)');
+  await ready();
+} catch (e) { fail(e); }
+</script>
+</body>
+</html>
+

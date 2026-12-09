@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>맞굴림 여섯 등급의 확률</title>
+<link rel="stylesheet" href="figure.css">
+<!--
+  출처: README.md "판정 규칙: 맞굴림" 표, docs/plans/2026-12-09-맞굴림과-테마-계획.md 2절.
+  확률은 이 페이지가 d12의 모든 눈 조합(144가지, 주사위가 셋이면 1,728가지)을 세어 계산하고,
+  data/odds.json에 옮겨 둔 README 값과 소수 첫째 자리까지 맞는지 견줍니다. 어긋나면 그림 위에 붉은 경고가 뜹니다.
+  등급: 차이 = 내 눈 - 상대 눈. +8 이상 대성공, +3~+7 성공, 0~+2 겨우 성공, -1~-2 아까운 실패, -3~-7 실패, -8 이하 대실패.
+-->
+<style>
+  .chart { position: relative; height: 430px; margin-top: 22px; }
+  .plot { position: absolute; left: 56px; right: 0; top: 0; height: 330px; border-bottom: 1.5px solid var(--ink-2); }
+  .grid { position: absolute; left: 0; right: 0; border-top: 1px dashed var(--line); }
+  .ytick { position: absolute; left: -56px; width: 46px; text-align: right; font-size: 14px; color: var(--ink-3); transform: translateY(-50%); }
+  .group { position: absolute; bottom: 0; display: flex; align-items: flex-end; gap: 7px; justify-content: center; }
+  .bar { width: 42px; border-radius: 4px 4px 0 0; position: relative; }
+  .bar .v { position: absolute; left: 50%; bottom: 100%; transform: translateX(-50%); margin-bottom: 4px; font-size: 14px; font-weight: 700; white-space: nowrap; }
+  .xl { position: absolute; top: 340px; text-align: center; }
+  .xl .g { font-size: 17px; font-weight: 800; }
+  .xl .r { font-size: 14px; color: var(--ink-3); }
+  .side { position: absolute; top: 400px; font-size: 15px; font-weight: 700; text-align: center; }
+  .divider { position: absolute; top: -6px; height: 412px; border-left: 2px solid var(--ink-2); }
+  .totals { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-top: 8px; }
+  .total { border-radius: 10px; padding: 14px 18px; background: var(--wash); display: flex; align-items: center; gap: 16px; }
+  .total .big { font-size: 34px; font-weight: 800; line-height: 1; }
+  .total .lab { font-size: 15px; color: var(--ink-2); line-height: 1.4; }
+  .warn { background: var(--red-wash); color: var(--red); font-weight: 700; padding: 10px 14px; border-radius: 8px; margin-top: 14px; font-size: 15px; }
+</style>
+</head>
+<body>
+<div class="figure" id="fig">
+  <div class="fig-title">맞굴림 여섯 등급의 확률</div>
+  <div class="fig-sub">상대와 내가 12면체를 함께 굴리고, 내 눈에서 상대 눈을 뺀 차이로 등급을 정합니다. 운은 내 쪽에, 액운은 상대 쪽에 주사위를 하나 더 올립니다.</div>
+  <div class="fig-body">
+    <div class="legend" id="legend"></div>
+    <div class="chart" id="chart"></div>
+    <div class="totals" id="totals"></div>
+    <div id="warn"></div>
+  </div>
+  <div class="fig-note">
+    <p>확률은 d12의 모든 눈 조합을 세어 계산했습니다(하나씩 144가지, 운이나 액운 1,728가지). 같은 눈이면 시도한 쪽의 겨우 성공입니다. 한쪽 주사위가 둘이면 그쪽은 높은 눈을 씁니다. 운과 액운이 겹치면 서로 지워져 하나씩 굴립니다.</p>
+    <p>패널에는 이 값을 반올림한 정수로 보입니다. 출처: README.md "판정 규칙: 맞굴림", docs/plans/2026-12-09-맞굴림과-테마-계획.md 2절. 조합 세기는 tests/dice.test.ts도 확인합니다(README).</p>
+  </div>
+</div>
+<script type="module">
+import { loadJSON, h, ready, fail } from './fig.js';
+try {
+  const data = await loadJSON('odds.json');
+  const colors = { plain: 'var(--ink-2)', luck: 'var(--gold)', doom: 'var(--red)' };
+  const faces = (k) => { let a = [[]]; for (let i = 0; i < k; i++) { const b = []; for (const x of a) for (let f = 1; f <= 12; f++) b.push([...x, f]); a = b; } return a; };
+  const gradeOf = (d) => data.grades.findIndex((g) => d >= g.min && d <= g.max);
+  const result = {};
+  for (const c of data.conditions) {
+    const counts = new Array(6).fill(0); let n = 0;
+    for (const m of faces(c.me)) for (const o of faces(c.foe)) { counts[gradeOf(Math.max(...m) - Math.max(...o))]++; n++; }
+    result[c.key] = { counts, n, p: counts.map((x) => 100 * x / n), succ: counts[0] + counts[1] + counts[2] };
+  }
+  // README 값과 견주기
+  const bad = [];
+  for (const c of data.conditions) {
+    const r = result[c.key];
+    const mine = [...r.p, 100 * r.succ / r.n].map((x) => x.toFixed(1));
+    data.readme[c.key].forEach((v, i) => { if (v.toFixed(1) !== mine[i]) bad.push(c.label + ' ' + (data.grades[i]?.name ?? '성공 쪽 합') + ': 계산 ' + mine[i] + ' / README ' + v); });
+  }
+  if (bad.length) { document.getElementById('warn').append(h('div', { class: 'warn' }, 'README와 어긋남: ' + bad.join(', '))); console.warn(bad.join('; ')); }
+
+  const legend = document.getElementById('legend');
+  for (const c of data.conditions) legend.append(h('span', { class: 'key' }, h('span', { class: 'sw', style: 'background:' + colors[c.key] }), c.label));
+
+  const chart = document.getElementById('chart');
+  const plot = h('div', { class: 'plot' });
+  chart.append(plot);
+  const W = 1096 - 56, H = 330, top = 40; // 40%가 맨 위
+  for (let t = 0; t <= top; t += 10) {
+    const y = H - H * t / top;
+    plot.append(h('div', { class: 'grid', style: 'top:' + y + 'px' }));
+    plot.append(h('div', { class: 'ytick num', style: 'top:' + y + 'px' }, t + '%'));
+  }
+  const gw = W / 6;
+  data.grades.forEach((g, i) => {
+    const grp = h('div', { class: 'group', style: 'left:' + (i * gw) + 'px;width:' + gw + 'px' });
+    for (const c of data.conditions) {
+      const r = result[c.key];
+      const v = r.p[i];
+      grp.append(h('div', { class: 'bar', style: 'height:' + (H * v / top) + 'px;background:' + colors[c.key], title: r.counts[i] + '/' + r.n },
+        h('span', { class: 'v num', style: 'color:' + (c.key === 'plain' ? 'var(--ink)' : c.key === 'luck' ? 'var(--gold-deep)' : 'var(--red)') }, v.toFixed(1))));
+    }
+    plot.append(grp);
+    chart.append(h('div', { class: 'xl', style: 'left:' + (56 + i * gw) + 'px;width:' + gw + 'px' },
+      h('div', { class: 'g' }, g.name), h('div', { class: 'r num' }, '차이 ' + g.range)));
+  });
+  chart.append(h('div', { class: 'divider', style: 'left:' + (56 + 3 * gw) + 'px' }));
+  chart.append(h('div', { class: 'side', style: 'left:56px;width:' + (3 * gw) + 'px;color:var(--me-deep)' }, '← 성공 쪽'));
+  chart.append(h('div', { class: 'side', style: 'left:' + (56 + 3 * gw) + 'px;width:' + (3 * gw) + 'px;color:var(--ink-2)' }, '실패 쪽 →'));
+
+  const totals = document.getElementById('totals');
+  for (const c of data.conditions) {
+    const r = result[c.key];
+    totals.append(h('div', { class: 'total', style: 'box-shadow: inset 4px 0 0 ' + colors[c.key] },
+      h('div', { class: 'big num', style: 'color:' + (c.key === 'plain' ? 'var(--ink)' : c.key === 'luck' ? 'var(--gold-deep)' : 'var(--red)') }, (100 * r.succ / r.n).toFixed(1) + '%'),
+      h('div', { class: 'lab' }, h('b', {}, '성공 쪽 합'), h('br'), c.label.replace(/ \(.*\)/, '') + ', ' + r.succ.toLocaleString() + '/' + r.n.toLocaleString())));
+  }
+  await ready();
+} catch (e) { fail(e); }
+</script>
+</body>
+</html>
+

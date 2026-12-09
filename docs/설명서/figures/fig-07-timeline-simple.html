@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>개발 과정: 다섯 번의 질문</title>
+<link rel="stylesheet" href="figure.css">
+<!--
+  개발 과정을 다섯 단계로 보입니다. 날짜만 적고, 단계마다 물은 것, 정한 것, 버린 것, 근거(검증 목록 ID)만 적었습니다.
+  출처: data/timeline-simple.json. 근거 ID는 docs/검증-기록/README.md "실험과 검증 목록"의 ID입니다.
+-->
+<style>
+  .grid { display: grid; grid-template-columns: 64px repeat(5, 1fr); column-gap: 12px; position: relative; }
+  .grid > * { position: relative; z-index: 1; }
+  .grid > .turnbg { z-index: 0; grid-row: 1 / 7; border-radius: 14px; background: var(--me-wash); box-shadow: inset 0 0 0 2.5px var(--me-deep); margin: -8px -6px -6px; }
+  .rail { grid-column: 2 / 7; grid-row: 1; align-self: center; height: 2px; background: var(--line); margin: 0 40px; z-index: 0 !important; }
+  .head { grid-row: 1; display: flex; align-items: center; gap: 9px; padding: 6px 8px; }
+  .dot { flex: none; width: 30px; height: 30px; border-radius: 50%; background: #fff; box-shadow: inset 0 0 0 2.5px var(--ink-2); display: grid; place-items: center; font-size: 15px; font-weight: 800; color: var(--ink-2); }
+  .when { font-size: 15px; font-weight: 700; color: var(--ink-3); background: #fff; padding-right: 6px; }
+  .turnchip { font-size: 13px; font-weight: 800; color: #fff; background: var(--me-deep); border-radius: 999px; padding: 2px 9px; margin-left: auto; white-space: nowrap; }
+  .turn .dot { background: var(--me-deep); color: #fff; box-shadow: none; }
+  .turn .when { background: var(--me-wash); color: var(--me-deep); }
+  .lab { grid-column: 1; font-size: 14px; font-weight: 800; color: var(--ink-3); line-height: 1.35; padding-top: 14px; white-space: pre-line; }
+  .lab.k { color: var(--me-deep); }
+  .cell { padding: 14px 8px 0; font-size: 15.5px; line-height: 1.5; }
+  .r-ask { grid-row: 2; font-size: 19px; font-weight: 800; line-height: 1.35; padding-bottom: 14px; border-bottom: 1px solid var(--line); }
+  .r-keep { grid-row: 3; color: var(--ink); font-weight: 600; }
+  .r-drop { grid-row: 4; color: var(--ink-3); }
+  .r-ids { grid-row: 5; display: flex; flex-wrap: wrap; gap: 6px; align-content: flex-start; padding-bottom: 10px; }
+  .lab.r-ask { border-bottom: 1px solid var(--line); font-size: 14px; }
+  .cell.turn { color: var(--me-deep); }
+  .r-ask.turn { border-bottom-color: #d8cdff; }
+  .r-keep.turn { color: var(--ink); }
+  .id { font-size: 13.5px; font-weight: 700; padding: 3px 8px; border-radius: 6px; background: var(--wash); color: var(--ink-2); box-shadow: inset 0 0 0 1px var(--line); white-space: nowrap; }
+  .turn .id { background: #fff; box-shadow: inset 0 0 0 1px #cfc2ff; color: var(--me-deep); }
+  .spacer { grid-row: 6; height: 4px; }
+</style>
+</head>
+<body>
+<div class="figure">
+  <div class="fig-title">개발 과정: 다섯 번의 질문과 그 답</div>
+  <div class="fig-sub">단계마다 무엇을 물었고, 그래서 무엇을 정하고 버렸는지입니다. 네 번째 단계에서 이미 있는 공식 주사위를 확인한 뒤 판정과 굴림 화면의 방향이 바뀌었습니다.</div>
+  <div class="fig-body">
+    <div class="grid" id="grid"></div>
+  </div>
+  <div class="fig-note" id="notes"></div>
+</div>
+<script type="module">
+import { loadJSON, h, ready, fail } from './fig.js';
+try {
+  const d = await loadJSON('timeline-simple.json');
+  const g = document.getElementById('grid');
+  const at = (row, col) => 'grid-row:' + row + ';grid-column:' + col;
+  g.append(h('div', { class: 'rail' }));
+  g.append(h('div', { class: 'lab r-ask', style: at(2, 1) }, '물은 것'));
+  g.append(h('div', { class: 'lab k', style: at(3, 1) }, '그래서\n정한 것'));
+  g.append(h('div', { class: 'lab', style: at(4, 1) }, '버린 것'));
+  g.append(h('div', { class: 'lab', style: at(5, 1) }, '근거'));
+  d.stages.forEach((s, i) => {
+    const col = i + 2;
+    const t = s.turn ? ' turn' : '';
+    if (s.turn) g.append(h('div', { class: 'turnbg', style: 'grid-column:' + col }));
+    g.append(h('div', { class: 'head' + t, style: at(1, col) },
+      h('span', { class: 'dot num' }, i + 1),
+      h('span', { class: 'when num' }, s.when),
+      s.turn ? h('span', { class: 'turnchip' }, '전환점') : null));
+    g.append(h('div', { class: 'cell r-ask' + t, style: at(2, col) }, s.ask));
+    g.append(h('div', { class: 'cell r-keep' + t, style: at(3, col) }, s.keep));
+    g.append(h('div', { class: 'cell r-drop' + t, style: at(4, col) }, s.drop));
+    g.append(h('div', { class: 'cell r-ids' + t, style: at(5, col) }, s.ids.map((x) => h('span', { class: 'id num' }, x))));
+  });
+  g.append(h('div', { class: 'spacer', style: at(6, 1) }));
+  const notes = document.getElementById('notes');
+  notes.append(h('p', {}, '날짜는 2026년 12월입니다. 근거의 번호는 docs/검증-기록/README.md "실험과 검증 목록"의 ID입니다. 자세한 날짜와 커밋은 각 검증 기록에 있습니다.'));
+  notes.append(h('p', {}, '출처: ' + d.source + '.'));
+  await ready();
+} catch (e) { fail(e); }
+</script>
+</body>
+</html>

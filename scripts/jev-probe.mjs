@@ -90,7 +90,7 @@ async function ask(key, text) {
 }
 
 function loadCases() {
-  const data = JSON.parse(readFileSync('docs/tests/2026-12-08-tier-sentences.json', 'utf8'));
+  const data = JSON.parse(readFileSync('docs/검증-기록/자료/2026-12-08-tier-sentences.json', 'utf8'));
   const saved = data.runs.flatMap((run, r) =>
     run.replies.map((text, i) => ({ id: `${run.scene}/${run.cond}/${i}`, room: run.room, scene: run.scene, run: r, text })),
   );

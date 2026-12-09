@@ -1,10 +1,10 @@
 // 사람이 표시한 결과(encounter-labels.json)를 인카운터 규칙의 판단과 견줍니다. 익스텐션에는 들어가지 않습니다.
 // 쓰는 법: node scripts/encounter-label-score.mjs <encounter-labels.json> [판단 점수 JSON]
-// 판단 점수는 기본으로 docs/tests/2026-12-09-jev-rule-probe.json을 씁니다(scripts/jev-rule-probe.mjs로 잰 것).
+// 판단 점수는 기본으로 docs/검증-기록/자료/2026-12-09-jev-rule-probe.json을 씁니다(scripts/jev-rule-probe.mjs로 잰 것).
 // 규칙은 src/core/encounter.ts의 judgeReply를 그대로 옮겼습니다. 그쪽을 고치면 여기도 고쳐야 합니다.
 import { readFileSync } from 'node:fs';
 
-const [labelsPath, probePath = 'docs/tests/2026-12-09-jev-rule-probe.json'] = process.argv.slice(2);
+const [labelsPath, probePath = 'docs/검증-기록/자료/2026-12-09-jev-rule-probe.json'] = process.argv.slice(2);
 if (!labelsPath) {
   console.error('쓰는 법: node scripts/encounter-label-score.mjs <encounter-labels.json> [판단 점수 JSON]');
   process.exit(1);

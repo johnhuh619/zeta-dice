@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>지문 문장 시험 결과</title>
+<link rel="stylesheet" href="figure.css">
+<!--
+  출처: docs/기획.md 검증 기록
+    - "쓰지 않기로 한 문구"(등급만 적은 지문 두 번 모두 무시)
+    - "같은 장면에서 답변을 여러 번 받아 비교"(지문 없음 0/4, 계기를 맡긴 지문 1/4, 끝점 지문 3/4, 성공 쪽 받아 내기 10/14)
+    - "성공의 계기를 적는 문구"(캐릭터 방에서 사건 맡김 0/5, 서술자 방 3/3, 캐릭터 안의 계기 3/3, 바깥의 일 0/1)
+    - "별표 지문과 OOC 형식으로 대실패 문장 받기"(실패 지켜짐 대괄호 7/8, 별표 5/6, OOC 6/6)
+    - "등급 문장 시험 결과"(대실패 나쁜 일 하나 더: 0/4, 0/4, 뚜렷 1/4. 겨우 성공 서술자 방 4/4)
+    - "하나 더를 다음 굴림에 싣기"(유저 자신의 행동 22개 모두, 상대를 움직이는 실패 쪽 26개 중 3개 샘)
+  12-08 답변 원문: docs/검증-기록/자료/2026-12-08-tier-sentences.json. 숫자는 data/verdict-test.json에 옮겼습니다.
+-->
+<style>
+  .panel { border-top: 2px solid var(--ink); padding-top: 10px; }
+  .panel + .panel { margin-top: 22px; }
+  .ph { display: flex; justify-content: space-between; align-items: baseline; gap: 20px; }
+  .ph .t { font-size: 19px; font-weight: 800; }
+  .ph .t small { font-size: 14px; font-weight: 700; color: var(--ink-3); margin-left: 8px; }
+  .dec { font-size: 14.5px; font-weight: 700; color: var(--me-deep); background: var(--me-wash); border-radius: 6px; padding: 3px 10px; white-space: nowrap; }
+  .measure { font-size: 14px; color: var(--ink-3); margin-top: 2px; }
+  .row { display: grid; grid-template-columns: 470px 1fr 64px; align-items: center; column-gap: 16px; padding: 6px 8px; border-radius: 8px; }
+  .row.hl { background: var(--me-wash); }
+  .lab { font-size: 16px; font-weight: 700; line-height: 1.35; }
+  .lab .ex { display: block; font-size: 14px; font-weight: 400; color: var(--ink-2); }
+  .lab .sc { display: block; font-size: 14px; font-weight: 400; color: var(--ink-3); }
+  .dots { display: flex; flex-wrap: wrap; gap: 4px; }
+  .dot { width: 15px; height: 15px; border-radius: 50%; box-shadow: inset 0 0 0 2px var(--ink-2); }
+  .dot.y { background: var(--ink-2); }
+  .row.hl .dot { box-shadow: inset 0 0 0 2px var(--me-deep); }
+  .row.hl .dot.y { background: var(--me-deep); }
+  .row.dim .dot.y { background: var(--red); box-shadow: inset 0 0 0 2px var(--red); }
+  .frac { font-size: 18px; font-weight: 800; text-align: right; }
+  .warnband { margin-top: 0; margin-bottom: 18px; background: var(--gold-wash); border-radius: 8px; padding: 8px 14px; font-size: 15px; color: var(--ink); }
+  .warnband b { color: var(--gold-deep); }
+</style>
+</head>
+<body>
+<div class="figure">
+  <div class="fig-title">지문 문장 시험: 결과의 이름보다 끝점이, 형식보다 내용이 갈랐습니다</div>
+  <div class="fig-sub">제타에서 지문만 바꿔 받은 답변을 조건별로 셌습니다. 점 하나가 답변 하나이고, 채운 점이 그 조건을 만족한 답입니다.</div>
+  <div class="fig-body">
+    <div class="warnband" id="caution"></div>
+    <div id="panels"></div>
+  </div>
+  <div class="fig-note">
+    <p>"같은 장면"은 정예원 방을 첫 인사만 남기고 지운 뒤 같은 첫 메시지에 네 번씩 받은 답입니다. 앞의 한 턴짜리 비교에는 우연이 많이 섞여 있어, 그 뒤로는 같은 메시지에 답변을 여러 번 받아 셌습니다.</p>
+    <p>출처: docs/기획.md 검증 기록의 여러 절(그림의 html 주석과 data/verdict-test.json에 절 이름을 적음), docs/검증-기록/자료/2026-12-08-tier-sentences.json.</p>
+  </div>
+</div>
+<script type="module">
+import { loadJSON, h, ready, fail } from './fig.js';
+try {
+  const d = await loadJSON('verdict-test.json');
+  document.getElementById('caution').innerHTML = '<b>작은 표본입니다.</b> ' + d.caution;
+  const host = document.getElementById('panels');
+  for (const p of d.panels) {
+    const panel = h('div', { class: 'panel' },
+      h('div', { class: 'ph' }, h('div', { class: 't' }, p.title, h('small', {}, p.date)), h('div', { class: 'dec' }, '→ ' + p.decision)),
+      h('div', { class: 'measure' }, p.measure));
+    for (const r of p.rows) {
+      const dots = h('div', { class: 'dots' });
+      for (let i = 0; i < r.n; i++) dots.append(h('span', { class: 'dot' + (i < r.yes ? ' y' : '') }));
+      panel.append(h('div', { class: 'row' + (r.highlight ? ' hl' : '') + (r.dim ? ' dim' : '') },
+        h('div', { class: 'lab' }, r.label, r.example ? h('span', { class: 'ex' }, r.example) : null, r.scene ? h('span', { class: 'sc' }, r.scene) : null),
+        dots,
+        h('div', { class: 'frac num' }, r.yes + '/' + r.n)));
+    }
+    host.append(panel);
+  }
+  await ready();
+} catch (e) { fail(e); }
+</script>
+</body>
+</html>
+

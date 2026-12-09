@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>디시 두 갤러리에서 공식 주사위를 외면한 이유</title>
+<link rel="stylesheet" href="figure.css">
+<!--
+  출처: docs/검증-기록/자료/바깥/zeta-cohort-review/dc-dice-findings.md 의 두 표
+  ("제타 마이너 갤러리", "제타 여성향 미니 갤러리"). 숫자는 data/dc-reasons.json에 그대로 옮겼습니다.
+  미니 갤러리의 "기타" 두 줄(4, 2)은 내용이 달라 따로 두었습니다. 마이너 갤러리에는 그 분류가 없어 0으로 그렸습니다.
+  순서는 두 갤러리의 합이 큰 차례(같으면 마이너 갤러리가 큰 차례)입니다.
+-->
+<style>
+  .head { display: grid; grid-template-columns: 1fr 300px 1fr; align-items: end; margin-top: 4px; }
+  .head div { font-size: 17px; font-weight: 800; }
+  .head .l { text-align: right; padding-right: 14px; }
+  .head .r { padding-left: 14px; }
+  .head small { display: block; font-size: 14px; font-weight: 400; color: var(--ink-3); }
+  .row { display: grid; grid-template-columns: 1fr 300px 1fr; align-items: center; min-height: 52px; border-top: 1px solid var(--line); }
+  .row:last-child { border-bottom: 1px solid var(--line); }
+  .mid { text-align: center; padding: 6px 10px; }
+  .mid .c { font-size: 17px; font-weight: 800; }
+  .mid .s { font-size: 14px; color: var(--ink-3); line-height: 1.35; }
+  .side { display: flex; align-items: center; gap: 8px; height: 100%; }
+  .side.l { flex-direction: row-reverse; padding-right: 14px; }
+  .side.r { padding-left: 14px; }
+  .bar { height: 24px; border-radius: 4px; }
+  .l .bar { background: var(--ink-2); border-radius: 4px 0 0 4px; }
+  .r .bar { background: var(--foe-deep); border-radius: 0 4px 4px 0; }
+  .v { font-size: 17px; font-weight: 800; min-width: 22px; }
+  .v.zero { color: var(--mute); font-weight: 700; }
+  .rows { margin-top: 12px; }
+</style>
+</head>
+<body>
+<div class="figure">
+  <div class="fig-title">공식 주사위를 외면한 이유: 디시 두 갤러리의 글 120개</div>
+  <div class="fig-sub">갤러리마다 검색으로 찾은 글 60개를 읽고 이유를 분류해 센 글 수입니다. 막대가 길수록 그 이유를 말한 글이 많습니다.</div>
+  <div class="fig-body">
+    <div class="head">
+      <div class="l">제타 마이너 갤러리<small>읽은 글 60개</small></div>
+      <div></div>
+      <div class="r">제타 여성향 미니 갤러리<small>읽은 글 60개</small></div>
+    </div>
+    <div class="rows" id="rows"></div>
+  </div>
+  <div class="fig-note">
+    <p>글 수는 읽은 60개 안에서 센 값이며 갤러리 전체의 비율이 아닙니다. 갤러리 내 검색 결과는 마이너 갤러리가 주사위 196, 다이스 51, 판정 36건, 미니 갤러리가 주사위 108, 다이스 3, 판정 25, 플러그인 361건이었습니다. 분류와 인용 대조는 DeepSeek 서브에이전트 두 개가 했습니다.</p>
+    <p id="caveat"></p>
+    <p>출처: docs/검증-기록/자료/바깥/zeta-cohort-review/dc-dice-findings.md (2026-12-09). "기타" 두 줄은 여성향 미니 갤러리 표에만 있는 분류입니다.</p>
+  </div>
+</div>
+<script type="module">
+import { loadJSON, h, ready, fail } from './fig.js';
+try {
+  const d = await loadJSON('dc-reasons.json');
+  const rows = document.getElementById('rows');
+  const sideW = (1096 - 300) / 2 - 14 - 40;
+  const max = 15;
+  const sorted = [...d.rows].sort((a, b) => (b.zetam + b.zetaw) - (a.zetam + a.zetaw) || b.zetam - a.zetam);
+  for (const r of sorted) {
+    const val = (n) => h('span', { class: 'v num' + (n ? '' : ' zero') }, n);
+    rows.append(h('div', { class: 'row' },
+      h('div', { class: 'side l' }, h('div', { class: 'bar', style: 'width:' + (sideW * r.zetam / max) + 'px' }), val(r.zetam)),
+      h('div', { class: 'mid' }, h('div', { class: 'c' }, r.category), h('div', { class: 's' }, r.short)),
+      h('div', { class: 'side r' }, h('div', { class: 'bar', style: 'width:' + (sideW * r.zetaw / max) + 'px' }), val(r.zetaw)),
+    ));
+  }
+  document.getElementById('caveat').textContent = d.caveat;
+  await ready();
+} catch (e) { fail(e); }
+</script>
+</body>
+</html>
+

@@ -1,0 +1,326 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>운명의 주사위 · 품질 기준 장면</title>
+<style>
+:root {
+  --bg: #0e0e10; --surface: #16161a; --line: #26262c; --text: #ececee; --muted: #a4a4ad; --faint: #6f6f79;
+  --accent: #e2b04a;
+  --r-s: 6px; --r-m: 10px; --r-l: 14px;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.65 -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Pretendard", "Noto Sans KR", sans-serif; -webkit-font-smoothing: antialiased; word-break: keep-all; }
+main { max-width: 1120px; margin: 0 auto; padding: 56px 28px 96px; }
+h1, h2, h3, p, dl, dd, ol { margin: 0; }
+a { color: inherit; }
+a:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: var(--r-s); }
+
+.top h1 { font-size: 30px; line-height: 1.25; font-weight: 650; letter-spacing: -0.025em; }
+.top .lede { margin-top: 12px; max-width: 62ch; color: var(--muted); }
+
+.set { margin-top: 32px; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(4, 1fr); border: 1px solid var(--line); border-radius: var(--r-l); background: var(--surface); box-shadow: 0 1px 0 rgba(255,255,255,.03) inset, 0 12px 32px -18px rgba(0,0,0,.7); }
+.set li { padding: 16px 18px 18px; border-left: 1px solid var(--line); }
+.set li:first-child { border-left: 0; }
+.set .beat { font-size: 12px; letter-spacing: .04em; color: var(--faint); }
+.set .pick { margin-top: 4px; font-weight: 600; letter-spacing: -0.01em; }
+.set .why { margin-top: 2px; font-size: 13px; line-height: 1.5; color: var(--muted); }
+.set-cap { margin-top: 10px; font-size: 13px; color: var(--faint); }
+
+section { margin-top: 72px; }
+.sec { display: grid; grid-template-columns: auto 1fr; column-gap: 14px; align-items: baseline; padding-bottom: 16px; border-bottom: 1px solid var(--line); }
+.sec .num { font-variant-numeric: tabular-nums; font-size: 13px; color: var(--faint); }
+.sec h2 { font-size: 21px; font-weight: 650; letter-spacing: -0.02em; }
+.sec p { grid-column: 2; color: var(--muted); }
+
+.pair { margin-top: 24px; display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 24px; }
+.card { min-width: 0; }
+.shot { position: relative; display: block; aspect-ratio: 16 / 9; overflow: hidden; border-radius: var(--r-m); background: #000; box-shadow: 0 0 0 1px var(--line), 0 18px 40px -22px rgba(0,0,0,.9); }
+.shot img, .shot iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; object-fit: cover; }
+.shot img { transition: transform .32s cubic-bezier(.2,.7,.2,1); }
+.shot:hover img { transform: scale(1.025); }
+.play { position: absolute; left: 10px; bottom: 10px; display: inline-flex; align-items: center; gap: 6px; padding: 4px 9px 4px 8px; border-radius: var(--r-s); background: rgba(10,10,12,.78); font-size: 12px; font-variant-numeric: tabular-nums; }
+.body { padding: 14px 2px 0; }
+.tag { font-size: 12px; letter-spacing: .04em; color: var(--faint); }
+.is-anchor .tag { color: var(--accent); }
+.card h3 { margin-top: 2px; font-size: 17px; line-height: 1.4; font-weight: 600; letter-spacing: -0.015em; }
+dl { margin-top: 10px; display: grid; grid-template-columns: 6.5em 1fr; row-gap: 8px; column-gap: 12px; font-size: 14px; line-height: 1.6; }
+dt { color: var(--faint); }
+dd { color: #d3d3d8; }
+.src { margin-top: 10px; font-size: 12.5px; color: var(--faint); }
+.src a { text-underline-offset: 3px; }
+.src a:hover { color: var(--text); }
+
+footer { margin-top: 80px; padding-top: 20px; border-top: 1px solid var(--line); color: var(--muted); font-size: 13.5px; max-width: 70ch; }
+footer p + p { margin-top: 6px; }
+
+@media (max-width: 760px) {
+  main { padding: 36px 18px 72px; }
+  .top h1 { font-size: 25px; }
+  .set { grid-template-columns: repeat(2, 1fr); }
+  .set li:nth-child(3) { border-left: 0; }
+  .set li:nth-child(n+3) { border-top: 1px solid var(--line); }
+  section { margin-top: 56px; }
+  dl { grid-template-columns: 1fr; row-gap: 2px; }
+  dd + dt { margin-top: 8px; }
+}
+@media (prefers-reduced-motion: reduce) { .shot img { transition: none; } .shot:hover img { transform: none; } }
+</style>
+</head>
+<body>
+<main>
+  <div class="top">
+    <h1>품질 기준 장면 후보</h1>
+    <p class="lede">굴림 한 번은 전환, 대치, 굴림, 결과 네 박자로 지나갑니다. 박자마다 기준 장면을 하나 고르고 보조 장면을 하나 붙였습니다. 그림을 누르면 그 부분부터 재생됩니다.</p>
+    <ol class="set">
+      <li><p class="beat">1 전환</p><p class="pick">포켓몬 5세대</p><p class="why">덮었다가 여는 방식이 같습니다.</p></li>
+      <li><p class="beat">2 대치</p><p class="pick">젠레스 존 제로</p><p class="why">얼굴 한 장과 띠로 섭니다.</p></li>
+      <li><p class="beat">3 굴림</p><p class="pick">발더스 게이트 3</p><p class="why">주사위가 주인공인 틀입니다.</p></li>
+      <li><p class="beat">4 결과</p><p class="pick">페르소나 5</p><p class="why">낱말이 그림입니다.</p></li>
+    </ol>
+    <p class="set-cap">전투 테마를 먼저 만들 때 권하는 기준 묶음입니다.</p>
+  </div>
+    <section>
+      <header class="sec">
+        <span class="num">1</span>
+        <h2>전환</h2>
+        <p>채팅 화면을 무엇으로 덮고 어떻게 여는가</p>
+      </header>
+      <div class="pair">
+      <article class="card is-anchor">
+        <a class="shot" href="https://www.youtube.com/watch?v=zGK57JhnaqI&amp;t=310s" target="_blank" rel="noopener" data-id="zGK57JhnaqI" data-start="310">
+          <img src="https://i.ytimg.com/vi/zGK57JhnaqI/sd3.jpg" alt="포켓몬 5세대의 번개 무늬 VS 화면" loading="lazy" data-fallback="https://i.ytimg.com/vi/zGK57JhnaqI/hqdefault.jpg">
+          <span class="play"><svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M4 2.5v11l9-5.5z" fill="currentColor"/></svg><span>7:10</span></span>
+        </a>
+        <div class="body">
+          <p class="tag">기준</p>
+          <h3>포켓몬 3~5세대 전투 진입 모음</h3>
+          <dl>
+            <dt>가져올 것</dt>
+            <dd>띠와 번쩍임 같은 단순한 도형으로 화면을 완전히 덮고, 덮인 동안 장면을 바꿉니다. 5세대는 이어서 VS 띠에 상대 얼굴을 밀어 넣습니다.</dd>
+            <dt>우리 화면에서는</dt>
+            <dd>채팅 화면을 찍어 올 수 없어서 덮었다가 여는 전환만 쓸 수 있는데, 이 장면이 그 방식입니다. 흰 직선이 좌우에서 그어지는 전투 진입의 기준으로 삼습니다.</dd>
+          </dl>
+          <p class="src">LunarRay · 5분 10초 무렵부터</p>
+        </div>
+      </article>
+      <article class="card">
+        <a class="shot" href="https://www.youtube.com/watch?v=nCui7UJKGHs" target="_blank" rel="noopener" data-id="nCui7UJKGHs" data-start="0">
+          <img src="https://i.ytimg.com/vi/nCui7UJKGHs/maxresdefault.jpg" alt="빨간 면이 종이처럼 찢기는 전환" loading="lazy" data-fallback="https://i.ytimg.com/vi/nCui7UJKGHs/hqdefault.jpg">
+          <span class="play"><svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M4 2.5v11l9-5.5z" fill="currentColor"/></svg><span>0:07</span></span>
+        </a>
+        <div class="body">
+          <p class="tag">보조</p>
+          <h3>페르소나 5 종이 찢기 전환</h3>
+          <dl>
+            <dt>가져올 것</dt>
+            <dd>덮은 면을 종이처럼 찢어서 엽니다. 찢긴 가장자리의 흰 테두리가 손으로 만든 느낌을 줍니다.</dd>
+            <dt>우리 화면에서는</dt>
+            <dd>운이나 액운이 걸린 큰 승부에서 화면을 여는 동작의 후보입니다. 마스크 그림 한 장과 셰이더로 만들 수 있습니다.</dd>
+          </dl>
+          <p class="src">Vermillionaire · 크로마키용으로 다시 만든 영상으로 보입니다</p>
+        </div>
+      </article>
+      </div>
+    </section>
+    <section>
+      <header class="sec">
+        <span class="num">2</span>
+        <h2>대치</h2>
+        <p>정사각형 얼굴 한 장으로 상대를 어떻게 세우는가</p>
+      </header>
+      <div class="pair">
+      <article class="card is-anchor">
+        <a class="shot" href="https://www.youtube.com/watch?v=kSCf1HfwUsk&amp;t=95s" target="_blank" rel="noopener" data-id="kSCf1HfwUsk" data-start="95">
+          <img src="https://i.ytimg.com/vi/kSCf1HfwUsk/maxres1.jpg" alt="필름 띠 사이에 인물 얼굴을 크게 잡은 전투 인트로" loading="lazy" data-fallback="https://i.ytimg.com/vi/kSCf1HfwUsk/hqdefault.jpg">
+          <span class="play"><svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M4 2.5v11l9-5.5z" fill="currentColor"/></svg><span>6:43</span></span>
+        </a>
+        <div class="body">
+          <p class="tag">기준</p>
+          <h3>젠레스 존 제로 전투 인트로</h3>
+          <dl>
+            <dt>가져올 것</dt>
+            <dd>위아래에 필름 띠를 두르고 얼굴을 화면 가득 당겨 잡습니다. 인물 한 명과 띠만으로 긴장감이 섭니다.</dd>
+            <dt>우리 화면에서는</dt>
+            <dd>캐릭터 그림이 정사각형 프로필 한 장뿐이므로 전신 대신 눈과 얼굴을 크게 잘라 씁니다. 좌상단 상대 자리의 기준입니다.</dd>
+          </dl>
+          <p class="src">Elehayym · 1분 35초 무렵부터</p>
+        </div>
+      </article>
+      <article class="card">
+        <a class="shot" href="https://www.youtube.com/watch?v=C3ghWdcGVu0" target="_blank" rel="noopener" data-id="C3ghWdcGVu0" data-start="0">
+          <img src="https://i.ytimg.com/vi/C3ghWdcGVu0/maxres3.jpg" alt="두 격투가가 마주 선 VS 화면" loading="lazy" data-fallback="https://i.ytimg.com/vi/C3ghWdcGVu0/hqdefault.jpg">
+          <span class="play"><svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M4 2.5v11l9-5.5z" fill="currentColor"/></svg><span>0:12</span></span>
+        </a>
+        <div class="body">
+          <p class="tag">보조</p>
+          <h3>스트리트 파이터 6 VS 화면</h3>
+          <dl>
+            <dt>가져올 것</dt>
+            <dd>두 사람을 마주 보게 세우고, 어두운 배경과 한쪽에서 오는 조명으로 무게를 줍니다.</dd>
+            <dt>우리 화면에서는</dt>
+            <dd>상대는 좌상단, 나는 우하단에 놓는 구도의 참고입니다. 내 쪽 자리는 얼굴 대신 주사위가 차지합니다.</dd>
+          </dl>
+          <p class="src">Gensho Plays</p>
+        </div>
+      </article>
+      </div>
+    </section>
+    <section>
+      <header class="sec">
+        <span class="num">3</span>
+        <h2>굴림</h2>
+        <p>주사위를 어떤 틀 안에서 굴리는가</p>
+      </header>
+      <div class="pair">
+      <article class="card is-anchor">
+        <a class="shot" href="https://www.youtube.com/watch?v=hDllugHVACk" target="_blank" rel="noopener" data-id="hDllugHVACk" data-start="0">
+          <img src="https://i.ytimg.com/vi/hDllugHVACk/maxresdefault.jpg" alt="목표값 5 아래에 20면체 주사위 두 개가 놓인 판정 패널" loading="lazy" data-fallback="https://i.ytimg.com/vi/hDllugHVACk/hqdefault.jpg">
+          <span class="play"><svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M4 2.5v11l9-5.5z" fill="currentColor"/></svg><span>5:08</span></span>
+        </a>
+        <div class="body">
+          <p class="tag">기준</p>
+          <h3>발더스 게이트 3 판정 패널</h3>
+          <dl>
+            <dt>가져올 것</dt>
+            <dd>장식 테두리 안에 목표값, 주사위, 결과 낱말 세 가지만 둡니다. 유리한 굴림에서는 주사위가 두 개 나옵니다.</dd>
+            <dt>우리 화면에서는</dt>
+            <dd>목표값 자리에 상대의 눈이 들어갑니다. 운이 걸리면 내 쪽에 주사위가 하나 더 나오는 규칙과 그대로 맞고, 기존 3D 판을 이 틀 안에 넣으면 됩니다.</dd>
+          </dl>
+          <p class="src">ThisIsSyd · <a href="https://www.youtube.com/watch?v=Z5RfR0ZSlWA" target="_blank" rel="noopener">대성공 연출 6초</a> · <a href="https://www.youtube.com/watch?v=t_2x08aZQH8" target="_blank" rel="noopener">대실패 연출 8초</a></p>
+        </div>
+      </article>
+      <article class="card">
+        <a class="shot" href="https://www.youtube.com/watch?v=AGZr0F4yGQk" target="_blank" rel="noopener" data-id="AGZr0F4yGQk" data-start="0">
+          <img src="https://i.ytimg.com/vi/AGZr0F4yGQk/maxres3.jpg" alt="주사위 두 개와 CHECK FAILURE 낱말이 뜬 판정 결과" loading="lazy" data-fallback="https://i.ytimg.com/vi/AGZr0F4yGQk/hqdefault.jpg">
+          <span class="play"><svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M4 2.5v11l9-5.5z" fill="currentColor"/></svg><span>0:32</span></span>
+        </a>
+        <div class="body">
+          <p class="tag">보조</p>
+          <h3>디스코 엘리시움 판정</h3>
+          <dl>
+            <dt>가져올 것</dt>
+            <dd>굴리기 전에 &quot;Even 58%&quot;처럼 승산을 낱말과 숫자로 알려 주고, 결과는 주사위 두 개와 짧은 낱말로 끝냅니다.</dd>
+            <dt>우리 화면에서는</dt>
+            <dd>굴리기 버튼 옆에 &quot;반반 54%&quot; 같은 예고를 붙일지 정할 때의 참고입니다. 실패 화면도 성공만큼 공들인다는 기준이기도 합니다.</dd>
+          </dl>
+          <p class="src">MondainaiMonde</p>
+        </div>
+      </article>
+      </div>
+    </section>
+    <section>
+      <header class="sec">
+        <span class="num">4</span>
+        <h2>결과</h2>
+        <p>여섯 낱말을 어떻게 보여 주는가</p>
+      </header>
+      <div class="pair">
+      <article class="card is-anchor">
+        <a class="shot" href="https://www.youtube.com/watch?v=sDkdZpQguBM" target="_blank" rel="noopener" data-id="sDkdZpQguBM" data-start="0">
+          <img src="https://i.ytimg.com/vi/sDkdZpQguBM/maxres1.jpg" alt="인물 컷과 손글씨 낱말로 채운 총공격 마무리 화면" loading="lazy" data-fallback="https://i.ytimg.com/vi/sDkdZpQguBM/hqdefault.jpg">
+          <span class="play"><svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M4 2.5v11l9-5.5z" fill="currentColor"/></svg><span>1:56</span></span>
+        </a>
+        <div class="body">
+          <p class="tag">기준</p>
+          <h3>페르소나 5 총공격 마무리 화면</h3>
+          <dl>
+            <dt>가져올 것</dt>
+            <dd>인물 한 컷, 색 두세 가지, 손으로 그린 낱말 하나로 화면을 채웁니다. 낱말이 글꼴이 아니라 그림입니다.</dd>
+            <dt>우리 화면에서는</dt>
+            <dd>대성공부터 대실패까지 여섯 낱말을 SVG 레터링으로 따로 그리는 근거입니다. 지난 시안이 값싸 보인 가장 큰 이유가 이 부분이었습니다.</dd>
+          </dl>
+          <p class="src">XCV · 줄거리 누설이 있습니다</p>
+        </div>
+      </article>
+      <article class="card">
+        <a class="shot" href="https://www.youtube.com/watch?v=S3kUbN_zaLw" target="_blank" rel="noopener" data-id="S3kUbN_zaLw" data-start="0">
+          <img src="https://i.ytimg.com/vi/S3kUbN_zaLw/maxres2.jpg" alt="카드 다섯 장과 불꽃이 붙은 점수판" loading="lazy" data-fallback="https://i.ytimg.com/vi/S3kUbN_zaLw/hqdefault.jpg">
+          <span class="play"><svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M4 2.5v11l9-5.5z" fill="currentColor"/></svg><span>0:46</span></span>
+        </a>
+        <div class="body">
+          <p class="tag">보조</p>
+          <h3>발라트로 점수 계산</h3>
+          <dl>
+            <dt>가져올 것</dt>
+            <dd>점수가 오를 때마다 숫자가 튀고, 큰 점수에는 불꽃이 붙습니다. 계산 과정이 곧 연출입니다.</dd>
+            <dt>우리 화면에서는</dt>
+            <dd>눈 차이를 하나씩 세어 올리다가 8에 닿는 순간 대성공으로 바뀌는 장면에 씁니다.</dd>
+          </dl>
+          <p class="src">유튜브 채널 John Wick</p>
+        </div>
+      </article>
+      </div>
+    </section>
+    <section>
+      <header class="sec">
+        <span class="num">5</span>
+        <h2>로맨스</h2>
+        <p>같은 뼈대를 로맨스 테마에서는 어떻게 바꾸는가</p>
+      </header>
+      <div class="pair">
+      <article class="card is-anchor">
+        <a class="shot" href="https://www.youtube.com/watch?v=H4IS-tXkXtU" target="_blank" rel="noopener" data-id="H4IS-tXkXtU" data-start="0">
+          <img src="https://i.ytimg.com/vi/H4IS-tXkXtU/maxresdefault.jpg" alt="장면 위에 얹힌 세로쓰기 승패 판정 카드" loading="lazy" data-fallback="https://i.ytimg.com/vi/H4IS-tXkXtU/hqdefault.jpg">
+          <span class="play"><svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M4 2.5v11l9-5.5z" fill="currentColor"/></svg><span>9:36</span></span>
+        </a>
+        <div class="body">
+          <p class="tag">기준</p>
+          <h3>카구야 님은 고백받고 싶어 「오늘의 승패」</h3>
+          <dl>
+            <dt>가져올 것</dt>
+            <dd>장면 위에 세로쓰기 판정 카드 한 장이 얹혀 그날의 승패를 선언합니다.</dd>
+            <dt>우리 화면에서는</dt>
+            <dd>연애를 승부로 읽는 작품이라 맞굴림과 구조가 같습니다. 로맨스 테마에서는 결과 낱말 자리에 이 카드를 놓습니다.</dd>
+          </dl>
+          <p class="src">Dandy Penguin</p>
+        </div>
+      </article>
+      <article class="card">
+        <a class="shot" href="https://www.youtube.com/watch?v=FrK4xPy4ahg" target="_blank" rel="noopener" data-id="FrK4xPy4ahg" data-start="0">
+          <img src="https://i.ytimg.com/vi/FrK4xPy4ahg/maxresdefault.jpg" alt="인물 옆으로 손그림 잎이 날리는 예고편 화면" loading="lazy" data-fallback="https://i.ytimg.com/vi/FrK4xPy4ahg/hqdefault.jpg">
+          <span class="play"><svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M4 2.5v11l9-5.5z" fill="currentColor"/></svg><span>2:34</span></span>
+        </a>
+        <div class="body">
+          <p class="tag">보조</p>
+          <h3>하트스토퍼 예고편의 낙서 잎</h3>
+          <dl>
+            <dt>가져올 것</dt>
+            <dd>실사 화면 위로 손으로 그린 잎이 날립니다. 선 몇 개로 설레는 마음을 보여 줍니다.</dd>
+            <dt>우리 화면에서는</dt>
+            <dd>로맨스 진입 전환에서 꽃잎이나 하트를 SVG 선으로 날리는 방식의 참고입니다. 그림 파일 없이 만들 수 있습니다.</dd>
+          </dl>
+          <p class="src">Netflix</p>
+        </div>
+      </article>
+      </div>
+    </section>
+  <footer>
+    <p>장면은 영상 제목과 미리보기 프레임 서너 장으로 확인했습니다. 재생해서 타이밍을 재는 일은 아직 하지 않았습니다.</p>
+    <p>구도, 요소의 수, 타이밍만 참고합니다. 게임과 애니메이션의 그림, 글꼴, 소리는 익스텐션에 넣지 않습니다.</p>
+  </footer>
+</main>
+<script>
+document.querySelectorAll('.shot img').forEach(function (img) {
+  img.addEventListener('error', function () {
+    if (img.dataset.fallback && img.src !== img.dataset.fallback) img.src = img.dataset.fallback;
+  });
+});
+if (location.protocol === 'http:' || location.protocol === 'https:') {
+  document.querySelectorAll('.shot').forEach(function (a) {
+    a.addEventListener('click', function (e) {
+      if (e.metaKey || e.ctrlKey || e.shiftKey) return;
+      e.preventDefault();
+      var f = document.createElement('iframe');
+      f.src = 'https://www.youtube-nocookie.com/embed/' + a.dataset.id + '?autoplay=1&rel=0&start=' + (a.dataset.start || 0);
+      f.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen';
+      f.referrerPolicy = 'strict-origin-when-cross-origin';
+      f.title = a.querySelector('img').alt;
+      a.replaceChildren(f);
+    }, { once: true });
+  });
+}
+</script>
+</body>
+</html>

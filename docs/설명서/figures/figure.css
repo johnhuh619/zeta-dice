@@ -1,0 +1,64 @@
+/* 설명서 그림의 공용 모양. 모든 그림이 같은 글꼴, 색, 여백을 씁니다.
+   png는 scripts/docs-figures.mjs가 폭 1200px, 2배 해상도로 찍습니다. */
+:root {
+  --me: #9a80ff;        /* 나, 보라 */
+  --me-deep: #6b4fe0;
+  --me-wash: #f1edff;
+  --foe: #a9b0c2;       /* 상대, 은빛 */
+  --foe-deep: #6c7385;
+  --foe-wash: #eef0f4;
+  --gold: #d9a63a;      /* 운, 대성공 */
+  --gold-deep: #a87a17;
+  --gold-wash: #fbf3e0;
+  --teal: #2fa894;      /* 기회 */
+  --teal-wash: #e3f5f1;
+  --red: #d2475f;       /* 액운, 대실패 */
+  --red-wash: #fbe9ec;
+  --ink: #1f2330;
+  --ink-2: #474d5c;
+  --ink-3: #6e7483;
+  --mute: #c9ccd4;
+  --line: #e2e4ea;
+  --wash: #f5f6f8;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { background: #fff; }
+body {
+  font-family: "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif;
+  color: var(--ink);
+  font-size: 16px;
+  line-height: 1.5;
+  word-break: keep-all;
+  overflow-wrap: break-word;
+  -webkit-font-smoothing: antialiased;
+}
+.figure { width: 1200px; padding: 40px 52px 32px; background: #fff; position: relative; }
+.fig-title { font-size: 28px; font-weight: 800; letter-spacing: -0.01em; line-height: 1.3; }
+.fig-sub { font-size: 17px; color: var(--ink-2); margin-top: 6px; }
+.fig-body { margin-top: 26px; position: relative; }
+.fig-note { font-size: 14px; color: var(--ink-3); margin-top: 24px; padding-top: 12px; border-top: 1px solid var(--line); line-height: 1.55; }
+.fig-note p + p { margin-top: 3px; }
+.fig-note b { color: var(--ink-2); font-weight: 700; }
+
+/* 누가 맡는지 보여 주는 작은 표 */
+.chip { display: inline-flex; align-items: center; gap: 6px; font-size: 15px; font-weight: 700; line-height: 1; padding: 6px 11px; border-radius: 999px; white-space: nowrap; }
+.chip.me { background: var(--me-wash); color: var(--me-deep); box-shadow: inset 0 0 0 1.5px var(--me); }
+.chip.foe { background: var(--foe-wash); color: var(--foe-deep); box-shadow: inset 0 0 0 1.5px var(--foe); }
+.chip.dice { background: var(--ink); color: #fff; }
+.chip.gold { background: var(--gold-wash); color: var(--gold-deep); box-shadow: inset 0 0 0 1.5px var(--gold); }
+.chip.red { background: var(--red-wash); color: var(--red); box-shadow: inset 0 0 0 1.5px var(--red); }
+.chip.teal { background: var(--teal-wash); color: var(--teal); box-shadow: inset 0 0 0 1.5px var(--teal); }
+.chip.plain { background: var(--wash); color: var(--ink-2); box-shadow: inset 0 0 0 1px var(--line); }
+
+/* 범례 */
+.legend { display: flex; flex-wrap: wrap; gap: 8px 22px; font-size: 15px; color: var(--ink-2); }
+.legend .key { display: inline-flex; align-items: center; gap: 8px; }
+.legend .sw { width: 18px; height: 12px; border-radius: 3px; display: inline-block; }
+
+.num { font-variant-numeric: tabular-nums; }
+.muted { color: var(--ink-3); }
+.strong { font-weight: 800; }
+
+/* 화살표를 그리는 SVG 겹침 */
+svg.arrows { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
+

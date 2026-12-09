@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>인카운터 판단 규칙의 결과</title>
+<link rel="stylesheet" href="figure.css">
+<!--
+  출처: data/encounter.json의 source.
+  - 처음 규칙: docs/research/2026-12-09-인카운터-판단-규칙-문헌.md 4절 표("지금 익스텐션의 규칙" 열, 14·5·7·22·3).
+    docs/검증-기록/자료/2026-12-09-jev-linguistic-probe.json의 old 점수에 첫 인카운터 커밋 875d7de의 문턱(q1 0.8 이상, 종류 질문 0.5 이상)을 적용해 같은 수를 다시 얻었습니다.
+  - 지금의 판단 모델: 같은 문서 8절 결과 표, docs/검증-기록/자료/2026-12-09-jev-rule-probe.json의 judged.
+  - 기본 규칙: docs/plans/2026-12-09-인카운터-기본-규칙-계획.md 4절 표, docs/검증-기록/자료/2026-12-09-local-rule-probe.json의 table.
+  - README.md 인카운터 절: 승부처와 애매 19개 가운데 판단 모델 16, 기본 규칙 14. 아님 11개 둘 다 0. 실랑이 34개에서 2, 1. 추격 22개는 판단 모델이 모두 위기, 기본 규칙 2.
+-->
+<style>
+  .grid { display: grid; grid-template-columns: 250px 1fr; column-gap: 20px; }
+  .grp { border-top: 1px solid var(--line); padding: 12px 0 12px; }
+  .grp:last-child { border-bottom: 1px solid var(--line); }
+  .gl .t { font-size: 18px; font-weight: 800; }
+  .gl .t .n { font-weight: 700; color: var(--ink-3); font-size: 15px; margin-left: 4px; }
+  .gl .s { font-size: 14px; color: var(--ink-3); line-height: 1.4; }
+  .want { display: inline-block; font-size: 14px; font-weight: 700; border-radius: 6px; padding: 1px 8px; margin-top: 5px; }
+  .want.many { background: var(--wash); color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink-3); }
+  .want.few { background: var(--wash); color: var(--ink-2); box-shadow: inset 0 0 0 1px var(--line); }
+  .want.crisis { background: var(--red-wash); color: var(--red); }
+  .bars { display: flex; flex-direction: column; gap: 5px; justify-content: center; }
+  .br { display: grid; grid-template-columns: 1fr; position: relative; height: 24px; }
+  .track { position: absolute; left: 0; top: 0; bottom: 0; background: var(--wash); border-radius: 4px; }
+  .fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 4px; }
+  .val { position: absolute; top: 0; line-height: 24px; font-size: 15px; font-weight: 800; white-space: nowrap; }
+  .val small { font-weight: 400; color: var(--ink-3); font-size: 14px; margin-left: 6px; }
+  .flag { position: absolute; top: 0; line-height: 24px; font-size: 14px; font-weight: 700; color: var(--red); white-space: nowrap; }
+  .legend { margin-bottom: 14px; }
+  .legend .desc { color: var(--ink-3); font-size: 14px; }
+  .summary { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 16px; }
+  .summary div { border-radius: 10px; background: var(--wash); padding: 10px 14px; font-size: 15px; color: var(--ink-2); line-height: 1.45; }
+  .summary b { color: var(--ink); font-size: 22px; display: block; }
+</style>
+</head>
+<body>
+<div class="figure">
+  <div class="fig-title">인카운터 판단 규칙: 처음 규칙은 승부처가 아닌 답변에도 떴습니다</div>
+  <div class="fig-sub">저장해 둔 캐릭터 답변 86개에 세 규칙을 돌려, 각 묶음에서 인카운터를 띄운 답변의 수를 셌습니다.</div>
+  <div class="fig-body">
+    <div class="legend" id="legend"></div>
+    <div id="rows"></div>
+    <div class="summary" id="summary"></div>
+  </div>
+  <div class="fig-note" id="notes"></div>
+</div>
+<script type="module">
+import { loadJSON, h, ready, fail } from './fig.js';
+try {
+  const d = await loadJSON('encounter.json');
+  // 제품의 색(청록은 기회)과 섞이지 않게 회색 셋으로 가릅니다. 기본 규칙은 빗금입니다.
+  const colors = { old: 'var(--mute)', jev: 'var(--ink-2)', local: 'repeating-linear-gradient(135deg, #474d5c 0 5px, #9aa0ad 5px 9px)' };
+  const legend = document.getElementById('legend');
+  for (const r of d.rules) legend.append(h('span', { class: 'key' }, h('span', { class: 'sw', style: 'background:' + colors[r.key] }), h('span', {}, h('b', {}, r.label), ' ', h('span', { class: 'desc' }, r.desc))));
+  const rows = document.getElementById('rows');
+  const wantText = { many: '많이 띄울수록 맞음', few: '적게 띄울수록 맞음', crisis: '위기(판단 모델만 가림)' };
+  const barW = 1096 - 250 - 20 - 230;
+  for (const g of d.groups) {
+    const bars = h('div', { class: 'bars' });
+    for (const r of d.rules) {
+      const v = r.raised[g.key];
+      const w = barW * v / g.n;
+      const detail = r.detail && r.detail[g.key];
+      const br = h('div', { class: 'br' },
+        h('div', { class: 'track', style: 'width:' + barW + 'px' }),
+        h('div', { class: 'fill', style: 'width:' + w + 'px;background:' + colors[r.key] }),
+        h('div', { class: 'val num', style: 'left:' + (barW + 10) + 'px' }, v + '/' + g.n, detail ? h('small', {}, detail) : null));
+      if (r.key === 'old' && g.key === 'N') br.append(h('div', { class: 'flag', style: 'left:' + (w + 8) + 'px' }, '승부처가 아닌데 7개를 띄움'));
+      if (r.key === 'local' && g.key === 'chase') br.append(h('div', { class: 'flag', style: 'left:' + (w + 8) + 'px;color:var(--ink-3)' }, '기본 규칙은 위기를 가리지 않음'));
+      bars.append(br);
+    }
+    rows.append(h('div', { class: 'grp grid' },
+      h('div', { class: 'gl' }, h('div', { class: 't' }, g.label, h('span', { class: 'n num' }, g.n + '개')), h('div', { class: 's' }, g.sub), h('span', { class: 'want ' + g.want }, wantText[g.want])),
+      bars));
+  }
+  const s = document.getElementById('summary');
+  const sum = (r, keys) => keys.reduce((a, k) => a + r.raised[k], 0);
+  for (const r of d.rules) {
+    const edge = { old: 'var(--mute)', jev: 'var(--ink-2)', local: '#8a90a0' }[r.key];
+    s.append(h('div', { style: 'box-shadow: inset 5px 0 0 ' + edge },
+      h('b', { class: 'num' }, sum(r, ['Y', 'B']) + '/19 · ' + sum(r, ['N', 'figure']) + '/45'),
+      r.label.replace(/ \(.*\)/, '') + ': 승부처와 애매 19개 가운데 띄운 수 · 아님과 실랑이 45개 가운데 잘못 띄운 수'));
+  }
+  const notes = document.getElementById('notes');
+  for (const c of d.caveats) notes.append(h('p', {}, c));
+  notes.append(h('p', {}, '출처: ' + d.source.join(', ') + '.'));
+  await ready();
+} catch (e) { fail(e); }
+</script>
+</body>
+</html>
+

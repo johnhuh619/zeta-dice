@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>제타 공식 플러그인 열여덟 개의 채택률</title>
+<link rel="stylesheet" href="figure.css">
+<!--
+  출처: docs/검증-기록/자료/바깥/zeta-cohort-review/official-plugins.md "일반 플러그인" 표와 "표본 요약".
+  숫자는 data/plugins.json에 그대로 옮겼습니다. 막대 길이는 플롯 수를 표본 크기(250, 490)로 나눈 값이고, 글자의 %는 원자료의 반올림 값입니다.
+  "특정 작품 전용으로 보이는 플러그인"(플롯 한두 개) 다섯은 넣지 않았습니다.
+-->
+<style>
+  .rows { margin-top: 18px; }
+  .row { display: grid; grid-template-columns: 168px 1fr; align-items: center; column-gap: 14px; padding: 5px 10px; border-radius: 8px; }
+  .row + .row { margin-top: 2px; }
+  .name { font-size: 16px; font-weight: 700; text-align: right; }
+  .name small { display: block; font-size: 14px; font-weight: 400; color: var(--ink-3); }
+  .track { position: relative; height: 34px; }
+  .b1, .b2 { position: absolute; left: 0; border-radius: 0 4px 4px 0; }
+  .b1 { top: 2px; height: 18px; background: var(--ink-2); }
+  .b2 { top: 23px; height: 9px; background: var(--mute); }
+  .l1, .l2 { position: absolute; white-space: nowrap; font-size: 14px; }
+  .l1 { top: 0; font-weight: 700; line-height: 22px; }
+  .l2 { top: 19px; color: var(--ink-3); line-height: 17px; }
+  .row.hl { background: var(--red-wash); box-shadow: inset 4px 0 0 var(--red); }
+  .row.hl .name { color: var(--red); }
+  .axis { display: grid; grid-template-columns: 168px 1fr; column-gap: 14px; padding: 0 10px; margin-top: 6px; }
+  .ticks { position: relative; height: 22px; border-top: 1.5px solid var(--ink-2); }
+  .ticks span { position: absolute; top: 4px; transform: translateX(-50%); font-size: 14px; color: var(--ink-3); }
+  .callout { position: absolute; font-size: 15px; line-height: 1.45; color: var(--ink); background: #fff; border: 1.5px solid var(--red); border-radius: 10px; padding: 10px 14px; width: 330px; }
+  .callout b { color: var(--red); }
+  .summary { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 16px; }
+  .summary div { background: var(--wash); border-radius: 10px; padding: 12px 16px; font-size: 15px; color: var(--ink-2); }
+  .summary b { color: var(--ink); }
+</style>
+</head>
+<body>
+<div class="figure">
+  <div class="fig-title">제타 공식 플러그인의 채택률: 주사위는 인기 플롯 250개 가운데 0개</div>
+  <div class="fig-sub">크리에이터가 플롯에 켠 비율입니다. 진한 막대는 인기 순위 표본(250개), 옅은 막대는 검색 표본(490개)입니다.</div>
+  <div class="fig-body">
+    <div class="legend">
+      <span class="key"><span class="sw" style="background:var(--ink-2)"></span>인기 순위 표본 250개 (일간, 주간, 월간, 실시간 순위)</span>
+      <span class="key"><span class="sw" style="background:var(--mute);height:8px"></span>검색 표본 490개 (장르 검색어 열 개의 상위 50개씩)</span>
+    </div>
+    <div class="rows" id="rows"></div>
+    <div class="axis"><div></div><div class="ticks" id="ticks"></div></div>
+    <div class="summary" id="summary"></div>
+  </div>
+  <div class="fig-note">
+    <p>검색 표본에는 "TRPG"와 "주사위" 검색어가 들어 있어 주사위의 비율(7%)이 높게 나옵니다. 모든 플러그인은 크리에이터가 플롯 제작 화면에서 켠 플롯에서만 나옵니다.</p>
+    <p>출처: docs/검증-기록/자료/바깥/zeta-cohort-review/official-plugins.md (2026-12-09, 제타 고객센터 공지 285건과 공개 플롯 API의 plugins 항목). 플롯 한두 개에만 켜진 작품 전용 플러그인 다섯은 뺐습니다.</p>
+  </div>
+</div>
+<script type="module">
+import { loadJSON, h, ready, fail } from './fig.js';
+try {
+  const d = await loadJSON('plugins.json');
+  const rows = document.getElementById('rows');
+  const max = 70; // %
+  const trackW = 1096 - 20 - 168 - 14;
+  const x = (p) => trackW * p / max;
+  let diceRow = null;
+  for (const p of d.plugins) {
+    const pp = 100 * p.popular / d.samples.popular.n, sp = 100 * p.search / d.samples.search.n;
+    // 두 값의 글자는 두 막대 가운데 긴 쪽 끝에 위아래로 둡니다.
+    const lx = Math.max(x(pp), x(sp)) + 8;
+    const row = h('div', { class: 'row' + (p.id === 'dice' ? ' hl' : '') },
+      h('div', { class: 'name' }, p.name),
+      h('div', { class: 'track' },
+        h('div', { class: 'b1', style: 'width:' + x(pp) + 'px' }),
+        h('div', { class: 'b2', style: 'width:' + x(sp) + 'px' }),
+        h('div', { class: 'l1 num', style: 'top:-3px;left:' + lx + 'px' + (p.id === 'dice' ? ';color:var(--red)' : '') }, '인기 ' + p.popular + '개 · ' + p.popularPct + '%'),
+        h('div', { class: 'l2 num', style: 'top:21px;left:' + lx + 'px' }, '검색 ' + p.search + '개 · ' + p.searchPct + '%'),
+      ));
+    if (p.id === 'dice') diceRow = row;
+    rows.append(row);
+  }
+  const ticks = document.getElementById('ticks');
+  for (let t = 0; t <= max; t += 10) ticks.append(h('span', { class: 'num', style: 'left:' + x(t) + 'px' }, t + '%'));
+  // 주사위 설명
+  const body = document.querySelector('.fig-body');
+  const br = body.getBoundingClientRect(), rr = diceRow.getBoundingClientRect();
+  body.append(h('div', { class: 'callout', style: 'right:10px;top:' + (rr.top - br.top - 128) + 'px', html:
+    '<b>공식 주사위 (2026-08-27 출시)</b><br>d20 판정. 크리에이터가 켠 플롯에서만 나오고, 다시 굴리기는 10, 15, 20, 20피스입니다. 인기 순위 표본에서는 한 곳도 켜지 않았습니다.' }));
+  const s = document.getElementById('summary');
+  s.append(h('div', { html: '플러그인을 하나라도 켠 플롯: 인기 순위 표본 <b>' + d.anyPlugin.popular[0] + '개(' + d.anyPlugin.popular[1] + '%)</b>' }));
+  s.append(h('div', { html: '플러그인을 하나라도 켠 플롯: 검색 표본 <b>' + d.anyPlugin.search[0] + '개(' + d.anyPlugin.search[1] + '%)</b>' }));
+  await ready();
+} catch (e) { fail(e); }
+</script>
+</body>
+</html>
+
