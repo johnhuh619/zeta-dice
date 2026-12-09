@@ -454,7 +454,7 @@ describe('연출 길이 약속(holdMs)', () => {
   it('판에서 시작한 굴림은 stage-roll에 실린 길이만큼 더 기다려요. 길이가 없으면 8초예요', async () => {
     let link: StageLink = NO_STAGE;
     const waits: Record<string, boolean> = {};
-    // 실제 프레임(DiceApp.rollFromStage)처럼 눈을 뽑은 뒤 답하기 전에 그 굴림의 연출을 기다리기 시작합니다.
+    // 실제 프레임(DiceApp.roll)처럼 눈을 뽑은 뒤 답하기 전에 그 굴림의 연출을 기다리기 시작합니다.
     const requests = makeRequests();
     let next = 0;
     requests.roll.mockImplementation(async () => {
