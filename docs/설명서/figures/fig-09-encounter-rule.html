@@ -57,7 +57,7 @@ try {
   const legend = document.getElementById('legend');
   for (const r of d.rules) legend.append(h('span', { class: 'key' }, h('span', { class: 'sw', style: 'background:' + colors[r.key] }), h('span', {}, h('b', {}, r.label), ' ', h('span', { class: 'desc' }, r.desc))));
   const rows = document.getElementById('rows');
-  const wantText = { many: '많이 띄울수록 맞음', few: '적게 띄울수록 맞음', crisis: '위기(판단 모델만 가림)' };
+  const wantText = { many: '많이 띄울수록 맞음', few: '적게 띄울수록 맞음', crisis: '위기(판단 모델만 판별)' };
   const barW = 1096 - 250 - 20 - 230;
   for (const g of d.groups) {
     const bars = h('div', { class: 'bars' });
@@ -70,7 +70,7 @@ try {
         h('div', { class: 'fill', style: 'width:' + w + 'px;background:' + colors[r.key] }),
         h('div', { class: 'val num', style: 'left:' + (barW + 10) + 'px' }, v + '/' + g.n, detail ? h('small', {}, detail) : null));
       if (r.key === 'old' && g.key === 'N') br.append(h('div', { class: 'flag', style: 'left:' + (w + 8) + 'px' }, '승부처가 아닌데 7개를 띄움'));
-      if (r.key === 'local' && g.key === 'chase') br.append(h('div', { class: 'flag', style: 'left:' + (w + 8) + 'px;color:var(--ink-3)' }, '기본 규칙은 위기를 가리지 않음'));
+      if (r.key === 'local' && g.key === 'chase') br.append(h('div', { class: 'flag', style: 'left:' + (w + 8) + 'px;color:var(--ink-3)' }, '기본 규칙은 위기 판별 제외'));
       bars.append(br);
     }
     rows.append(h('div', { class: 'grp grid' },
