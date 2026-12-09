@@ -64,6 +64,8 @@ const WIDTHS = {
 };
 // 새 쪽에서 시작하는 장. 나머지 장은 빈 쪽이 생기지 않게 앞 장에 이어 붙입니다.
 const BREAKS = [1, 2];
+// 차례 머리의 안내 문장. 찍은 PDF에서 차례가 놓인 쪽을 찾는 표지로도 씁니다.
+const TOC_NOTE = '장마다 요지를 한두 문장으로 붙였습니다. 요지만 이어 읽어도 전체 흐름이 잡히도록 썼습니다.';
 const MARGIN = { top: '17mm', right: '18mm', bottom: '19mm', left: '18mm' };
 const FOOTER =
   '<div style="width:100%;padding:0 18mm;display:flex;justify-content:space-between;font-size:7pt;color:#8b8f9c;font-family:Apple SD Gothic Neo,sans-serif">' +
@@ -96,7 +98,7 @@ writeFileSync(
 );
 
 /** 브라우저 안에서 원고의 HTML을 인쇄용 구조로 바꾸고, 차례에 올릴 제목 목록을 돌려줍니다. */
-function shape({ cover, cols, widths, breaks }) {
+function shape({ cover, cols, widths, breaks, tocNote }) {
   const doc = document.getElementById('doc');
   const el = (tag, cls, html) => {
     const e = document.createElement(tag);
@@ -253,7 +255,7 @@ function shape({ cover, cols, widths, breaks }) {
   }
 
   // 6. 차례(새 쪽). 장과 절 아래에 그 요지 문단의 첫 문장을 안내로 붙입니다. 쪽 번호는 처음 찍은 뒤에 채웁니다.
-  const tocEl = el('section', 'toc', '<div class="glance-head"><span class="t">차례</span><span class="s">장마다 요지를 한두 문장으로 붙였습니다. 요지만 이어 읽어도 전체 흐름이 잡히도록 썼습니다.</span></div>');
+  const tocEl = el('section', 'toc', '<div class="glance-head"><span class="t">차례</span><span class="s">' + tocNote + '</span></div>');
   for (const item of toc) {
     tocEl.appendChild(
       el('div', 'toc-row l' + item.level, '<span class="n">' + item.num + '</span><span class="t">' + item.title + '</span><span class="dots"></span><span class="pg" data-pg="' + item.id + '">00</span>'),
@@ -291,14 +293,16 @@ async function squeezeShots() {
   }
 }
 
-/** 찍은 본문 PDF에서 차례의 제목마다 처음 나오는 쪽(1부터)을 찾습니다. 차례가 놓인 쪽들은 건너뜁니다. */
+/** 찍은 본문 PDF에서 차례의 제목마다 처음 나오는 쪽(1부터)을 찾습니다. 차례 머리의 안내 문장이 있는 쪽까지는 건너뜁니다. */
 function findPages(pdf, toc) {
   const script = 'import sys, json\nfrom pypdf import PdfReader\nprint(json.dumps([p.extract_text() or "" for p in PdfReader(sys.argv[1]).pages]))';
   const texts = JSON.parse(execFileSync(python, ['-c', script, pdf], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }));
   const pages = texts.map((t) => t.replace(/\s+/g, ''));
   const squash = (s) => s.replace(/\s+/g, '');
-  // 마지막 제목이 처음 나오는 쪽이 차례가 끝나는 쪽입니다(차례가 본문보다 앞에 있으므로).
-  let from = pages.findIndex((p) => p.includes(squash(toc[toc.length - 1].title))) + 1;
+  // 차례는 안내 문장(TOC_NOTE)으로 시작하는 쪽에 있고, 1장은 그다음 쪽부터 시작합니다.
+  const tocAt = pages.findIndex((p) => p.includes(squash(TOC_NOTE)));
+  if (tocAt < 0) throw new Error('차례 쪽을 찾지 못했습니다');
+  let from = tocAt + 1;
   const found = {};
   for (const item of toc) {
     const key = squash(item.title);
@@ -344,7 +348,7 @@ const browser = await chromium.launch({ args: ['--allow-file-access-from-files']
 try {
   const page = await browser.newPage();
   await page.goto(pathToFileURL(htmlPath).href, { waitUntil: 'load' });
-  const toc = await page.evaluate(shape, { cover: COVER, cols: COLS, widths: WIDTHS, breaks: BREAKS });
+  const toc = await page.evaluate(shape, { cover: COVER, cols: COLS, widths: WIDTHS, breaks: BREAKS, tocNote: TOC_NOTE });
   await page.evaluate(() => Promise.all([...document.images].map((img) => (img.complete ? null : new Promise((r) => (img.onload = img.onerror = r))))));
   if (!process.env.LOSSLESS) await page.evaluate(squeezeShots);
   await page.evaluate(() => document.fonts.ready);
