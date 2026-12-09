@@ -42,7 +42,7 @@ export function toStageRoll(pending: PendingRoll): StageRoll {
 }
 
 /** 다음 굴림에 굴릴 주사위의 주인을 faces 순서대로(상대가 먼저). */
-export function lineupFor(bet: boolean, cursed: boolean): DieSide[] {
+function lineupFor(bet: boolean, cursed: boolean): DieSide[] {
   const count = diceCount(pickFor(bet, cursed));
   return [...Array<DieSide>(count.foe).fill('foe'), ...Array<DieSide>(count.me).fill('me')];
 }

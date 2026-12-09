@@ -54,7 +54,7 @@ export type TableMark = 'none' | 'bet' | 'curse' | 'off';
 export interface TableRoll {
   /** 주사위마다 멈출 눈. 판 위의 주사위 수와 같아야 합니다. */
   faces: number[];
-  /** 내 쪽에서 판정에 쓰이는 주사위. 나머지는 흐리게 보이고, 12나 1이어도 터뜨리지 않습니다. */
+  /** 내 쪽에서 판정에 쓰이는 주사위. 나머지는 흐리게 보입니다. */
   chosen: number;
   /** 주사위마다의 주인(faces와 같은 길이). 없으면 모두 나입니다. 상대의 주사위는 판의 왼쪽, 내 주사위는 오른쪽에 놓입니다. */
   sides?: DieSide[];
@@ -70,9 +70,7 @@ export interface TableRoll {
 export type TableView = 'margin' | 'full';
 
 export interface TableStage {
-  /** 판 위의 주사위 수. 예전 호출을 위해 남겨 둔 것으로, 모두 내 주사위인 setLineup과 같습니다. */
-  setDice(count: 1 | 2): void;
-  /** 판 위의 주사위와 그 주인(넷까지). 굴러가는 중에 부르면 그 굴림이 끝난 뒤에 바꿉니다. setDice의 맞굴림판입니다. */
+  /** 판 위의 주사위와 그 주인(넷까지). 굴러가는 중에 부르면 그 굴림이 끝난 뒤에 바꿉니다. */
   setLineup(sides: DieSide[]): void;
   /**
    * 판의 재질, 조명, 주사위 숫자색을 테마에 맞춥니다. 그림 파일의 주소는 assetUrl(파일 이름)로 얻습니다.
@@ -90,9 +88,9 @@ export interface TableStage {
   kick(): void;
   /** 놓여 있는 주사위가 제자리에서 한 번 뜁니다. 이제 굴릴 수 있다는 신호입니다. */
   beckon(): void;
-  /** 그 눈으로 떨어뜨려 멈춥니다. 다 멎고 1과 12의 연출까지 끝나면 끝납니다. */
+  /** 그 눈으로 떨어뜨려 멈춥니다. 다 멎고 대성공과 대실패의 연출까지 끝나면 끝납니다. */
   settle(roll: TableRoll, options?: { reducedMotion?: boolean }): Promise<void>;
-  /** 굴러가는 중이면 남은 굴림을 건너뛰고 결과를 보여 줍니다. 1과 12는 끝까지 봅니다. */
+  /** 굴러가는 중이면 남은 굴림을 건너뛰고 결과를 보여 줍니다. 대성공과 대실패는 끝까지 봅니다. */
   skip(): boolean;
   /** 연출 없이 그 굴림의 눈을 보여 줍니다. */
   show(roll: TableRoll): void;
@@ -1097,11 +1095,8 @@ export function createTableStage(container: HTMLElement, callbacks: TableCallbac
     draw();
   }
 
-  return {
-    setDice(next) {
-      this.setLineup(next === 2 ? ['me', 'me'] : ['me']);
-    },
-
+  // 메서드가 서로를 부를 때 this 대신 이 이름을 씁니다. 메서드를 떼어 넘겨도 깨지지 않습니다.
+  const stage: TableStage = {
     setLineup(sides) {
       if (disposed) return;
       if (rolling) {
@@ -1188,7 +1183,7 @@ export function createTableStage(container: HTMLElement, callbacks: TableCallbac
     settle(roll, options = {}) {
       const reduced = options.reducedMotion ?? prefersReducedMotion();
       if (disposed || reduced) {
-        this.show(roll);
+        stage.show(roll);
         callbacks.onSettle?.();
         return Promise.resolve();
       }
@@ -1283,6 +1278,7 @@ export function createTableStage(container: HTMLElement, callbacks: TableCallbac
       renderer.domElement.remove();
     },
   };
+  return stage;
 }
 
 /* ---------- 판 만들기 ---------- */

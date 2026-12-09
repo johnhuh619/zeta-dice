@@ -57,7 +57,6 @@ function fakeLib() {
   const calls: string[] = [];
   const rolls: TableRoll[] = [];
   const table: TableStage = {
-    setDice: () => {},
     setLineup: (sides: DieSide[]) => void calls.push('lineup:' + sides.join(',')),
     setTheme: (theme, assetUrl) => void calls.push('theme:' + theme + ':' + assetUrl('tx-oak.webp')),
     setView: (view) => void calls.push('view:' + view),

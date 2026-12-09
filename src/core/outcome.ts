@@ -50,7 +50,7 @@ export interface RollSummary {
   tier: Tier;
 }
 
-export type SummaryInput = Pick<PendingRoll, 'face' | 'second' | 'foe' | 'foeFinal' | 'luckUsed' | 'cursed' | 'final' | 'answerId'>;
+type SummaryInput = Pick<PendingRoll, 'face' | 'second' | 'foe' | 'foeFinal' | 'luckUsed' | 'cursed' | 'final' | 'answerId'>;
 
 /** 대기 중인 판정(PendingRoll)이나 끝난 굴림의 기록(RollRecord)을 요약합니다. */
 export function summarizeRoll(roll: SummaryInput): RollSummary {

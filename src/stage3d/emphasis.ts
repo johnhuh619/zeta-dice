@@ -28,7 +28,7 @@ export const SIDE_TINT: Record<DieSide, number> = { foe: 0xdfe3ee, me: 0x9a80ff 
 /** 빛 고리가 가장 진할 때의 불투명도 */
 export const HALO_OPACITY = 0.9;
 /** 바닥에서 이만큼 떠오르면 빛 고리가 가장 옅어집니다. 높이 던진 주사위의 고리는 그림자처럼 옅게 남습니다. */
-export const HALO_FADE_HEIGHT = 3.2;
+const HALO_FADE_HEIGHT = 3.2;
 
 /**
  * 빛 고리의 세기(0~1). 쓰이지 않은 여분의 주사위는 흐리게, 떠오른 주사위는 높이만큼 옅게 둡니다.
