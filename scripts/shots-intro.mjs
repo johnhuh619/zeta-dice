@@ -106,6 +106,8 @@ try {
   /**
    * ENC가 있으면 지금 화면의 마지막 캐릭터 답변에 그 종류의 인카운터를 띄워 둡니다(판단 모델이 승부처라고 답했을 때와 같은 길).
    * 등장 연출은 쓰지 않는 것으로 적어, 굴림의 도입만 봅니다. 답변을 가리키는 값은 src/frame/encounter-watch.ts의 readTail과 같은 셈입니다.
+   * 이 규칙의 원본은 src/zeta/chat-read.ts(턴 묶기)와 readTail(가리키는 값)입니다. 브라우저 안에서 도는 코드라 그 함수를 가져오지 못해,
+   * 마지막 답변이 말풍선 하나인 가짜 제타 페이지에 맞춰 줄여 다시 씁니다.
    */
   const plantEncounter = async () => {
     if (!ENC) return;

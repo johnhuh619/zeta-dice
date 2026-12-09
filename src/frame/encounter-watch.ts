@@ -16,16 +16,8 @@ import {
 import { judgeLocal, type ReplyLine } from '../core/encounter-local';
 import { findVerdicts } from '../core/verdict';
 import type { ExtMessage, JudgeReply } from '../messages';
-import {
-  findSendButton,
-  isSavedMessageKey,
-  isUserMessage,
-  listMessageItems,
-  messageIndex,
-  messageKey,
-  messageParagraphs,
-  messageText,
-} from '../zeta/selectors';
+import { readLastCharacterTurn, readTurnLines } from '../zeta/chat-read';
+import { messageIndex, messageText } from '../zeta/selectors';
 
 /**
  * 캐릭터의 답변이 도착할 때마다 승부처인지 판단하고, 인카운터를 띄우거나 거두는 일을 맡습니다.
@@ -66,28 +58,17 @@ export type Tail =
   | { kind: 'user'; index: number; text: string }
   | { kind: 'character'; index: number; turn: TurnView };
 
-/** 화면에 있는 말풍선 가운데 가장 마지막 것이 누구의 것인지 읽습니다. */
+/**
+ * 화면에 있는 말풍선 가운데 가장 마지막 것이 누구의 것인지 읽습니다.
+ * 턴을 묶는 규칙은 zeta/chat-read.ts에 있고, 여기서는 그 턴을 가리키는 값을 만듭니다.
+ */
 export function readTail(doc: ParentNode): Tail {
-  const items = listMessageItems(doc)
-    .filter((item) => messageIndex(item) >= 0)
-    .sort((a, b) => messageIndex(a) - messageIndex(b));
-  const last = items[items.length - 1];
-  if (!last) return { kind: 'empty' };
-  if (isUserMessage(last)) return { kind: 'user', index: messageIndex(last), text: messageText(last) };
-  const group: HTMLElement[] = [];
-  let asked: HTMLElement | null = null;
-  for (let i = items.length - 1; i >= 0; i--) {
-    const item = items[i] as HTMLElement;
-    const next = group[0];
-    // 내 메시지를 만나거나, 가상 목록이 사이의 말풍선을 걷어 번호가 건너뛰면 거기까지가 한 턴입니다.
-    if (isUserMessage(item)) {
-      asked = item;
-      break;
-    }
-    if (next && messageIndex(next) - messageIndex(item) !== 1) break;
-    group.unshift(item);
-  }
+  const read = readLastCharacterTurn(doc, { skipTrailingUser: false });
+  if (read.kind === 'empty') return { kind: 'empty' };
+  if (read.kind === 'user') return { kind: 'user', index: messageIndex(read.item), text: messageText(read.item) };
+  const group = read.items;
   const first = group[0] as HTMLElement;
+  const last = group[group.length - 1] as HTMLElement;
   const text = group.map(messageText).filter(Boolean).join('\n');
   return {
     kind: 'character',
@@ -96,32 +77,9 @@ export function readTail(doc: ParentNode): Tail {
       id: String(messageIndex(first)),
       tailKey: signature(messageIndex(last), text),
       text,
-      generating: isGenerating(doc, asked),
+      generating: read.generating,
     },
   };
-}
-
-/**
- * 마지막 캐릭터 턴의 문단마다 글과 서술인지를 읽습니다. 기본 규칙이 대사만 골라 볼 때 씁니다.
- * readTail은 화면이 바뀔 때마다 불리므로, 문단을 하나하나 살피는 이 일은 판단할 때만 따로 합니다.
- */
-export function readTurnLines(doc: ParentNode, turnId: string): ReplyLine[] {
-  const items = listMessageItems(doc)
-    .filter((item) => messageIndex(item) >= Number(turnId))
-    .sort((a, b) => messageIndex(a) - messageIndex(b));
-  return items.flatMap(messageParagraphs);
-}
-
-/**
- * 답변을 받는 중인지 봅니다. 실제 제타에서 본 신호 둘을 씁니다(2026-12-09).
- *   - 받는 동안에는 전송 버튼이 비활성입니다. 다 받으면 입력창이 비어 있어도 다시 활성이 됩니다.
- *   - 받는 동안에는 방금 보낸 내 메시지의 data-key가 pending-...이고, 다 받으면 message-...로 바뀝니다.
- * 둘 가운데 하나라도 받는 중이라고 하면 기다립니다. 잘못 기다리면 묻지 않을 뿐이고, 덜 나온 글로 묻는 것보다 낫습니다.
- * 장면(scene-watch.ts)도 같은 신호로, 받는 중인 답변의 글을 판에 보내지 않습니다.
- */
-export function isGenerating(doc: ParentNode, asked: Element | null): boolean {
-  if (findSendButton(doc)?.disabled) return true;
-  return asked !== null && !isSavedMessageKey(messageKey(asked));
 }
 
 /** 말풍선의 번호와 글로 짧은 값을 만듭니다(FNV-1a). 같은 답변이면 새로고침해도 같은 값이 나옵니다. */

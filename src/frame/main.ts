@@ -4,6 +4,7 @@ import { watchRoomId } from './room-link';
 import { connectStage } from './stage-link';
 import { ENCOUNTER_ENABLED_KEY, encounterEnabled } from './encounter-watch';
 import { ENABLED_KEY, loadEnabled, loadValue, watchStorage } from './storage';
+import { OBSERVED_ATTRIBUTES } from '../zeta/selectors';
 
 /**
  * 채팅 프레임(https://frame.pingpong.ai/v1/index.html)에서 도는 콘텐츠 스크립트의 시작점입니다.
@@ -45,7 +46,7 @@ function boot(): void {
     subtree: true,
     childList: true,
     attributes: true,
-    attributeFilter: ['data-key', 'data-index', 'disabled', 'readonly'],
+    attributeFilter: [...OBSERVED_ATTRIBUTES],
   });
 
   watchStorage((key, value) => {

@@ -15,7 +15,8 @@ const harnessCss = readFileSync('harness/harness.css', 'utf8');
 const outerPage = '<!doctype html><html><head><meta charset="utf-8"><style>html,body{margin:0;height:100%;background:#000}iframe{border:0;display:block;margin:0 auto;width:min(100%,480px);height:100%}</style></head><body><iframe src="https://frame.pingpong.ai/v1/index.html#run=1&host=zeta-ai.io"></iframe></body></html>';
 const framePage = '<!doctype html><html lang="ko"><head><meta charset="utf-8"><style>' + harnessCss + '</style></head><body><script>window.__harnessChrome = { currentRoom: () => "", setRoom() {}, resetStorage() {}, dump: () => ({}) };</script><script>' + fakeZeta.replace(/<\/script/g, '<\\/script') + '</script></body></html>';
 /**
- * 프레임에 지금 있는 마지막 캐릭터 답변을 가리키는 값을 읽습니다. src/frame/encounter-watch.ts의 readTail과 같은 방식입니다.
+ * 프레임에 지금 있는 마지막 캐릭터 답변을 가리키는 값을 읽습니다. src/frame/encounter-watch.ts의 readTail과 같은 셈입니다.
+ * 이 규칙의 원본은 src/zeta/chat-read.ts(턴 묶기)와 readTail(가리키는 값)입니다. 브라우저 안에서 도는 코드라 그 함수를 가져오지 못해 줄여 다시 씁니다.
  * 가짜 제타 페이지의 마지막 답변은 말풍선 하나(25번)라서, 그 말풍선의 문단 글로 해시를 만듭니다.
  */
 async function lastReply(page) {

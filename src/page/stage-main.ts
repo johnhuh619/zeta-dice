@@ -1,5 +1,6 @@
 import type { StageState } from '../contract/stage-dto';
 import type { ExtMessage, PlayReply, StageReady } from '../messages';
+import { ZETA } from '../zeta/selectors';
 import { EncounterFx } from './encounter-fx';
 import { StageController, type Send } from './stage-controller';
 import { layoutFor, type StageLayout } from './stage-layout';
@@ -23,8 +24,6 @@ const SOUND_KEY = 'stage-sound';
 const ROLLED_KEY = 'stage-rolled';
 /** 팝업의 "여백의 주사위 판" 스위치. 끄면 판을 걷고, 프레임이 패널 안에서 굴립니다. */
 const STAGE_KEY = 'stage-enabled';
-/** 제타의 채팅 칸은 이 주소의 iframe입니다. 그 오른쪽이 우리가 쓰는 여백입니다. */
-const CHAT_FRAME = 'iframe[src*="frame.pingpong.ai"]';
 
 /** 테마 그림(dist/themes/)의 주소. 익스텐션 안의 파일이라 바깥으로 나가는 요청이 없습니다(manifest.json의 web_accessible_resources). */
 const themeUrl = (file: string) => chrome.runtime.getURL('themes/' + file);
@@ -76,7 +75,7 @@ export function startStage(doc: Document = document): StageHandle {
 
   function measure(): StageLayout | null {
     if (!settingsLoaded || !stageOn) return null;
-    const rect = doc.querySelector(CHAT_FRAME)?.getBoundingClientRect();
+    const rect = doc.querySelector(ZETA.chatFrame)?.getBoundingClientRect();
     const chatRight = rect && rect.width > 0 ? rect.right : null;
     return layoutFor({ width: win.innerWidth, height: win.innerHeight }, chatRight);
   }

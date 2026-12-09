@@ -2,7 +2,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { emptyEncounter, type EncounterState, type EncounterStatus, type JudgeScores } from '../src/core/encounter';
 import { VERDICT_FAIL } from '../src/core/dice-table';
-import { EncounterWatch, SETTLE_MS, judgeTurn, readTail, readTurnLines } from '../src/frame/encounter-watch';
+import { EncounterWatch, SETTLE_MS, judgeTurn, readTail } from '../src/frame/encounter-watch';
+import { readTurnLines } from '../src/zeta/chat-read';
 import type { JudgeReply } from '../src/messages';
 import { isUserMessage } from '../src/zeta/selectors';
 import { loadSnapshot } from './dom-fixture';
