@@ -1,4 +1,4 @@
-import type { StageState } from '../core/stage-state';
+import type { StageState } from '../contract/stage-dto';
 import type { ExtMessage, PlayReply, StageReady } from '../messages';
 import { EncounterFx } from './encounter-fx';
 import { StageController, type Send } from './stage-controller';

@@ -1,4 +1,4 @@
-import type { EncounterKind } from './encounter';
+import type { EncounterKind } from './encounter-kinds';
 
 /**
  * 인카운터 종류의 색을 한곳에 둡니다. 등장 연출(src/page/encounter-fx.ts), 판 위의 명판과 전환 띠(src/page/stage-styles.ts),

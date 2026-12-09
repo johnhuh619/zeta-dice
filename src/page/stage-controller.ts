@@ -1,5 +1,5 @@
-import type { EncounterKind } from '../core/encounter';
-import type { CanRoll, DieSide, FullMode, StageRoll, StageState } from '../core/stage-state';
+import type { EncounterKind } from '../core/encounter-kinds';
+import type { CanRoll, DieSide, FullMode, StageRoll, StageState } from '../contract/stage-dto';
 import type { ExtMessage, RollReply } from '../messages';
 
 /**
@@ -77,15 +77,10 @@ export const PANEL_SPIN_MS = 460;
 /** 주사위가 한 번 뛴 뒤 이만큼은 다시 뛰지 않습니다. 글을 지웠다 다시 써도 연달아 뛰지 않습니다. */
 export const BECKON_QUIET_MS = 1200;
 
-/** 이 굴림을 전체 화면으로 띄울지. always는 매번, big은 큰 승부에만, off는 쓰지 않음입니다. 움직임 줄이기를 켰으면 쓰지 않습니다. */
-export function wantsFull(mode: FullMode, big: boolean, reducedMotion: boolean): boolean {
+/** 이 굴림을 전체 화면으로 띄울지. always는 매번, off는 쓰지 않음입니다. 움직임 줄이기를 켰으면 쓰지 않습니다. */
+export function wantsFull(mode: FullMode, reducedMotion: boolean): boolean {
   if (reducedMotion) return false;
-  return mode === 'always' || (mode === 'big' && big);
-}
-
-/** 굴리기 전에 이번 굴림이 큰 승부일지 어림합니다. 운을 걸었거나, 액운이 붙었거나, 인카운터가 떠 있으면 큰 승부입니다. */
-export function likelyBig(state: StageState): boolean {
-  return state.bet || state.cursed || state.encounter !== null;
+  return mode === 'always';
 }
 
 function prefersReducedMotion(): boolean {
@@ -187,7 +182,7 @@ export class StageController {
       // 굴리기 전이라 판정은 아직 없습니다. 지금 떠 있는 인카운터로 굴림을 엽니다. 프레임은 이 굴림에 같은 종류를 적습니다.
       this.openWith(state.encounter?.kind ?? null);
       this.view.setGrown(true);
-      this.openFull(wantsFull(state.scene.full, likelyBig(state), this.reducedMotion()));
+      this.openFull(wantsFull(state.scene.full, this.reducedMotion()));
     }
     this.phase = 'spinning';
     this.presses += 1;
@@ -230,7 +225,7 @@ export class StageController {
     this.view.setLineup(roll.sides);
     if (!spinning) this.openWith(roll.encounter ?? null);
     this.view.setGrown(true);
-    this.openFull(wantsFull(this.state.scene.full, roll.big, this.reducedMotion()));
+    this.openFull(wantsFull(this.state.scene.full, this.reducedMotion()));
     if (spinning) {
       void this.play(roll);
     } else {
@@ -280,11 +275,12 @@ export class StageController {
     this.phase = 'holding';
     const turn = this.turn;
     this.view.setLineup(roll.sides);
-    // 굴리기 전의 어림과 달리 큰 승부였으면 여기서 전체 화면으로 띄웁니다.
+    // 누를 때와 달라진 것을 맞춥니다. 판정에 적힌 인카운터가 누를 때와 다르면 그 종류로 열고,
+    // 그 사이 설정이 와이드로 바뀌었으면 여기서 전체 화면으로 띄웁니다.
     if (this.state && !this.full) {
       const kind = roll.encounter ?? null;
       if (kind !== null && kind !== this.rollKind) this.openWith(kind);
-      this.openFull(wantsFull(this.state.scene.full, roll.big, this.reducedMotion()));
+      this.openFull(wantsFull(this.state.scene.full, this.reducedMotion()));
     }
     // 도입이 끝나기 전에는 던지지 않습니다. 주사위는 그동안 떠서 돕니다.
     if (this.introEnd) {

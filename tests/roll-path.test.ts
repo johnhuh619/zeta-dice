@@ -21,7 +21,7 @@ import {
   restSpot,
   rollDuration,
 } from '../src/stage3d/roll-path';
-import type { DieSide } from '../src/core/stage-state';
+import type { DieSide } from '../src/contract/stage-dto';
 
 /** 같은 씨앗이면 같은 수가 나오는 난수. 테스트가 돌 때마다 같은 길을 봅니다. */
 function seeded(seed: number): () => number {

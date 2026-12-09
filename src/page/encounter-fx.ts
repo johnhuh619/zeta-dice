@@ -1,4 +1,4 @@
-import type { EncounterKind } from '../core/encounter';
+import type { EncounterKind } from '../core/encounter-kinds';
 import { encounterVars } from '../core/encounter-colors';
 import { createShadowHost } from '../frame/shadow';
 import { fillPlate, plateCss } from './encounter-plate';

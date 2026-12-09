@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { SIDE_TINT, fxOf, haloStrength, litOf } from '../src/stage3d/emphasis';
 import { SKINS, SKIN_FILES, DEFAULT_SKIN, skinFiles } from '../src/stage3d/skins';
-import { THEME_IDS } from '../src/core/stage-state';
+import { THEME_IDS } from '../src/core/theme';
 
 describe('판의 강조', () => {
   it('맞굴림이면 내 쪽과 상대 쪽의 쓰인 주사위를 밝게, 여분만 흐리게 둬요', () => {

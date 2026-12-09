@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { confirmSent, dropPending, emptyRoom, startRoll, type PendingRoll, type RoomState } from '../src/core/room-state';
-import { JOURNEY_DOTS, toStageRoll, toStageState } from '../src/core/stage-state';
+import { JOURNEY_DOTS, toStageRoll, toStageState } from '../src/core/stage-map';
 
 interface Opts {
   foe?: number[];
@@ -123,13 +123,6 @@ describe('판에 보내는 방 상태', () => {
     expect(toStageState(room, { bet: false, can: 'ok' }).lineup).toEqual(['foe', 'me']);
     expect(toStageState(room, { bet: true, can: 'ok' }).lineup).toEqual(['foe', 'me', 'me']);
     expect(toStageState({ ...room, curse: true }, { bet: false, can: 'ok' }).lineup).toEqual(['foe', 'foe', 'me']);
-  });
-
-  it('예전 판이 읽는 주사위 수는 맞굴림에서 늘 2예요', () => {
-    const room = { ...emptyRoom(), luck: 2 };
-    expect(toStageState(room, { bet: false, can: 'ok' }).dice).toBe(2);
-    expect(toStageState(room, { bet: true, can: 'ok' }).dice).toBe(2);
-    expect(toStageState({ ...room, curse: true }, { bet: false, can: 'ok' }).dice).toBe(2);
   });
 
   it('운과 액운이 겹치면 서로 지워져 하나씩이에요', () => {

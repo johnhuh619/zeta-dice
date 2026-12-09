@@ -1,4 +1,5 @@
-import type { EncounterKind, Judgement } from './encounter';
+import type { Judgement } from './encounter';
+import type { EncounterKind } from './encounter-kinds';
 
 /**
  * 인카운터의 기본 규칙: 판단 모델의 키가 없을 때 이 기기 안에서만 도는 약한 판단입니다.

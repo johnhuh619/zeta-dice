@@ -13,7 +13,8 @@ import {
   type PendingRoll,
   type RoomState,
 } from '../core/room-state';
-import { toStageRoll, toStageState, type CanRoll } from '../core/stage-state';
+import type { CanRoll } from '../contract/stage-dto';
+import { toStageRoll, toStageState } from '../core/stage-map';
 import { isBlankAttempt } from '../core/verdict';
 import type { RollReply } from '../messages';
 import { removeBadges, scanBadges, type FoundVerdict } from './badges';

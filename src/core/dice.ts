@@ -48,26 +48,10 @@ export function highestIndex(faces: readonly number[]): number {
   return best;
 }
 
-/**
- * 예전 규칙(혼자 굴림)에서 판정에 쓰던 눈입니다. 상대의 눈이 없는 예전 기록을 읽을 때만 씁니다.
- * 눈에 더하거나 빼는 보정은 두지 않았습니다. 보이는 눈이 곧 결과였습니다.
- */
-export function finalFace(face: number, second?: number, pick: Pick = 'high'): number {
-  if (second === undefined || pick === 'one') return face;
-  return pick === 'low' ? Math.min(face, second) : Math.max(face, second);
-}
-
 /** 맞굴림의 답. diff는 내 눈에서 상대 눈을 뺀 값입니다. 동점(0)은 겨우 성공입니다. */
 export function answerForDiff(diff: number): Answer {
   const answer = ANSWERS.find((a) => diff >= a.diffFrom && diff <= a.diffTo);
   if (!answer || !Number.isInteger(diff)) throw new RangeError(`차이는 -${MAX_DIFF}부터 ${MAX_DIFF} 사이여야 해요: ${diff}`);
-  return answer;
-}
-
-/** 예전 규칙(혼자 굴림)의 답. 상대의 눈이 없는 예전 기록을 읽을 때만 씁니다. */
-export function answerForFace(face: number): Answer {
-  const answer = ANSWERS.find((a) => face >= a.from && face <= a.to);
-  if (!answer) throw new RangeError(`눈은 1부터 ${DIE_FACES} 사이여야 해요: ${face}`);
   return answer;
 }
 

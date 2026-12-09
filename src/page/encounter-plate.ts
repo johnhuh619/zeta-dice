@@ -1,4 +1,4 @@
-import { ENCOUNTER_COPY, type EncounterKind } from '../core/encounter';
+import { ENCOUNTER_COPY, type EncounterKind } from '../core/encounter-kinds';
 
 /**
  * 인카운터의 종류 명판. 와이드 화면의 결과 명판과 같은 모양입니다. 기울어진 판 위에 두꺼운 글자를 찍고,

@@ -1,4 +1,4 @@
-import type { ThemeId } from '../core/stage-state';
+import type { ThemeId } from '../core/theme';
 
 /**
  * 테마마다 여백과 전체 화면에 까는 배경 그림과 색입니다. 판의 재질과 조명은 3D 판(src/stage3d)이 정합니다.

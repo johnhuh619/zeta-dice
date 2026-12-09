@@ -1,4 +1,4 @@
-import type { StageRoll, StageState } from '../core/stage-state';
+import type { StageRoll, StageState } from '../contract/stage-dto';
 import type { ExtMessage, PlayReply, RollReply, StageReady } from '../messages';
 
 /**

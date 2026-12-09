@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { DEFAULT_SCENE, type FullMode, type StageRoll, type StageState } from '../src/core/stage-state';
+import { DEFAULT_SCENE, type FullMode, type StageRoll, type StageState } from '../src/contract/stage-dto';
 import type { ExtMessage, RollReply } from '../src/messages';
 import {
   AFTER_RESULT_QUIET_MS,
@@ -10,7 +10,6 @@ import {
   SETTLE_AFTER_MS,
   SHRINK_AFTER_MS,
   StageController,
-  likelyBig,
   wantsFull,
   type StageView,
 } from '../src/page/stage-controller';
@@ -19,7 +18,6 @@ const READY: StageState = {
   luck: 1,
   bet: false,
   cursed: false,
-  dice: 1,
   lineup: ['me'],
   can: 'ok',
   pending: null,
@@ -199,7 +197,7 @@ describe('주사위 판 누르기', () => {
 
   it('운을 걸었으면 주사위 둘을 굴려요', () => {
     const { controller, calls } = setup();
-    controller.setState({ ...READY, bet: true, dice: 2, lineup: ['foe', 'me', 'me'] });
+    controller.setState({ ...READY, bet: true, lineup: ['foe', 'me', 'me'] });
     controller.press();
     expect(calls).toContain('dice:3');
   });
@@ -304,15 +302,10 @@ describe('전체 화면', () => {
     const table: [FullMode, boolean, boolean, boolean][] = [
       ['always', false, false, true],
       ['always', true, false, true],
-      ['big', true, false, true],
-      ['big', false, false, false],
       ['off', true, false, false],
       ['always', true, true, false],
     ];
-    for (const [mode, big, reduced, expected] of table) expect(wantsFull(mode, big, reduced)).toBe(expected);
-    expect(likelyBig(READY)).toBe(false);
-    expect(likelyBig({ ...READY, bet: true })).toBe(true);
-    expect(likelyBig({ ...READY, cursed: true })).toBe(true);
+    for (const [mode, , reduced, expected] of table) expect(wantsFull(mode, reduced)).toBe(expected);
   });
 
   it('와이드면 누르는 순간 전체 화면으로 띄우고, 결과가 나오고 조금 지나면 스스로 여백의 작은 판으로 돌아가요', async () => {
@@ -351,28 +344,6 @@ describe('전체 화면', () => {
     await vi.advanceTimersByTimeAsync(SETTLE_AFTER_MS);
     expect(calls).toContain('settle:9');
     expect(calls).not.toContain('full');
-  });
-
-  it('큰 승부만이면 운을 건 굴림만 전체 화면이에요. 어림과 달리 큰 승부로 돌아오면 그때 띄워요', async () => {
-    const big = { ...READY, scene: { ...DEFAULT_SCENE, full: 'big' as const } };
-    const plain = setup();
-    plain.controller.setState(big);
-    plain.controller.press();
-    expect(plain.calls).not.toContain('full');
-    await vi.advanceTimersByTimeAsync(SETTLE_AFTER_MS);
-    expect(plain.calls).not.toContain('full');
-
-    const bet = setup();
-    bet.controller.setState({ ...big, bet: true });
-    bet.controller.press();
-    expect(bet.calls).toContain('full');
-
-    const late = setup({ ok: true, roll: { ...ROLL, big: true } });
-    late.controller.setState(big);
-    late.controller.press();
-    expect(late.calls).not.toContain('full');
-    await vi.advanceTimersByTimeAsync(SETTLE_AFTER_MS);
-    expect(late.calls.slice(-2)).toEqual(['full', 'settle:9']);
   });
 
   it('결과를 본 뒤 누르면 기다리지 않고 바로 닫혀요. 결과 직후 연타하던 손의 누름은 받지 않아요', async () => {
@@ -628,14 +599,16 @@ describe('인카운터에서 시작한 굴림', () => {
     expect(plain.calls.some((c) => c.startsWith('enc:'))).toBe(false);
   });
 
-  it('큰 승부에만 띄우는 설정에서 판정이 돌아와 늦게 열 때도 그 종류로 열어요', async () => {
-    const { controller, calls } = setup({ ok: true, roll: { ...ROLL, big: true, encounter: 'chance' } });
-    controller.setState({ ...READY, scene: { ...DEFAULT_SCENE, full: 'big' } });
+  it('누른 사이 설정이 와이드로 바뀌고 판정에 다른 종류가 적혀 오면, 판정이 돌아올 때 그 종류로 열고 전체 화면으로 띄워요', async () => {
+    const { controller, calls } = setup({ ok: true, roll: { ...ROLL, encounter: 'chance' } });
+    controller.setState(READY);
     controller.press();
     expect(calls).not.toContain('full');
+    controller.setState(WIDE);
     await vi.advanceTimersByTimeAsync(SETTLE_AFTER_MS);
     expect(calls.indexOf('enc:chance')).toBeGreaterThanOrEqual(0);
     expect(calls.indexOf('enc:chance')).toBeLessThan(calls.indexOf('full'));
+    expect(calls.at(-1)).toBe('settle:9');
   });
 });
 

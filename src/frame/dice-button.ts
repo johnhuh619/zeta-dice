@@ -1,4 +1,4 @@
-import { ENCOUNTER_COPY, type EncounterKind, type EncounterLevel } from '../core/encounter';
+import { ENCOUNTER_COPY, type EncounterKind, type EncounterLevel } from '../core/encounter-kinds';
 import { encounterVars } from '../core/encounter-colors';
 import { diceIcon } from './icons';
 import { createShadowHost } from './shadow';
