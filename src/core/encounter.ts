@@ -1,6 +1,8 @@
 /**
  * 인카운터: 캐릭터의 답변이 승부처일 때 굴리기를 권하는 장치의 규칙입니다.
- * 판단 자체는 바깥의 판단 모델(jev)이 하고, 여기서는 그 답을 종류와 세기로 바꾸고 화면 연출을 얼마나 자주 쓸지를 정합니다.
+ * 판단은 두 가지입니다. 유저가 키를 넣었으면 바깥의 판단 모델(jev)이 하고, 여기서 그 답을 종류와 세기로 바꿉니다.
+ * 키가 없거나 판단 모델이 답하지 않으면 이 기기 안의 기본 규칙(encounter-local.ts)이 하고, 언제나 작게만 알립니다.
+ * 여기서는 그 밖에 화면 연출과 작은 알림을 얼마나 자주 쓸지를 정합니다.
  * 화면도 저장소도 모르는 순수 함수만 둡니다.
  *
  * 규칙의 근거와 시험 기록은 docs/research/2026-12-09-인카운터-판단-규칙-문헌.md에 있습니다.
@@ -59,6 +61,9 @@ export interface Judgement {
   level: EncounterLevel;
 }
 
+/** 누가 판단했는지. model: 판단 모델(jev) · local: 이 기기 안의 기본 규칙 */
+export type JudgeSource = 'model' | 'local';
+
 /**
  * 판단 모델의 답을 인카운터의 종류와 세기로 바꿉니다. 띄우지 않을 답변이면 null입니다.
  *
@@ -100,6 +105,8 @@ export interface ActiveEncounter {
 export interface EncounterState {
   /** 최근 캐릭터 턴마다 등장 연출을 썼는지. 오래된 것부터이고 RECENT_TURNS개까지 둡니다. */
   recentFx: boolean[];
+  /** 최근 캐릭터 턴마다 기본 규칙으로 알렸는지. recentFx와 같은 자리를 씁니다. */
+  recentLocal: boolean[];
   /** 연출까지 쓴 인카운터를 굴리지 않고 연달아 넘긴 횟수 */
   ignoredFx: number;
   active: ActiveEncounter | null;
@@ -121,7 +128,7 @@ export const MAX_FX_IN_WINDOW = 2;
 export const IGNORED_FX_LIMIT = 2;
 
 export function emptyEncounter(): EncounterState {
-  return { recentFx: [], ignoredFx: 0, active: null, lastTurn: null };
+  return { recentFx: [], recentLocal: [], ignoredFx: 0, active: null, lastTurn: null };
 }
 
 const KINDS: readonly EncounterKind[] = ['crisis', 'clash', 'chance'];
@@ -134,6 +141,7 @@ export function normalizeEncounter(value: unknown): EncounterState {
   const raw = value as Record<string, unknown>;
   const state = emptyEncounter();
   if (Array.isArray(raw.recentFx)) state.recentFx = raw.recentFx.filter((v) => typeof v === 'boolean').slice(-RECENT_TURNS);
+  if (Array.isArray(raw.recentLocal)) state.recentLocal = raw.recentLocal.filter((v) => typeof v === 'boolean').slice(-RECENT_TURNS);
   if (isCount(raw.ignoredFx)) state.ignoredFx = raw.ignoredFx;
   const active = raw.active as Partial<ActiveEncounter> | null | undefined;
   if (
@@ -173,6 +181,7 @@ export function beginTurn(state: EncounterState, turn: { id: string; tailKey: st
       state: {
         ...state,
         recentFx: own ? [...state.recentFx.slice(0, -1), false] : state.recentFx,
+        recentLocal: own ? [...state.recentLocal.slice(0, -1), false] : state.recentLocal,
         active: own ? null : state.active,
         lastTurn: { ...turn },
       },
@@ -180,7 +189,13 @@ export function beginTurn(state: EncounterState, turn: { id: string; tailKey: st
     };
   }
   return {
-    state: { ...state, active: null, recentFx: [...state.recentFx, false].slice(-RECENT_TURNS), lastTurn: { ...turn } },
+    state: {
+      ...state,
+      active: null,
+      recentFx: [...state.recentFx, false].slice(-RECENT_TURNS),
+      recentLocal: [...state.recentLocal, false].slice(-RECENT_TURNS),
+      lastTurn: { ...turn },
+    },
     ask: true,
   };
 }
@@ -193,16 +208,29 @@ export function fxAllowed(state: EncounterState): boolean {
   return !previous && inWindow < MAX_FX_IN_WINDOW && state.ignoredFx < IGNORED_FX_LIMIT;
 }
 
+/**
+ * 기본 규칙으로 알려도 되는지. 직전 턴에 기본 규칙으로 알렸으면 이번 턴은 알리지 않습니다.
+ * 기본 규칙은 판단 모델보다 거칠어서, 다툼이 이어지는 장면에서는 턴마다 걸릴 수 있습니다. 연달아 뜨면 알림이 배경처럼 보입니다.
+ * 주사위를 굴리면 이 기록도 지우므로, 굴려서 응한 다음 턴에는 다시 알립니다.
+ */
+export function localAllowed(state: EncounterState): boolean {
+  const before = state.recentLocal.slice(0, -1);
+  return before[before.length - 1] !== true;
+}
+
 /** 방금 물어본 턴이 승부처였습니다. 인카운터를 띄우고, 강한 인카운터면 연출을 쓸지 정합니다. */
 export function raiseEncounter(
   state: EncounterState,
-  raised: { id: string; kind: EncounterKind; level: EncounterLevel; raisedAt: number },
+  raised: { id: string; kind: EncounterKind; level: EncounterLevel; raisedAt: number; by?: JudgeSource },
 ): EncounterState {
   const turn = state.lastTurn;
   if (!turn) return state;
-  const fx = raised.level === 'strong' && fxAllowed(state);
+  const { by = 'model', ...shown } = raised;
+  const local = by === 'local';
+  const fx = !local && shown.level === 'strong' && fxAllowed(state);
   const recentFx = state.recentFx.length ? [...state.recentFx.slice(0, -1), fx] : [fx];
-  return { ...state, recentFx, active: { ...raised, fx, turnId: turn.id, tailKey: turn.tailKey } };
+  const recentLocal = state.recentLocal.length ? [...state.recentLocal.slice(0, -1), local] : [local];
+  return { ...state, recentFx, recentLocal, active: { ...shown, fx, turnId: turn.id, tailKey: turn.tailKey } };
 }
 
 /**
@@ -213,11 +241,57 @@ export function raiseEncounter(
  */
 export function endEncounter(state: EncounterState, how: 'rolled' | 'ignored' | 'gone'): EncounterState {
   if (how === 'rolled') {
-    const fresh = !state.active && state.ignoredFx === 0 && !state.recentFx.includes(true);
-    return fresh ? state : { ...state, active: null, ignoredFx: 0, recentFx: state.recentFx.map(() => false) };
+    const fresh = !state.active && state.ignoredFx === 0 && !state.recentFx.includes(true) && !state.recentLocal.includes(true);
+    return fresh
+      ? state
+      : { ...state, active: null, ignoredFx: 0, recentFx: state.recentFx.map(() => false), recentLocal: state.recentLocal.map(() => false) };
   }
   const active = state.active;
   if (!active) return state;
   if (how === 'ignored' && active.fx) return { ...state, active: null, ignoredFx: state.ignoredFx + 1 };
   return { ...state, active: null };
+}
+
+/* ---------- 팝업의 "마지막 판단" ---------- */
+
+/** 마지막 판단을 적어 두는 저장소 이름. 채팅 프레임이 적고 팝업이 읽습니다. */
+export const ENCOUNTER_STATUS_KEY = 'encounter-status';
+/** 판단 모델에 묻지 못한 까닭. key: 키가 거절됨 · timeout: 늦음 · error: 그 밖의 실패 */
+export type ModelError = 'key' | 'timeout' | 'error';
+
+/** 마지막 판단. 판단한 글은 남기지 않고 결과만 적습니다. */
+export interface EncounterStatus {
+  at: number;
+  by: JudgeSource;
+  /** 승부처가 아니면 none입니다. */
+  verdict: EncounterKind | 'none';
+  level?: EncounterLevel;
+  /** 판단 모델이 답하지 않아 기본 규칙이 대신했으면 그 까닭 */
+  modelError?: ModelError;
+  /** 기본 규칙이 승부처로 봤지만 직전 턴에 알려서 이번에는 띄우지 않았음 */
+  held?: boolean;
+}
+
+const MODEL_ERRORS: readonly ModelError[] = ['key', 'timeout', 'error'];
+
+/**
+ * 저장소에서 읽은 마지막 판단을 믿을 수 있는 모양으로 고칩니다. 모르는 모양이면 undefined입니다.
+ * 예전 모양({ result: 'ok' | 'key' | ... })은 백그라운드가 판단 모델의 결과만 적던 때의 것이라 판단 모델의 것으로 읽습니다.
+ */
+export function normalizeStatus(value: unknown): EncounterStatus | undefined {
+  if (!value || typeof value !== 'object') return undefined;
+  const raw = value as Record<string, unknown>;
+  if (typeof raw.at !== 'number') return undefined;
+  const level = LEVELS.includes(raw.level as EncounterLevel) ? (raw.level as EncounterLevel) : undefined;
+  const verdict = KINDS.includes(raw.verdict as EncounterKind) ? (raw.verdict as EncounterKind) : 'none';
+  if (raw.by === 'model' || raw.by === 'local') {
+    const status: EncounterStatus = { at: raw.at, by: raw.by, verdict };
+    if (verdict !== 'none' && level) status.level = level;
+    if (MODEL_ERRORS.includes(raw.modelError as ModelError)) status.modelError = raw.modelError as ModelError;
+    if (raw.held === true) status.held = true;
+    return status;
+  }
+  if (raw.result === 'ok') return { at: raw.at, by: 'model', verdict, ...(verdict !== 'none' && level ? { level } : {}) };
+  if (MODEL_ERRORS.includes(raw.result as ModelError)) return { at: raw.at, by: 'model', verdict: 'none', modelError: raw.result as ModelError };
+  return undefined;
 }

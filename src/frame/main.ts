@@ -2,7 +2,7 @@ import { DiceApp } from './dice-app';
 import { trackComposition } from './insert-verdict';
 import { watchRoomId } from './room-link';
 import { connectStage } from './stage-link';
-import { ENCOUNTER_ENABLED_KEY } from './encounter-watch';
+import { ENCOUNTER_ENABLED_KEY, encounterEnabled } from './encounter-watch';
 import { ENABLED_KEY, loadEnabled, loadValue, watchStorage } from './storage';
 
 /**
@@ -50,13 +50,13 @@ function boot(): void {
 
   watchStorage((key, value) => {
     if (key === ENABLED_KEY) app.setEnabled(value !== false);
-    else if (key === ENCOUNTER_ENABLED_KEY) app.setEncounterEnabled(value === true);
+    else if (key === ENCOUNTER_ENABLED_KEY) app.setEncounterEnabled(encounterEnabled(value));
     else app.onStoredRoom(key, value);
   });
   watchRoomId((roomId) => void app.setRoom(roomId));
   void loadEnabled().then((on) => app.setEnabled(on));
-  // 인카운터는 팝업에서 켠 사람에게만 동작합니다. 기본은 꺼짐입니다.
-  void loadValue(ENCOUNTER_ENABLED_KEY).then((on) => app.setEncounterEnabled(on === true));
+  // 인카운터는 기본으로 켜져 있습니다. 팝업에서 끈 사람에게만 꺼집니다. 키가 없으면 바깥으로 아무것도 보내지 않습니다.
+  void loadValue(ENCOUNTER_ENABLED_KEY).then((on) => app.setEncounterEnabled(encounterEnabled(on)));
 }
 
 boot();

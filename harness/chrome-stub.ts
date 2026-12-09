@@ -6,6 +6,7 @@
  *   - runtime.sendMessage({type:'get-room'}): 지금 고른 연습용 방 id를 돌려줍니다.
  *   - runtime.onMessage: 방을 바꾸면 {type:'room'}을 보냅니다(백그라운드가 하는 일).
  *   - runtime.sendMessage({type:'encounter-judge'}): 판단 모델을 부르지 않고, setJudge로 정해 둔 답을 돌려줍니다.
+ *     처음 답은 "키가 없음"이라 프레임은 이 기기 안의 기본 규칙으로 판단합니다.
  */
 
 type Listener = (...args: unknown[]) => unknown;
@@ -15,8 +16,8 @@ const STORAGE_KEY = 'zeta-dice-harness:storage';
 const ROOM_KEY = 'zeta-dice-harness:room';
 const DEFAULT_ROOM = 'harness-room-a';
 
-/** 인카운터 판단의 대역. 받은 글을 적어 두고 정해 둔 답을 돌려줍니다. 기본은 "꺼져 있음"입니다. */
-let judgeReply: unknown = { ok: false, reason: 'off' };
+/** 인카운터 판단의 대역. 받은 글을 적어 두고 정해 둔 답을 돌려줍니다. 기본은 "키가 없음"입니다(설치한 그대로의 상태). */
+let judgeReply: unknown = { ok: false, reason: 'nokey' };
 const judged: string[] = [];
 
 const messageListeners: Listener[] = [];

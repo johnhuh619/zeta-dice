@@ -5,7 +5,9 @@ import {
   emptyEncounter,
   endEncounter,
   judgeReply,
+  localAllowed,
   normalizeEncounter,
+  normalizeStatus,
   raiseEncounter,
   type EncounterLevel,
   type EncounterState,
@@ -168,6 +170,7 @@ describe('저장소에서 읽은 값', () => {
     const old = { recent: [true], rest: 3, ignored: 1, active: { id: 'e1', kind: 'clash', turnId: '1', tailKey: 't1', raisedAt: 5 }, lastTurn: { id: '1', tailKey: 't1', rested: false } };
     expect(normalizeEncounter(old)).toEqual({
       recentFx: [],
+      recentLocal: [],
       ignoredFx: 0,
       active: { id: 'e1', kind: 'clash', level: 'strong', fx: false, turnId: '1', tailKey: 't1', raisedAt: 5 },
       lastTurn: { id: '1', tailKey: 't1' },
@@ -177,5 +180,66 @@ describe('저장소에서 읽은 값', () => {
   it('저장했던 상태를 그대로 되읽어요', () => {
     const s = play(emptyEncounter(), 1, 'weak').state;
     expect(normalizeEncounter(JSON.parse(JSON.stringify(s)))).toEqual(s);
+  });
+});
+
+describe('기본 규칙의 작은 알림', () => {
+  const turn = (state: EncounterState, n: number) => beginTurn(state, { id: String(n), tailKey: 't' + n }).state;
+  const local = (state: EncounterState) => raiseEncounter(state, { id: 'l', kind: 'clash', level: 'weak', raisedAt: 1, by: 'local' });
+
+  it('연출을 쓰지 않고, 연출 기록에도 남지 않아요', () => {
+    const s = local(turn(emptyEncounter(), 1));
+    expect(s.active).toMatchObject({ kind: 'clash', level: 'weak', fx: false });
+    expect(s.recentFx).toEqual([false]);
+    expect(s.recentLocal).toEqual([true]);
+  });
+
+  it('직전 턴에 알렸으면 이번 턴은 알리지 않고, 한 턴 걸러서는 알려요', () => {
+    let s = local(turn(emptyEncounter(), 1));
+    s = turn(s, 2);
+    expect(localAllowed(s)).toBe(false);
+    s = turn(s, 3);
+    expect(localAllowed(s)).toBe(true);
+  });
+
+  it('판단 모델이 띄운 것은 이 간격과 상관없어요', () => {
+    let s = raiseEncounter(turn(emptyEncounter(), 1), { id: 'm', kind: 'clash', level: 'weak', raisedAt: 1 });
+    s = turn(s, 2);
+    expect(localAllowed(s)).toBe(true);
+  });
+
+  it('굴리면 기록을 지워 바로 다음 턴에도 알려요', () => {
+    let s = endEncounter(local(turn(emptyEncounter(), 1)), 'rolled');
+    expect(s.recentLocal).toEqual([false]);
+    s = turn(s, 2);
+    expect(localAllowed(s)).toBe(true);
+  });
+
+  it('같은 턴을 다시 생성하면 그 턴의 기록을 지워요', () => {
+    const s = beginTurn(local(turn(emptyEncounter(), 1)), { id: '1', tailKey: 't1b' }).state;
+    expect(s.recentLocal).toEqual([false]);
+    expect(s.active).toBeNull();
+  });
+});
+
+describe('팝업의 마지막 판단', () => {
+  it('누가 판단했는지와 판단 모델이 답하지 않은 까닭을 읽어요', () => {
+    expect(normalizeStatus({ at: 1, by: 'local', verdict: 'clash', level: 'weak', modelError: 'timeout', held: true })).toEqual({
+      at: 1,
+      by: 'local',
+      verdict: 'clash',
+      level: 'weak',
+      modelError: 'timeout',
+      held: true,
+    });
+    expect(normalizeStatus({ at: 1, by: 'model', verdict: 'none', level: 'strong' })).toEqual({ at: 1, by: 'model', verdict: 'none' });
+  });
+
+  it('예전 모양(백그라운드가 적던 것)은 판단 모델의 것으로 읽고, 모르는 모양은 버려요', () => {
+    expect(normalizeStatus({ at: 1, result: 'ok', verdict: 'chance', level: 'weak' })).toEqual({ at: 1, by: 'model', verdict: 'chance', level: 'weak' });
+    expect(normalizeStatus({ at: 1, result: 'key' })).toEqual({ at: 1, by: 'model', verdict: 'none', modelError: 'key' });
+    expect(normalizeStatus({ at: 1, result: 'off' })).toBeUndefined();
+    expect(normalizeStatus({ by: 'local' })).toBeUndefined();
+    expect(normalizeStatus(null)).toBeUndefined();
   });
 });

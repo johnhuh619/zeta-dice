@@ -1,4 +1,3 @@
-import { judgeReply } from './core/encounter';
 import { JEV_ENDPOINT, JEV_TIMEOUT_MS, buildJudgeBody, parseJudgeReply } from './core/jev';
 import type { ExtMessage, JudgeReply, RoomReply } from './messages';
 
@@ -9,22 +8,25 @@ import type { ExtMessage, JudgeReply, RoomReply } from './messages';
  * 채팅 프레임과 바깥 페이지의 주사위 판 사이 메시지도 여기서 같은 탭 안으로 전해 줍니다.
  * 받은 쪽의 답을 그대로 보낸 쪽에 돌려줍니다.
  *
- * 인카운터가 켜져 있으면 판단 모델(jev)을 부르는 일도 여기서 합니다. 익스텐션이 바깥으로 보내는 요청은 이것 하나뿐이고,
- * 유저가 팝업에서 스위치를 켜고 자기 키를 넣었을 때만 나갑니다.
+ * 판단 모델(jev)을 부르는 일도 여기서 합니다. 익스텐션이 바깥으로 보내는 요청은 이것 하나뿐이고,
+ * 유저가 팝업에서 자기 키를 넣었을 때만 나갑니다. 인카운터는 기본으로 켜져 있지만, 키가 없으면 프레임이 기기 안의
+ * 기본 규칙으로 판단하므로 바깥으로 아무것도 나가지 않습니다.
  */
 const tabKey = (tabId: number) => `tab:${tabId}`;
 
-/** 팝업이 쓰는 설정. 스위치의 기본값은 꺼짐입니다. */
+/** 팝업이 쓰는 설정. 스위치는 저장된 값이 false일 때만 꺼짐입니다. 키는 선택입니다. */
 const ENCOUNTER_ENABLED_KEY = 'encounter-enabled';
 const ENCOUNTER_KEY_KEY = 'encounter-key';
-/** 마지막 판단 요청이 어떻게 끝났는지. 팝업이 읽어 키가 틀렸는지, 방금 답변을 무엇으로 봤는지 알려 줍니다. */
-const ENCOUNTER_STATUS_KEY = 'encounter-status';
 
-/** 캐릭터의 답변 하나를 판단 모델에 보내 승부처인지 묻습니다. 늦거나 실패하면 조용히 포기합니다. */
+/**
+ * 캐릭터의 답변 하나를 판단 모델에 보내 승부처인지 묻습니다. 늦거나 실패하면 조용히 포기하고 그 까닭을 돌려줍니다.
+ * 마지막 판단(팝업의 한 줄)은 프레임이 기본 규칙과 함께 정해 적습니다.
+ */
 async function judge(text: string): Promise<JudgeReply> {
   const items = await chrome.storage.local.get([ENCOUNTER_ENABLED_KEY, ENCOUNTER_KEY_KEY]);
   const key = typeof items[ENCOUNTER_KEY_KEY] === 'string' ? (items[ENCOUNTER_KEY_KEY] as string).trim() : '';
-  if (items[ENCOUNTER_ENABLED_KEY] !== true || key === '') return { ok: false, reason: 'off' };
+  if (items[ENCOUNTER_ENABLED_KEY] === false) return { ok: false, reason: 'off' };
+  if (key === '') return { ok: false, reason: 'nokey' };
 
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), JEV_TIMEOUT_MS);
@@ -47,10 +49,6 @@ async function judge(text: string): Promise<JudgeReply> {
   } finally {
     clearTimeout(timer);
   }
-  // 팝업이 "마지막 판단"을 보여 줄 수 있게 결과만 적어 둡니다. 보낸 글은 어디에도 남기지 않습니다.
-  const judged = reply.ok ? judgeReply(reply.scores) : null;
-  const status = reply.ok ? { result: 'ok', verdict: judged?.kind ?? 'none', level: judged?.level } : { result: reply.reason };
-  void chrome.storage.local.set({ [ENCOUNTER_STATUS_KEY]: { at: Date.now(), ...status } });
   return reply;
 }
 

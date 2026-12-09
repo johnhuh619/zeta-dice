@@ -441,8 +441,9 @@ check(
   '배지에는 양쪽에서 쓰인 눈이 보여요',
 );
 
-section('인카운터: 기본은 꺼짐, 켜면 도착한 답변 하나만 물어봐요');
+section('인카운터: 기본은 켜짐. 키가 없으면 기기 안의 기본 규칙으로 작게만 알려요');
 // 판단 모델은 부르지 않습니다. 연습용 대역이 정해 둔 점수를 돌려주게 합니다.
+// 대역의 처음 답은 "키가 없음"이라, 프레임은 이 기기 안의 기본 규칙으로 판단합니다.
 const SCORES = {
   // 따지며 몰아붙임: 강한 대립
   clash: { closed: 0.05, demand: 0.95, force: 0.9, account: 0.8, sanction: 0.2, stakes: 0.7, inner: 0.9, threat: 0.1, danger: 0.05 },
@@ -452,32 +453,65 @@ const SCORES = {
   calm: { closed: 0.4, demand: 0.2, force: 0.1, account: 0.1, sanction: 0.05, stakes: 0.3, inner: 0.3, threat: 0.05, danger: 0.03 },
 };
 const setJudge = (scores) => page.evaluate((scores) => window.__harnessChrome.setJudge({ ok: true, scores }), scores);
+const setJudgeReply = (reply) => page.evaluate((reply) => window.__harnessChrome.setJudge(reply), reply);
 const judged = () => page.evaluate(() => window.__harnessChrome.judged());
 const encounterStored = () => page.evaluate(() => window.__harnessChrome.dump()['enc:' + window.__harnessChrome.currentRoom()]);
+const lastStatus = () => page.evaluate(() => window.__harnessChrome.dump()['encounter-status']);
+/** 가짜 제타가 다음 답변에 쓸 대사. undefined면 처음 대사("...그래, 알았어.")로 돌아갑니다. */
+const setReplyText = (line) => page.evaluate((line) => (window.__harnessReply = line), line);
+const PRESSING = '너 나 가지고 노는 거야, 아니면 진짜 좋아하는 거야? 둘 중 하나만 대답해. 지금.';
 const buttonEncounter = async () => {
   const kind = await diceButton.getAttribute('data-encounter');
   return kind ? kind + ':' + (await diceButton.getAttribute('data-level')) : null;
 };
 // 가짜 제타는 보낸 지 0.5초 뒤에 답변을 쓰기 시작해 0.6초 뒤에 다 씁니다. 그 뒤 0.6초 그대로면 묻습니다.
 const replySettles = () => page.waitForTimeout(1900);
-await setJudge(SCORES.clash);
+await setReplyText('광어 좋아? 우럭은?');
+await textarea.fill('저녁 메뉴를 묻는다');
+await send();
+await replySettles();
+check((await buttonEncounter()) === null, '키가 없어도 가벼운 물음에는 띄우지 않아요', await buttonEncounter());
+let status = await lastStatus();
+check(status?.by === 'local' && status?.verdict === 'none', '마지막 판단에 기본 규칙이 승부처가 아니라고 봤다고 적어요', JSON.stringify(status));
+
+await setReplyText(PRESSING);
+await textarea.fill('말을 돌린다');
+await send();
+await replySettles();
+check((await buttonEncounter()) === 'chance:weak', '키가 없어도 몰아붙이는 답변이면 속이 빈 기회의 점이 켜져요', await buttonEncounter());
+let encounter = await encounterStored();
+check(encounter.active?.fx === false && encounter.active?.level === 'weak', '기본 규칙은 작게만 알리고 등장 연출을 쓰지 않아요', JSON.stringify(encounter.active));
+status = await lastStatus();
+check(status?.by === 'local' && status?.verdict === 'chance' && status?.level === 'weak' && !status?.modelError, '마지막 판단에 기본 규칙이 판단했다고 적어요', JSON.stringify(status));
+await page.screenshot({ path: 'artifacts/10-encounter-local.png' });
+
+await page.evaluate(() => chrome.storage.local.set({ 'encounter-enabled': false }));
+await page.waitForTimeout(200);
+check((await buttonEncounter()) === null, '팝업에서 끄면 떠 있던 알림을 거둬요');
+const askedWhileOn = (await judged()).length;
 await textarea.fill('그냥 인사한다');
 await send();
 await replySettles();
-check((await judged()).length === 0, '꺼져 있으면 판단 모델에 아무것도 보내지 않아요');
-check((await buttonEncounter()) === null, '꺼져 있으면 버튼도 그대로예요');
+check((await judged()).length === askedWhileOn, '끄면 판단을 부탁하지 않아요');
+check((await buttonEncounter()) === null, '끄면 몰아붙이는 답변에도 버튼이 그대로예요');
 
+// 키를 넣은 것처럼 대역이 판단 모델의 점수를 돌려주게 합니다.
+await setReplyText(undefined);
+await setJudge(SCORES.clash);
 await page.evaluate(() => chrome.storage.local.set({ 'encounter-enabled': true }));
 await page.waitForTimeout(200);
+const askedBefore = (await judged()).length;
 await textarea.fill('택시에서 내리자고 한다');
 await send();
 await replySettles();
 let asked = await judged();
-check(asked.length === 1 && asked[0].includes('알았어') && !asked[0].includes('택시'), '켜면 방금 도착한 캐릭터의 답변만 보내요', JSON.stringify(asked));
+check(asked.length === askedBefore + 1 && asked.at(-1).includes('알았어') && !asked.at(-1).includes('택시'), '방금 도착한 캐릭터의 답변만 판단을 부탁해요', JSON.stringify(asked.slice(askedBefore)));
 check((await buttonEncounter()) === 'clash:strong', '몰아붙이는 답변이면 주사위 버튼에 대립의 점이 켜져요', await buttonEncounter());
 check(/대립/.test((await diceButton.getAttribute('aria-label')) ?? ''), '버튼의 설명에 종류가 들어가요', await diceButton.getAttribute('aria-label'));
-let encounter = await encounterStored();
+encounter = await encounterStored();
 check(encounter.active?.fx === true, '처음 뜬 강한 인카운터는 등장 연출을 써요', JSON.stringify(encounter.active));
+status = await lastStatus();
+check(status?.by === 'model' && status?.verdict === 'clash' && status?.level === 'strong', '판단 모델이 판단하면 마지막 판단에 그렇게 적어요', JSON.stringify(status));
 await page.screenshot({ path: 'artifacts/10-encounter.png' });
 
 await textarea.fill('그냥 웃어넘긴다');
@@ -486,7 +520,7 @@ check((await buttonEncounter()) === null, '굴리지 않고 그냥 보내면 조
 encounter = await encounterStored();
 check(encounter.active === null && encounter.ignoredFx === 1, '연출한 인카운터를 넘긴 것으로 세요', JSON.stringify(encounter));
 await replySettles();
-check((await judged()).length === 2, '넘긴 바로 다음 답변도 물어요');
+check((await judged()).length === askedBefore + 2, '넘긴 바로 다음 답변도 물어요');
 encounter = await encounterStored();
 check((await buttonEncounter()) === 'clash:strong' && encounter.active?.fx === false, '연달아 승부처면 낱말과 점은 띄우되 연출은 하지 않아요', JSON.stringify(encounter.active));
 
@@ -509,7 +543,19 @@ await setJudge(SCORES.calm);
 await textarea.fill('저녁 뭐 먹을래');
 await send();
 await replySettles();
-check((await judged()).length === 4 && (await buttonEncounter()) === null, '승부처가 아니면 띄우지 않아요');
+check((await judged()).length === askedBefore + 4 && (await buttonEncounter()) === null, '승부처가 아니면 띄우지 않아요');
+
+// 판단 모델이 늦으면 그 턴은 기본 규칙이 대신합니다.
+await setJudgeReply({ ok: false, reason: 'timeout' });
+await setReplyText(PRESSING);
+await textarea.fill('말을 돌린다');
+await send();
+await replySettles();
+check((await buttonEncounter()) === 'chance:weak', '판단 모델이 답하지 않으면 기본 규칙으로 작게 알려요', await buttonEncounter());
+status = await lastStatus();
+check(status?.by === 'local' && status?.modelError === 'timeout', '마지막 판단에 기본 규칙이 대신했다고 적어요', JSON.stringify(status));
+await setReplyText(undefined);
+await setJudgeReply({ ok: false, reason: 'nokey' });
 await page.evaluate(() => chrome.storage.local.set({ 'encounter-enabled': false }));
 
 section('콘솔');
