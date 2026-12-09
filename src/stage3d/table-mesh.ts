@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { DieTheme } from './die-model.js';
+import type { DieTheme } from './die-looks';
 import { FELT_X, FELT_Z } from './roll-path';
 import { DEFAULT_SKIN } from './skins';
 import type { SkinFile, TraySkin } from './skins';

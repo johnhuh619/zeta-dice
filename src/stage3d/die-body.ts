@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { createFaceTextures } from './die-model.js';
-import type { DieModel, DieTheme } from './die-model.js';
+import type { DieModel } from './die-model.js';
+import type { DieTheme } from './die-looks';
 import { HALO_OPACITY, SIDE_TINT, haloStrength } from './emphasis';
 import type { TableFx } from './emphasis';
 import type { DieLook } from './skins';

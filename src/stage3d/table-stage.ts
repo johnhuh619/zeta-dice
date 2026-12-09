@@ -1,6 +1,7 @@
 import * as THREE from 'three';
-import { DIE_RADIUS, THEME_CONFIGS, buildBeveledDodecahedronData, createProceduralEnvMap } from './die-model.js';
-import type { DieTheme } from './die-model.js';
+import { DIE_RADIUS, buildBeveledDodecahedronData, createProceduralEnvMap } from './die-model.js';
+import { DIE_LOOKS } from './die-looks';
+import type { DieTheme } from './die-looks';
 import { prefersReducedMotion } from '../ui/motion';
 import { fxOf, litOf } from './emphasis';
 import {
@@ -78,7 +79,7 @@ export function createTableStage(container: HTMLElement, callbacks: TableCallbac
   const between = (min: number, max: number) => min + random() * (max - min);
   /** 처음 모습은 기본 테마입니다. 주사위 재질은 setTheme이 바꿉니다. */
   const skin: TraySkin = DEFAULT_SKIN;
-  let look: DieTheme = THEME_CONFIGS[skin.die];
+  let look: DieTheme = DIE_LOOKS[skin.die];
   /** 판마다의 테두리 선 색(평소 색과 꺼 둔 색이 테마를 따릅니다) */
   const markColors: Record<TableMark, number> = { ...MARK_COLORS };
 
@@ -369,7 +370,7 @@ export function createTableStage(container: HTMLElement, callbacks: TableCallbac
 
   /** 읽어 둔 그림으로 판의 겉모습을 한꺼번에 바꿉니다. 예전 그림과 환경은 풀어 줍니다. */
   function applySkin(next: TraySkin, images: Map<SkinFile, ImageBitmap>): void {
-    look = THEME_CONFIGS[next.die];
+    look = DIE_LOOKS[next.die];
     renderer.toneMappingExposure = look.exposure;
     if (next.env !== envLook) {
       const old = envMap;
