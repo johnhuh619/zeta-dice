@@ -4,7 +4,7 @@
 
 ![와이드 굴림: 입력창에 시도를 쓰고 판을 누르면 창 전체로 상대의 말과 내 시도를 보여 준 뒤 주사위를 던지고, 결과를 보여 주고 여백의 판으로 돌아갑니다](docs/media/demo-wide.gif)
 
-가짜 제타 페이지에 실제 익스텐션을 올려 녹화한 시연입니다. 판정을 보낸 뒤 말풍선에 붙는 배지와 우측(여백의 판) 굴림까지 담은 전체 영상은 [docs/media/demo.mp4](docs/media/demo.mp4)에 있습니다. `npm run build` 뒤 `node scripts/record-demo.mjs`로 다시 녹화합니다.
+실제 제타의 대화방에서 녹화한 시연입니다(판정은 보내지 않고 내려놓았습니다). 원래 크기의 영상은 [docs/media/demo.mp4](docs/media/demo.mp4)에 있습니다. 실제 제타에 접속하지 않고 가짜 제타 페이지에서 같은 흐름(와이드 굴림, 판정을 보낸 뒤의 배지, 우측 굴림)을 녹화하려면 `npm run build` 뒤 `node scripts/record-demo.mjs`를 씁니다. 결과는 `artifacts/demo/`에 생깁니다.
 
 ## 설치하기
 
