@@ -8,7 +8,7 @@ import { isEncounterKind, isEncounterLevel, type EncounterKind, type EncounterLe
  * 여기서는 판단의 모양과, 화면 연출과 작은 알림을 얼마나 자주 쓸지를 정합니다.
  * 화면도 저장소도 모르는 순수 함수만 둡니다.
  *
- * 규칙의 근거와 시험 기록은 docs/research/2026-12-09-인카운터-판단-규칙-문헌.md에 있습니다.
+ * 규칙의 근거와 시험 기록은 docs/작업-기록/research/2026-12-09-인카운터-판단-규칙-문헌.md에 있습니다.
  */
 
 /** 한 답변의 판단: 어떤 종류의 승부처이고 얼마나 크게 알릴지. 판단 모델과 기본 규칙이 같은 모양으로 냅니다. */

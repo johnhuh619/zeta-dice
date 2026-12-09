@@ -4,7 +4,7 @@
 //   SIZE=1440x900        창 크기
 //   THEMES=battle,romance 찍을 테마
 //   CASES=one,two,three,narration 찍을 턴
-//   VARIANTS=a,b,c       견줄 방안. c는 제품 그대로(대화 줄), a와 b는 prototypes/cast-layouts/의 덧씌움입니다(a 주인공과 조연 패널, b 모두 말풍선).
+//   VARIANTS=a,b,c       견줄 방안. c는 제품 그대로(대화 줄), a와 b는 docs/작업-기록/시안/cast-layouts/의 덧씌움입니다(a 주인공과 조연 패널, b 모두 말풍선).
 //   MID=1                결과 말고 도입 중(내 말풍선이 열린 때)도 찍습니다.
 //   MARGIN=1             우측(여백) 모드로 한 번 더 굴려 상대 그림 곁의 조연 얼굴을 찍습니다.
 //   OUT=artifacts/cast   담을 곳
@@ -14,8 +14,8 @@ import { chromium } from './browser.mjs';
 import { chatLeftFor, extensionDir, launchExtension, outerPage } from './lib/ext-env.mjs';
 
 const extensionPath = extensionDir({ useDistEnv: true });
-const protoCss = readFileSync('prototypes/cast-layouts/variants.css', 'utf8');
-const protoJs = readFileSync('prototypes/cast-layouts/variants.js', 'utf8').replace(/^\/\/.*\n/gm, '');
+const protoCss = readFileSync('docs/작업-기록/시안/cast-layouts/variants.css', 'utf8');
+const protoJs = readFileSync('docs/작업-기록/시안/cast-layouts/variants.js', 'utf8').replace(/^\/\/.*\n/gm, '');
 const [width, height] = (process.env.SIZE || '1440x900').split('x').map(Number);
 const list = (name, fallback) => (process.env[name] || fallback).split(',').filter(Boolean);
 const THEMES = list('THEMES', 'battle,romance');

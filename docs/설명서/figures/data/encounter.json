@@ -1,8 +1,8 @@
 {
   "source": [
-    "README.md '인카운터' 절(시험 중 문단)",
-    "docs/research/2026-12-09-인카운터-판단-규칙-문헌.md 4절(처음 규칙과 시험 규칙), 8절(지금의 판단 모델 규칙)",
-    "docs/plans/2026-12-09-인카운터-기본-규칙-계획.md 4절(기본 규칙)",
+    "docs/기능-상세.md '인카운터' 절(시험 중 문단)",
+    "docs/작업-기록/research/2026-12-09-인카운터-판단-규칙-문헌.md 4절(처음 규칙과 시험 규칙), 8절(지금의 판단 모델 규칙)",
+    "docs/작업-기록/plans/2026-12-09-인카운터-기본-규칙-계획.md 4절(기본 규칙)",
     "docs/검증-기록/자료/2026-12-09-jev-linguistic-probe.json(old 점수, 처음 규칙), docs/검증-기록/자료/2026-12-09-jev-rule-probe.json(judged), docs/검증-기록/자료/2026-12-09-local-rule-probe.json(table)"
   ],
   "groups": [

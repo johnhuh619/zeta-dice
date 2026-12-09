@@ -2,7 +2,7 @@ import type { BufferGeometry, CanvasTexture, Quaternion, WebGLRenderer, WebGLRen
 import type { DieLook } from './die-looks';
 
 /**
- * die-model.js의 타입입니다. 구현은 시안(prototypes/dice-click)에서 옮겨 온 자바스크립트입니다.
+ * die-model.js의 타입입니다. 구현은 시안(docs/작업-기록/시안/dice-click)에서 옮겨 온 자바스크립트입니다.
  * 재질마다의 값은 die-looks.ts의 표(DIE_LOOKS)에 있고, die-model.js는 그 표만 읽습니다.
  */
 

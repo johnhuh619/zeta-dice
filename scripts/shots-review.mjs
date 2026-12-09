@@ -1,5 +1,5 @@
 // 적대적 UI/UX 검토에 쓸 화면을 찍습니다(가짜 제타 페이지에 실제 익스텐션을 올림). 실제 제타에서 잰 창 크기(1512x748)로 찍습니다.
-//   node scripts/shots-review.mjs docs/reviews/2026-12-08-stage-ux/shots
+//   node scripts/shots-review.mjs docs/작업-기록/reviews/2026-12-08-stage-ux/shots
 import { mkdirSync } from 'node:fs';
 import { launchExtension } from './lib/ext-env.mjs';
 
