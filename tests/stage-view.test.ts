@@ -20,7 +20,9 @@ import {
   TYPE_START_MS,
 } from '../src/page/stage-timing';
 import { meTypeMs, typeMs } from '../src/page/intro-plan';
-import { MarginStageView, castOf, fillSay, resultText, safePortrait } from '../src/page/stage-view';
+import { MarginStageView } from '../src/page/stage-view';
+import { castOf, fillSay, safePortrait } from '../src/page/say-layer';
+import { resultText } from '../src/page/result-view';
 import { ENC_STAMP_AT_MS, ENC_STAMP_MS } from '../src/page/stage-timing';
 
 const DUEL: StageRoll = {
