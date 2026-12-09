@@ -1,6 +1,7 @@
-// README에 넣을 시연 영상을 녹화합니다(가짜 제타 페이지, 실제 익스텐션). 실제 제타에는 접속하지 않습니다.
+// 가짜 제타 페이지에 실제 익스텐션을 올려 시연 영상을 녹화합니다. 실제 제타에는 접속하지 않습니다.
+// README의 영상(docs/media)은 실제 제타에서 찍은 것이고, 이 스크립트는 같은 흐름을 언제든 다시 찍어 보는 데 씁니다.
 // 저장소 루트에서: npm run build 뒤에 node scripts/record-demo.mjs
-// 녹화한 webm은 artifacts/demo/에 남고, ffmpeg가 있으면 docs/media/에 전체 영상(demo.mp4)과 와이드 굴림만 자른 GIF(demo-wide.gif)를 만듭니다.
+// 녹화한 webm과, ffmpeg가 있으면 전체 영상(demo.mp4)과 와이드 굴림만 자른 GIF(demo-wide.gif)를 artifacts/demo/에 만듭니다.
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, renameSync } from 'node:fs';
 import { launchExtension, outerPage } from './lib/ext-env.mjs';
@@ -8,12 +9,11 @@ import { launchExtension, outerPage } from './lib/ext-env.mjs';
 const WIDTH = 1280;
 const HEIGHT = 720;
 const OUT = 'artifacts/demo';
-const MEDIA = 'docs/media';
+const MEDIA = OUT;
 const ROOM = 'demo';
 const WIDE_ATTEMPT = '*숨을 고르고, 그가 방심한 틈을 타 단숨에 손목을 낚아챈다* "이번엔 안 놓쳐."';
 const SIDE_ATTEMPT = '*조심스럽게 문고리를 돌려 본다*';
 mkdirSync(OUT, { recursive: true });
-mkdirSync(MEDIA, { recursive: true });
 
 const { context, worker, close } = await launchExtension(
   { width: WIDTH, height: HEIGHT },
