@@ -1,34 +1,33 @@
 import { diffRange, successChance } from '../core/dice';
 import { ANSWERS, MAX_LUCK } from '../core/dice-table';
-import { ENCOUNTER_STATUS_KEY, normalizeStatus, type EncounterStatus } from '../core/encounter';
+import { normalizeStatus, type EncounterStatus } from '../core/encounter';
 import { ENCOUNTER_COPY } from '../core/encounter-kinds';
+import {
+  ENABLED_KEY,
+  ENCOUNTER_ENABLED_KEY,
+  ENCOUNTER_KEY_KEY,
+  ENCOUNTER_STATUS_KEY,
+  ME_PORTRAIT_KEY,
+  STAGE_ENABLED_KEY,
+  STAGE_FULL_KEY,
+  onUnlessFalse,
+  themeKey,
+} from '../contract/storage-keys';
 import {
   FULL_LABELS,
   FULL_MODES,
   ME_PORTRAITS,
-  ME_PORTRAIT_KEY,
   PORTRAIT_LABELS,
-  STAGE_FULL_KEY,
   readScenePrefs,
   scenePrefKeys,
-  themeKey,
   type FullChoice,
 } from '../core/scene-prefs';
 import { THEME_IDS, THEME_LABELS, type ThemeId } from '../core/theme';
 import { ask } from '../shared/bridge';
 
 /** 익스텐션 아이콘을 누르면 열리는 팝업입니다. 켜고 끄기와 규칙 요약을 보여 줍니다. */
+/* 저장소 키는 contract/storage-keys.ts에 있습니다. 스위치는 저장된 값이 없으면 켜짐이고, 유저가 끄면 false를 저장합니다. */
 
-const ENABLED_KEY = 'enabled';
-/** 여백의 주사위 판만 접는 스위치. 끄면 입력창 위의 패널 안에서 굴립니다. */
-const STAGE_KEY = 'stage-enabled';
-/**
- * 인카운터 스위치와 판단 모델의 키. 백그라운드(src/background.ts)와 같은 이름입니다.
- * 스위치는 저장된 값이 없으면 켜짐이고, 유저가 끄면 false를 저장합니다. 키는 선택입니다.
- * 마지막 판단(ENCOUNTER_STATUS_KEY)은 채팅 프레임이 적습니다.
- */
-const ENCOUNTER_KEY = 'encounter-enabled';
-const ENCOUNTER_KEY_KEY = 'encounter-key';
 /** 판단 모델이 답하지 않은 지 이만큼 안이면 팝업에 알려 줍니다. */
 const STATUS_FRESH_MS = 10 * 60 * 1000;
 
@@ -221,24 +220,24 @@ async function setupScene(): Promise<void> {
 async function main(): Promise<void> {
   renderRules();
   void setupScene();
-  const items = await chrome.storage.local.get([ENABLED_KEY, STAGE_KEY, ENCOUNTER_KEY, ENCOUNTER_KEY_KEY, ENCOUNTER_STATUS_KEY]);
-  let on = items[ENABLED_KEY] !== false;
+  const items = await chrome.storage.local.get([ENABLED_KEY, STAGE_ENABLED_KEY, ENCOUNTER_ENABLED_KEY, ENCOUNTER_KEY_KEY, ENCOUNTER_STATUS_KEY]);
+  let on = onUnlessFalse(items[ENABLED_KEY]);
   renderToggle(on);
   toggle?.addEventListener('click', async () => {
     on = !on;
     renderToggle(on);
     await chrome.storage.local.set({ [ENABLED_KEY]: on });
   });
-  let stageOn = items[STAGE_KEY] !== false;
+  let stageOn = onUnlessFalse(items[STAGE_ENABLED_KEY]);
   renderStageToggle(stageOn);
   stageToggle?.addEventListener('click', async () => {
     stageOn = !stageOn;
     renderStageToggle(stageOn);
-    await chrome.storage.local.set({ [STAGE_KEY]: stageOn });
+    await chrome.storage.local.set({ [STAGE_ENABLED_KEY]: stageOn });
   });
 
   // 저장된 값이 없으면 켜짐입니다. 유저가 끈 적이 있을 때만 false가 저장되어 있습니다.
-  let encounterOn = items[ENCOUNTER_KEY] !== false;
+  let encounterOn = onUnlessFalse(items[ENCOUNTER_ENABLED_KEY]);
   let key = typeof items[ENCOUNTER_KEY_KEY] === 'string' ? (items[ENCOUNTER_KEY_KEY] as string) : '';
   let status = normalizeStatus(items[ENCOUNTER_STATUS_KEY]);
   const paint = () => renderEncounter(encounterOn, key.trim() !== '', status);
@@ -247,7 +246,7 @@ async function main(): Promise<void> {
   encounterToggle?.addEventListener('click', async () => {
     encounterOn = !encounterOn;
     paint();
-    await chrome.storage.local.set({ [ENCOUNTER_KEY]: encounterOn });
+    await chrome.storage.local.set({ [ENCOUNTER_ENABLED_KEY]: encounterOn });
   });
   encounterKey?.addEventListener('input', async () => {
     key = encounterKey.value.trim();

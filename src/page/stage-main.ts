@@ -5,6 +5,7 @@ import { ChromeFramePort, type FramePort } from './frame-port';
 import { StageController } from './stage-controller';
 import { layoutFor, type StageLayout } from './stage-layout';
 import { loadStageLib } from './stage-loader';
+import { saveRolled, saveSound, watchStagePrefs } from './stage-prefs';
 import { isFreshEncounter } from './stage-timing';
 import { MarginStageView } from './stage-view';
 
@@ -18,13 +19,9 @@ import { MarginStageView } from './stage-view';
  * 굴릴 때는 설정에 따라 창 전체(전체 화면)로 띄우거나 여백에서 굴립니다. 언제 띄우고 닫을지는 StageController가 정합니다.
  *
  * 인카운터의 등장 연출은 판과 따로 움직입니다. 판이 없는 좁은 창에서도 화면을 한 번 지나갑니다.
+ *
+ * 판 켜기, 소리, 처음 안내의 설정은 stage-prefs.ts가 저장소에서 읽고 씁니다.
  */
-
-const SOUND_KEY = 'stage-sound';
-/** 판으로 한 번이라도 굴렸는지. 굴리기 전까지 "눌러서 굴리기"를 보여 줍니다. */
-const ROLLED_KEY = 'stage-rolled';
-/** 팝업의 "여백의 주사위 판" 스위치. 끄면 판을 걷고, 프레임이 패널 안에서 굴립니다. */
-const STAGE_KEY = 'stage-enabled';
 
 /** 테마 그림(dist/themes/)의 주소. 익스텐션 안의 파일이라 바깥으로 나가는 요청이 없습니다(manifest.json의 web_accessible_resources). */
 const themeUrl = (file: string) => chrome.runtime.getURL('themes/' + file);
@@ -99,13 +96,13 @@ export function startStage(doc: Document = document, frame: FramePort = new Chro
         toggleSound: () => {
           soundOn = !soundOn;
           view?.setSound(soundOn);
-          void chrome.storage.local.set({ [SOUND_KEY]: soundOn }).catch(() => {});
+          saveSound(soundOn);
         },
         rolled: () => {
           if (!coachOn) return;
           coachOn = false;
           view?.setCoach(false);
-          void chrome.storage.local.set({ [ROLLED_KEY]: true }).catch(() => {});
+          saveRolled();
         },
         dismissEncounter: () => frame.dismissEncounter(),
         dismiss: () => controller?.dismiss(),
@@ -142,24 +139,23 @@ export function startStage(doc: Document = document, frame: FramePort = new Chro
   /** 판의 설정을 읽고, 팝업에서 판을 켜고 끄는 것을 따라갑니다. */
   function watchSettings(): void {
     try {
-      void chrome.storage.local
-        .get([SOUND_KEY, ROLLED_KEY, STAGE_KEY])
-        .then((items) => {
-          soundOn = items[SOUND_KEY] !== false;
-          coachOn = items[ROLLED_KEY] !== true;
-          stageOn = items[STAGE_KEY] !== false;
-          view?.setSound(soundOn);
-          view?.setCoach(coachOn);
-        })
-        .catch(() => {})
-        .finally(() => {
+      watchStagePrefs({
+        loaded(prefs) {
+          // 읽지 못했으면 처음 값(판 켜짐, 소리 켜짐, 안내 숨김) 그대로 판을 만듭니다.
+          if (prefs) {
+            soundOn = prefs.sound;
+            coachOn = prefs.coach;
+            stageOn = prefs.stage;
+            view?.setSound(soundOn);
+            view?.setCoach(coachOn);
+          }
           settingsLoaded = true;
           refresh();
-        });
-      chrome.storage.onChanged.addListener((changes, area) => {
-        if (area !== 'local' || !(STAGE_KEY in changes)) return;
-        stageOn = changes[STAGE_KEY]?.newValue !== false;
-        refresh();
+        },
+        stageChanged(on) {
+          stageOn = on;
+          refresh();
+        },
       });
     } catch {
       failed = true;

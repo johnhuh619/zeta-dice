@@ -1,4 +1,5 @@
 import { ROUTES, isMessageType, type ExtMessage, type JudgeReply, type MessageOf, type MessageType, type Protocol } from '../contract/messages';
+import { tabKey } from '../contract/storage-keys';
 import { answer, type Answer } from '../shared/bridge';
 import { judge } from './judges';
 
@@ -13,7 +14,6 @@ import { judge } from './judges';
  * 익스텐션이 바깥으로 보내는 요청은 판단 공급자의 것 하나뿐이고, 유저가 팝업에서 자기 키를 넣었을 때만 나갑니다.
  * 인카운터는 기본으로 켜져 있지만, 키가 없으면 프레임이 기기 안의 기본 규칙으로 판단하므로 바깥으로 아무것도 나가지 않습니다.
  */
-const tabKey = (tabId: number) => `tab:${tabId}`;
 
 /** 그 탭에서 바깥 페이지가 알려 준 방 id. 제타 대화방이 아니거나 모르면 null입니다. */
 async function roomOfTab(tabId: number): Promise<string | null> {

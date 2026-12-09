@@ -1,27 +1,21 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import * as keys from '../src/contract/storage-keys';
 import { ENCOUNTER_STATUS_KEY } from '../src/core/encounter';
 import { ME_PORTRAIT_KEY, STAGE_FULL_KEY, THEME_KEY_PREFIX, isScenePrefKey, scenePrefKeys, themeKey } from '../src/core/scene-prefs';
 import { ENCOUNTER_ENABLED_KEY, encounterEnabled, encounterKey } from '../src/frame/encounter-watch';
 import { ENABLED_KEY, loadEnabled, loadRoom, loadValue, roomKey, saveRoom, saveValue, watchStorage } from '../src/frame/storage';
 import { normalizeRoom } from '../src/core/room-state';
+import { readStagePrefs } from '../src/page/stage-prefs';
 import { installFakeChrome, type FakeChrome } from './fake-chrome';
 
 /**
  * chrome.storage에 쓰는 키의 글자를 고정합니다. 키 글자가 바뀌면 유저가 저장해 둔 운, 기록, 설정이 조용히 끊기므로
- * 2단계에서 키를 한곳(contract/storage-keys)에 모을 때 값이 그대로인지 이 테스트가 지킵니다.
+ * 키를 한곳(contract/storage-keys.ts)에 모은 뒤에도 값이 그대로인지 이 테스트가 지킵니다.
  *
- * 지금은 export되지 않아 여기서 import할 수 없는 키들입니다. 한곳에 모은 뒤 아래 단언에 더합니다.
- *   chrome.storage.local
- *   - 'enabled': popup/popup.ts의 ENABLED_KEY(frame/storage.ts의 것과 같은 글자를 따로 적음)
- *   - 'stage-enabled': 여백의 주사위 판 스위치. page/stage-main.ts의 STAGE_KEY, popup/popup.ts의 STAGE_KEY. false일 때만 꺼짐
- *   - 'stage-sound': 판의 소리. page/stage-main.ts의 SOUND_KEY. false일 때만 꺼짐
- *   - 'stage-rolled': 판으로 한 번이라도 굴렸는지. page/stage-main.ts의 ROLLED_KEY. true면 "눌러서 굴리기" 안내를 숨김
- *   - 'encounter-enabled': background.ts와 popup/popup.ts의 ENCOUNTER_ENABLED_KEY, ENCOUNTER_KEY(frame/encounter-watch.ts의 것과 같은 글자)
- *   - 'encounter-key': 판단 모델의 키. background.ts의 ENCOUNTER_KEY_KEY, popup/popup.ts의 ENCOUNTER_KEY_KEY
- *   chrome.storage.session
- *   - 'tab:<탭 id>': 탭마다의 방 id. background.ts의 tabKey
- * background.ts의 'encounter-enabled', 'encounter-key', 'tab:<탭 id>'는 tests/background.test.ts가 동작으로 고정합니다.
- * stage-main.ts와 popup.ts의 키는 아직 단위 테스트가 없고 check-extension(Playwright)만 지킵니다.
+ * 채팅 프레임의 모듈(frame/storage.ts, frame/encounter-watch.ts, core/encounter.ts, core/scene-prefs.ts)은 같은 키를 다시 내보내므로
+ * 아래 앞의 단언들은 그 길로도 글자를 확인합니다.
+ * background의 'encounter-enabled', 'encounter-key', 'tab:<탭 id>'는 tests/background.test.ts가 동작으로도 고정합니다.
+ * popup.ts와 page/stage-main.ts가 키를 쓰는 동작은 아직 단위 테스트가 없고 check-extension(Playwright)만 지킵니다.
  */
 
 describe('저장소 키 글자', () => {
@@ -63,6 +57,37 @@ describe('저장소 키 글자', () => {
   it('방 id가 같아도 키의 앞부분으로 서로 갈려요', () => {
     const keys = [roomKey('abc'), encounterKey('abc'), themeKey('abc')];
     expect(new Set(keys).size).toBe(3);
+  });
+
+  it('한곳에 모은 키: 판의 스위치, 소리, 처음 안내, 판단 모델의 키', () => {
+    expect(keys.ENABLED_KEY).toBe('enabled');
+    expect(keys.STAGE_ENABLED_KEY).toBe('stage-enabled');
+    expect(keys.STAGE_SOUND_KEY).toBe('stage-sound');
+    expect(keys.STAGE_ROLLED_KEY).toBe('stage-rolled');
+    expect(keys.ENCOUNTER_ENABLED_KEY).toBe('encounter-enabled');
+    expect(keys.ENCOUNTER_KEY_KEY).toBe('encounter-key');
+    expect(keys.ENCOUNTER_STATUS_KEY).toBe('encounter-status');
+    expect(keys.STAGE_FULL_KEY).toBe('stage-full');
+    expect(keys.ME_PORTRAIT_KEY).toBe('me-portrait');
+    expect(keys.roomKey('abc')).toBe('room:abc');
+    expect(keys.encounterKey('abc')).toBe('enc:abc');
+    expect(keys.themeKey('abc')).toBe('theme:abc');
+  });
+
+  it('session 저장소의 탭마다의 방 id는 tab:<탭 id>예요', () => {
+    expect(keys.tabKey(1)).toBe('tab:1');
+    expect(keys.tabKey(123456)).toBe('tab:123456');
+  });
+
+  it('스위치는 false일 때만 꺼짐이에요', () => {
+    expect(keys.onUnlessFalse(false)).toBe(false);
+    for (const value of [undefined, null, true, 'false', 0]) expect(keys.onUnlessFalse(value)).toBe(true);
+  });
+
+  it('판의 설정: 판과 소리는 false일 때만 꺼짐, 안내는 굴린 적이 true일 때만 숨김이에요', () => {
+    expect(readStagePrefs({})).toEqual({ stage: true, sound: true, coach: true });
+    expect(readStagePrefs({ 'stage-enabled': false, 'stage-sound': false, 'stage-rolled': true })).toEqual({ stage: false, sound: false, coach: false });
+    expect(readStagePrefs({ 'stage-enabled': 'false', 'stage-sound': 0, 'stage-rolled': 'true' })).toEqual({ stage: true, sound: true, coach: true });
   });
 });
 
