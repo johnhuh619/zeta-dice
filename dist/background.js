@@ -103,6 +103,39 @@
     return scores;
   }
 
+  // src/contract/messages.ts
+  var ROUTES = {
+    "room-changed": { from: "page", to: "background" },
+    "get-room": { from: "frame", to: "background" },
+    room: { from: "background", to: "frame" },
+    "get-tab-room": { from: "popup", to: "background" },
+    "dice-state": { from: "frame", to: "page" },
+    "dice-rolled": { from: "frame", to: "page" },
+    "dice-fx-skip": { from: "frame", to: "page" },
+    "dice-full-key": { from: "frame", to: "page" },
+    "stage-hello": { from: "page", to: "frame" },
+    "stage-roll": { from: "page", to: "frame" },
+    "stage-bet": { from: "page", to: "frame" },
+    "stage-poke": { from: "page", to: "frame" },
+    "stage-played": { from: "page", to: "frame" },
+    "stage-dismiss": { from: "page", to: "frame" },
+    "stage-full": { from: "page", to: "frame" },
+    "encounter-judge": { from: "frame", to: "background" }
+  };
+  function isMessageType(type) {
+    return typeof type === "string" && Object.hasOwn(ROUTES, type);
+  }
+
+  // src/shared/bridge.ts
+  function answer(result, sendResponse) {
+    if (result instanceof Promise) {
+      result.then(sendResponse, () => sendResponse(void 0));
+      return true;
+    }
+    if (result !== void 0) sendResponse(result);
+    return void 0;
+  }
+
   // src/background.ts
   var tabKey = (tabId) => `tab:${tabId}`;
   var ENCOUNTER_ENABLED_KEY = "encounter-enabled";
@@ -140,40 +173,46 @@
     const roomId = items[tabKey(tabId)];
     return typeof roomId === "string" && roomId !== "" ? roomId : null;
   }
-  chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
-    if (message.type === "get-tab-room") {
-      if (sender.id !== chrome.runtime.id) return;
-      roomOfTab(message.tabId).then(
-        (roomId) => sendResponse({ roomId }),
-        () => sendResponse({ roomId: null })
-      );
-      return true;
-    }
-    const tabId = sender.tab?.id;
-    if (tabId === void 0) return;
-    if (message.type === "encounter-judge") {
-      judge(message.text).then(sendResponse, () => sendResponse({ ok: false, reason: "error" }));
-      return true;
-    }
-    if (message.type === "room-changed") {
+  var handlers = {
+    "room-changed"(message, tabId) {
+      if (tabId === void 0) return;
       void chrome.storage.session.set({ [tabKey(tabId)]: message.roomId });
       const push = { type: "room", roomId: message.roomId };
       chrome.tabs.sendMessage(tabId, push).catch(() => {
       });
-      return;
+    },
+    "get-room"(_message, tabId) {
+      if (tabId === void 0) return { roomId: null };
+      return chrome.storage.session.get(tabKey(tabId)).then((items) => ({ roomId: items[tabKey(tabId)] ?? null })).catch(() => ({ roomId: null }));
+    },
+    "get-tab-room"(message) {
+      return roomOfTab(message.tabId).then(
+        (roomId) => ({ roomId }),
+        () => ({ roomId: null })
+      );
+    },
+    "encounter-judge"(message) {
+      return judge(message.text).catch(() => ({ ok: false, reason: "error" }));
     }
-    if (message.type === "get-room") {
-      chrome.storage.session.get(tabKey(tabId)).then((items) => {
-        const reply = { roomId: items[tabKey(tabId)] ?? null };
-        sendResponse(reply);
-      }).catch(() => sendResponse({ roomId: null }));
-      return true;
+  };
+  chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+    const type = message?.type;
+    if (!message || !isMessageType(type)) return;
+    const route = ROUTES[type];
+    if (route.from === "background") return;
+    if (route.from === "popup" && sender.id !== chrome.runtime.id) return;
+    const tabId = sender.tab?.id;
+    if (route.from !== "popup" && tabId === void 0) return;
+    if (route.to === "background") {
+      const handle = handlers[type];
+      return answer(handle(message, tabId), sendResponse);
     }
-    if (message.type.startsWith("dice-")) {
+    if (tabId === void 0) return;
+    if (route.to === "page") {
       chrome.tabs.sendMessage(tabId, message, { frameId: 0 }).then(sendResponse, () => sendResponse(void 0));
       return true;
     }
-    if (message.type.startsWith("stage-")) {
+    if (route.to === "frame") {
       chrome.tabs.sendMessage(tabId, message).then(sendResponse, () => sendResponse(void 0));
       return true;
     }

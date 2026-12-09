@@ -239,6 +239,15 @@
     };
   }
 
+  // src/shared/bridge.ts
+  function ask(message) {
+    try {
+      return chrome.runtime.sendMessage(message).catch(() => void 0);
+    } catch {
+      return Promise.resolve(void 0);
+    }
+  }
+
   // src/popup/popup.ts
   var ENABLED_KEY = "enabled";
   var STAGE_KEY = "stage-enabled";
@@ -325,8 +334,7 @@
     try {
       const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
       if (tab?.id === void 0) return null;
-      const ask = { type: "get-tab-room", tabId: tab.id };
-      const reply = await chrome.runtime.sendMessage(ask);
+      const reply = await ask({ type: "get-tab-room", tabId: tab.id });
       return reply?.roomId ?? null;
     } catch {
       return null;

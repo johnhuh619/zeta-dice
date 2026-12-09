@@ -127,22 +127,22 @@
     return best;
   }
   function answerForDiff(diff) {
-    const answer = ANSWERS.find((a) => diff >= a.diffFrom && diff <= a.diffTo);
-    if (!answer || !Number.isInteger(diff)) throw new RangeError(`차이는 -${MAX_DIFF}부터 ${MAX_DIFF} 사이여야 해요: ${diff}`);
-    return answer;
+    const answer2 = ANSWERS.find((a) => diff >= a.diffFrom && diff <= a.diffTo);
+    if (!answer2 || !Number.isInteger(diff)) throw new RangeError(`차이는 -${MAX_DIFF}부터 ${MAX_DIFF} 사이여야 해요: ${diff}`);
+    return answer2;
   }
   function answerById(id) {
-    const answer = ANSWERS.find((a) => a.id === id);
-    if (!answer) throw new RangeError(`없는 답이에요: ${id}`);
-    return answer;
+    const answer2 = ANSWERS.find((a) => a.id === id);
+    if (!answer2) throw new RangeError(`없는 답이에요: ${id}`);
+    return answer2;
   }
   function signedDiff(diff) {
     return diff > 0 ? `+${diff}` : String(diff);
   }
-  function diffRange(answer) {
-    if (answer.diffTo >= MAX_DIFF) return `${signedDiff(answer.diffFrom)} 이상`;
-    if (answer.diffFrom <= -MAX_DIFF) return `${signedDiff(answer.diffTo)} 이하`;
-    return answer.diffFrom >= 0 ? `${signedDiff(answer.diffFrom)}~${signedDiff(answer.diffTo)}` : `${signedDiff(answer.diffTo)}~${signedDiff(answer.diffFrom)}`;
+  function diffRange(answer2) {
+    if (answer2.diffTo >= MAX_DIFF) return `${signedDiff(answer2.diffFrom)} 이상`;
+    if (answer2.diffFrom <= -MAX_DIFF) return `${signedDiff(answer2.diffTo)} 이하`;
+    return answer2.diffFrom >= 0 ? `${signedDiff(answer2.diffFrom)}~${signedDiff(answer2.diffTo)}` : `${signedDiff(answer2.diffTo)}~${signedDiff(answer2.diffFrom)}`;
   }
   function oddsFor(pick) {
     const count = diceCount(pick);
@@ -154,13 +154,13 @@
         chances.set(id, (chances.get(id) ?? 0) + top(count.me, me) * top(count.foe, foe));
       }
     }
-    return ANSWERS.map((answer) => {
-      const chance = chances.get(answer.id) ?? 0;
-      return { answer, chance, percent: Math.round(chance * 100) };
+    return ANSWERS.map((answer2) => {
+      const chance = chances.get(answer2.id) ?? 0;
+      return { answer: answer2, chance, percent: Math.round(chance * 100) };
     });
   }
   function successChance(pick) {
-    return oddsFor(pick).filter(({ answer }) => answer.family === "yes").reduce((sum, { chance }) => sum + chance, 0);
+    return oddsFor(pick).filter(({ answer: answer2 }) => answer2.family === "yes").reduce((sum, { chance }) => sum + chance, 0);
   }
 
   // src/core/encounter-kinds.ts
@@ -345,12 +345,12 @@
   function confirmSent(state, rollId, at) {
     const pending = state.pending;
     if (!pending || pending.id !== rollId) return state;
-    const answer = answerById(pending.answerId);
+    const answer2 = answerById(pending.answerId);
     const { curse: _lifted, ...rest } = state;
     return {
       ...rest,
-      luck: Math.min(MAX_LUCK, state.luck + answer.luck),
-      ...answer.curse ? { curse: true } : {},
+      luck: Math.min(MAX_LUCK, state.luck + answer2.luck),
+      ...answer2.curse ? { curse: true } : {},
       pending: null,
       history: pushHistory(state.history, toRecord(pending, "sent", at))
     };
@@ -516,12 +516,12 @@
   }
   function findVerdicts(text) {
     const matches = [];
-    for (const [verdict, answer] of KNOWN_VERDICTS) {
+    for (const [verdict, answer2] of KNOWN_VERDICTS) {
       let from = 0;
       for (; ; ) {
         const start = text.indexOf(verdict, from);
         if (start < 0) break;
-        matches.push({ answer, start, end: start + verdict.length });
+        matches.push({ answer: answer2, start, end: start + verdict.length });
         from = start + verdict.length;
       }
     }
@@ -529,13 +529,13 @@
   }
   var KNOWN_VERDICTS = (() => {
     const known = /* @__PURE__ */ new Map();
-    for (const answer of ANSWERS) {
-      for (const former of answer.formerVerdicts ?? []) known.set(former, answer);
+    for (const answer2 of ANSWERS) {
+      for (const former of answer2.formerVerdicts ?? []) known.set(former, answer2);
     }
-    for (const answer of ANSWERS) {
-      const sharers = ANSWERS.filter((a) => a.verdict === answer.verdict);
-      const plain = sharers.find((a) => a.id === PLAIN[answer.family]);
-      known.set(answer.verdict, sharers.length > 1 && plain ? plain : answer);
+    for (const answer2 of ANSWERS) {
+      const sharers = ANSWERS.filter((a) => a.verdict === answer2.verdict);
+      const plain = sharers.find((a) => a.id === PLAIN[answer2.family]);
+      known.set(answer2.verdict, sharers.length > 1 && plain ? plain : answer2);
     }
     return known;
   })();
@@ -1056,6 +1056,66 @@ button[data-level="weak"]::after { background: #1c1c1e; box-shadow: 0 0 0 2px #1
     return readLocal(input).judged;
   }
 
+  // src/contract/messages.ts
+  var ROUTES = {
+    "room-changed": { from: "page", to: "background" },
+    "get-room": { from: "frame", to: "background" },
+    room: { from: "background", to: "frame" },
+    "get-tab-room": { from: "popup", to: "background" },
+    "dice-state": { from: "frame", to: "page" },
+    "dice-rolled": { from: "frame", to: "page" },
+    "dice-fx-skip": { from: "frame", to: "page" },
+    "dice-full-key": { from: "frame", to: "page" },
+    "stage-hello": { from: "page", to: "frame" },
+    "stage-roll": { from: "page", to: "frame" },
+    "stage-bet": { from: "page", to: "frame" },
+    "stage-poke": { from: "page", to: "frame" },
+    "stage-played": { from: "page", to: "frame" },
+    "stage-dismiss": { from: "page", to: "frame" },
+    "stage-full": { from: "page", to: "frame" },
+    "encounter-judge": { from: "frame", to: "background" }
+  };
+  function isMessageType(type) {
+    return typeof type === "string" && Object.hasOwn(ROUTES, type);
+  }
+
+  // src/shared/bridge.ts
+  function ask(message2) {
+    try {
+      return chrome.runtime.sendMessage(message2).catch(() => void 0);
+    } catch {
+      return Promise.resolve(void 0);
+    }
+  }
+  function tell(message2, missed) {
+    try {
+      chrome.runtime.sendMessage(message2).catch(() => missed?.());
+    } catch {
+    }
+  }
+  function answer(result, sendResponse) {
+    if (result instanceof Promise) {
+      result.then(sendResponse, () => sendResponse(void 0));
+      return true;
+    }
+    if (result !== void 0) sendResponse(result);
+    return void 0;
+  }
+  function listen(handlers) {
+    try {
+      chrome.runtime.onMessage.addListener((message2, sender, sendResponse) => {
+        const type = message2?.type;
+        if (!isMessageType(type)) return;
+        const handle = handlers[type];
+        if (typeof handle !== "function") return;
+        return answer(handle(message2, sender), sendResponse);
+      });
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   // src/zeta/chat-read.ts
   function sortedMessages(doc) {
     return listMessageItems(doc).filter((item) => messageIndex(item) >= 0).sort((a, b) => messageIndex(a) - messageIndex(b));
@@ -1324,13 +1384,8 @@ button[data-level="weak"]::after { background: #1c1c1e; box-shadow: 0 0 0 2px #1
     }
   };
   async function askBackground(text) {
-    try {
-      const message2 = { type: "encounter-judge", text };
-      const reply = await chrome.runtime.sendMessage(message2);
-      return reply && typeof reply === "object" && "ok" in reply ? reply : { ok: false, reason: "error" };
-    } catch {
-      return { ok: false, reason: "error" };
-    }
+    const reply = await ask({ type: "encounter-judge", text });
+    return reply && typeof reply === "object" && "ok" in reply ? reply : { ok: false, reason: "error" };
   }
 
   // src/frame/insert-verdict.ts
@@ -1483,10 +1538,10 @@ button[data-level="weak"]::after { background: #1c1c1e; box-shadow: 0 0 0 2px #1
   function readyMain(luck, bet, cursed) {
     const base = new Map(oddsFor("one").map((o) => [o.answer.id, o.percent]));
     const odds = oddsFor(pickFor(bet, cursed)).reverse();
-    const split = odds.map(({ answer, percent }) => `<i data-tier="${answer.id}" data-width="${percent}"></i>`).join("");
-    const rows = odds.map(({ answer, percent }) => {
-      const flags = (percent === 0 ? " data-zero" : "") + (percent !== base.get(answer.id) ? " data-changed" : "");
-      return `<li${flags}><span class="name">${answer.name}</span><span class="range">${diffRange(answer)}</span><span class="pct">${percent}%</span></li>`;
+    const split = odds.map(({ answer: answer2, percent }) => `<i data-tier="${answer2.id}" data-width="${percent}"></i>`).join("");
+    const rows = odds.map(({ answer: answer2, percent }) => {
+      const flags = (percent === 0 ? " data-zero" : "") + (percent !== base.get(answer2.id) ? " data-changed" : "");
+      return `<li${flags}><span class="name">${answer2.name}</span><span class="range">${diffRange(answer2)}</span><span class="pct">${percent}%</span></li>`;
     }).join("");
     const pips = Array.from({ length: MAX_LUCK }, (_, i) => {
       const owned = i < luck;
@@ -1510,13 +1565,13 @@ button[data-level="weak"]::after { background: #1c1c1e; box-shadow: 0 0 0 2px #1
     return fx === "crit" ? "high" : fx === "fumble" ? "low" : "";
   }
   function resultMain(pending, luck) {
-    const answer = answerById(pending.answerId);
+    const answer2 = answerById(pending.answerId);
     const summary = summarizeRoll(pending);
     const crit = critOf(summary);
     const dice = summary.dice;
-    const gain = answer.curse ? `<p class="gain">이 메시지를 보내면 다음 굴림에 액운이 붙어요. 상대 주사위가 하나 더 올라와요.</p>` : answer.luck > 0 ? `<p class="gain">${luck < MAX_LUCK ? "이 메시지를 보내면 운을 하나 얻어요." : "운은 이미 가득 찼어요."}</p>` : "";
+    const gain = answer2.curse ? `<p class="gain">이 메시지를 보내면 다음 굴림에 액운이 붙어요. 상대 주사위가 하나 더 올라와요.</p>` : answer2.luck > 0 ? `<p class="gain">${luck < MAX_LUCK ? "이 메시지를 보내면 운을 하나 얻어요." : "운은 이미 가득 찼어요."}</p>` : "";
     const picture = dice.foe.length > 0 ? duelMarkup(dice, crit) : soloMarkup(pending, dice, crit);
-    return `<div class="result">${picture}<div class="result-text"><p class="answer">${answer.name}</p><p class="detail">${rollDetail(pending, summary)}</p><p class="note">${answer.note}</p>${gain}</div></div>`;
+    return `<div class="result">${picture}<div class="result-text"><p class="answer">${answer2.name}</p><p class="detail">${rollDetail(pending, summary)}</p><p class="note">${answer2.note}</p>${gain}</div></div>`;
   }
   function rollDetail(pending, summary) {
     if (summary.diff !== null) {
@@ -1570,15 +1625,15 @@ button[data-level="weak"]::after { background: #1c1c1e; box-shadow: 0 0 0 2px #1
     return `<p class="message">${title}</p><p class="sub">${sub}</p>`;
   }
   function announceText(pending) {
-    const answer = answerById(pending.answerId);
+    const answer2 = answerById(pending.answerId);
     const summary = summarizeRoll(pending);
     const { dice } = summary;
     if (summary.diff !== null) {
       const pair2 = dice.foe.length > 1 ? ` (상대 주사위 둘: ${dice.foe.join(", ")})` : dice.me.length > 1 ? ` (내 주사위 둘: ${dice.me.join(", ")})` : "";
-      return `주사위 결과 ${eyesText(summary, "spoken")}${pair2}, 차이 ${signedDiff(summary.diff)}, ${answer.name}. ${answer.note}`;
+      return `주사위 결과 ${eyesText(summary, "spoken")}${pair2}, 차이 ${signedDiff(summary.diff)}, ${answer2.name}. ${answer2.note}`;
     }
     const pair = pending.second === void 0 ? "" : ` (주사위 둘: ${pending.face}, ${pending.second})`;
-    return `주사위 결과 ${pending.final}${pair}, ${answer.name}. ${answer.note}`;
+    return `주사위 결과 ${pending.final}${pair}, ${answer2.name}. ${answer2.note}`;
   }
 
   // src/ui/motion.ts
@@ -1602,10 +1657,10 @@ button[data-level="weak"]::after { background: #1c1c1e; box-shadow: 0 0 0 2px #1
     manual: "지문을 붙이지 못했어요"
   };
   function stripParts(pending, status) {
-    const answer = answerById(pending.answerId);
+    const answer2 = answerById(pending.answerId);
     const action = status === "inserted" || status === "present" ? { id: "ask-drop", label: "내려놓기" } : status === "missing" || status === "copied" || status === "manual" ? { id: "reinsert", label: "다시 붙이기" } : null;
     const { me, foe } = summarizeRoll(pending);
-    return { eyes: String(me), foeEyes: foe === null ? null : String(foe), name: answer.name, tier: answer.id, text: TEXT[status], action };
+    return { eyes: String(me), foeEyes: foe === null ? null : String(foe), name: answer2.name, tier: answer2.id, text: TEXT[status], action };
   }
   var STRIP_CSS = `
 :host {
@@ -2281,13 +2336,6 @@ button:disabled { cursor: default; opacity: 0.4; }
       ready = next;
       readyChanged();
     };
-    const send = (message2) => {
-      try {
-        return chrome.runtime.sendMessage(message2).catch(() => void 0);
-      } catch {
-        return Promise.resolve(void 0);
-      }
-    };
     const played = (rollId) => new Promise((resolve) => {
       const done = () => {
         clearTimeout(timer);
@@ -2297,52 +2345,45 @@ button:disabled { cursor: default; opacity: 0.4; }
       const timer = setTimeout(done, PLAYED_TIMEOUT_MS);
       waiting.set(rollId, done);
     });
-    try {
-      chrome.runtime.onMessage.addListener((message2, _sender, sendResponse) => {
-        switch (message2?.type) {
-          case "stage-hello":
-            setReady(message2.ready);
-            lastSent = void 0;
-            republish();
-            return;
-          case "stage-roll":
-            void requests.roll().then(sendResponse);
-            return true;
-          // 눈을 뽑아 저장한 뒤에 답합니다.
-          case "stage-bet":
-            requests.toggleBet();
-            return;
-          case "stage-poke":
-            requests.poke();
-            return;
-          case "stage-dismiss":
-            requests.dismissEncounter();
-            return;
-          case "stage-full":
-            fullOpen = message2.on;
-            return;
-          case "stage-played":
-            waiting.get(message2.rollId)?.();
-            return;
-        }
-      });
-    } catch {
-      return NO_STAGE;
-    }
+    const listening = listen({
+      "stage-hello"(message2) {
+        setReady(message2.ready);
+        lastSent = void 0;
+        republish();
+      },
+      // 눈을 뽑아 저장한 뒤에 답합니다.
+      "stage-roll": () => requests.roll(),
+      "stage-bet"() {
+        requests.toggleBet();
+      },
+      "stage-poke"() {
+        requests.poke();
+      },
+      "stage-dismiss"() {
+        requests.dismissEncounter();
+      },
+      "stage-full"(message2) {
+        fullOpen = message2.on;
+      },
+      "stage-played"(message2) {
+        waiting.get(message2.rollId)?.();
+      }
+    });
+    if (!listening) return NO_STAGE;
     return {
       isReady: () => ready,
       publish(state) {
         const json = JSON.stringify(state);
         if (json === lastSent) return;
         lastSent = json;
-        void send({ type: "dice-state", state }).then((reply) => {
+        void ask({ type: "dice-state", state }).then((reply) => {
           setReady(reply?.ready === true);
         });
       },
       async play(roll) {
         if (!ready) return false;
         const done = played(roll.id);
-        const reply = await send({ type: "dice-rolled", roll });
+        const reply = await ask({ type: "dice-rolled", roll });
         if (!reply?.accepted) {
           waiting.get(roll.id)?.();
           return false;
@@ -2352,11 +2393,11 @@ button:disabled { cursor: default; opacity: 0.4; }
       },
       played,
       skipFx() {
-        void send({ type: "dice-fx-skip" });
+        tell({ type: "dice-fx-skip" });
       },
       fullKey(event) {
         if (!fullOpen || event.repeat || ["Shift", "Control", "Alt", "Meta", "CapsLock"].includes(event.key)) return;
-        void send({ type: "dice-full-key" });
+        tell({ type: "dice-full-key" });
       }
     };
   }
@@ -2932,20 +2973,16 @@ button:disabled { cursor: default; opacity: 0.4; }
   // src/frame/room-link.ts
   function watchRoomId(onRoom) {
     let heardPush = false;
-    try {
-      chrome.runtime.onMessage.addListener((message2) => {
-        if (message2?.type !== "room") return;
+    const listening = listen({
+      room(message2) {
         heardPush = true;
         onRoom(message2.roomId);
-      });
-      const ask = { type: "get-room" };
-      chrome.runtime.sendMessage(ask).then((reply) => {
-        if (!heardPush) onRoom(reply?.roomId ?? null);
-      }).catch(() => {
-      });
-    } catch {
-      onRoom(null);
-    }
+      }
+    });
+    if (!listening) return onRoom(null);
+    void ask({ type: "get-room" }).then((reply) => {
+      if (!heardPush) onRoom(reply?.roomId ?? null);
+    });
   }
 
   // src/frame/main.ts

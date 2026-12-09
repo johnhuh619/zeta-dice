@@ -17,6 +17,66 @@
     }
   }
 
+  // src/contract/messages.ts
+  var ROUTES = {
+    "room-changed": { from: "page", to: "background" },
+    "get-room": { from: "frame", to: "background" },
+    room: { from: "background", to: "frame" },
+    "get-tab-room": { from: "popup", to: "background" },
+    "dice-state": { from: "frame", to: "page" },
+    "dice-rolled": { from: "frame", to: "page" },
+    "dice-fx-skip": { from: "frame", to: "page" },
+    "dice-full-key": { from: "frame", to: "page" },
+    "stage-hello": { from: "page", to: "frame" },
+    "stage-roll": { from: "page", to: "frame" },
+    "stage-bet": { from: "page", to: "frame" },
+    "stage-poke": { from: "page", to: "frame" },
+    "stage-played": { from: "page", to: "frame" },
+    "stage-dismiss": { from: "page", to: "frame" },
+    "stage-full": { from: "page", to: "frame" },
+    "encounter-judge": { from: "frame", to: "background" }
+  };
+  function isMessageType(type) {
+    return typeof type === "string" && Object.hasOwn(ROUTES, type);
+  }
+
+  // src/shared/bridge.ts
+  function ask(message) {
+    try {
+      return chrome.runtime.sendMessage(message).catch(() => void 0);
+    } catch {
+      return Promise.resolve(void 0);
+    }
+  }
+  function tell(message, missed) {
+    try {
+      chrome.runtime.sendMessage(message).catch(() => missed?.());
+    } catch {
+    }
+  }
+  function answer(result, sendResponse) {
+    if (result instanceof Promise) {
+      result.then(sendResponse, () => sendResponse(void 0));
+      return true;
+    }
+    if (result !== void 0) sendResponse(result);
+    return void 0;
+  }
+  function listen(handlers) {
+    try {
+      chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+        const type = message?.type;
+        if (!isMessageType(type)) return;
+        const handle = handlers[type];
+        if (typeof handle !== "function") return;
+        return answer(handle(message, sender), sendResponse);
+      });
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   // src/zeta/selectors.ts
   var ZETA = {
     /** 입력 영역 전체. 굴림 패널을 이 요소 위쪽에 띄웁니다. */
@@ -230,6 +290,43 @@ ${plateCss(".plate")}
     }
   };
 
+  // src/page/frame-port.ts
+  var ChromeFramePort = class {
+    hello(ready) {
+      tell({ type: "stage-hello", ready });
+    }
+    roll() {
+      return ask({ type: "stage-roll" });
+    }
+    played(rollId) {
+      tell({ type: "stage-played", rollId });
+    }
+    toggleBet() {
+      tell({ type: "stage-bet" });
+    }
+    poke() {
+      tell({ type: "stage-poke" });
+    }
+    dismissEncounter() {
+      tell({ type: "stage-dismiss" });
+    }
+    fullChanged(on) {
+      tell({ type: "stage-full", on });
+    }
+    listen(requests) {
+      return listen({
+        "dice-state": (message) => requests.state(message.state),
+        "dice-rolled": (message) => requests.rolled(message.roll),
+        "dice-fx-skip"() {
+          requests.fxSkip();
+        },
+        "dice-full-key"() {
+          requests.fullKey();
+        }
+      });
+    }
+  };
+
   // src/page/stage-controller.ts
   var SETTLE_AFTER_MS = 380;
   var AFTER_RESULT_QUIET_MS = 450;
@@ -243,14 +340,14 @@ ${plateCss(".plate")}
     return mode === "always";
   }
   var StageController = class {
-    constructor(view, send, now = () => performance.now(), reducedMotion = () => prefersReducedMotion()) {
+    constructor(view, frame, now = () => performance.now(), reducedMotion = () => prefersReducedMotion()) {
       this.view = view;
-      this.send = send;
+      this.frame = frame;
       this.now = now;
       this.reducedMotion = reducedMotion;
     }
     view;
-    send;
+    frame;
     now;
     reducedMotion;
     state = null;
@@ -317,7 +414,7 @@ ${plateCss(".plate")}
         if (this.full) return this.closeFull();
         if (state.can !== "ok") {
           this.view.nudge();
-          if (state.can === "pending") void this.send({ type: "stage-poke" });
+          if (state.can === "pending") this.frame.poke();
           else this.view.hint(state.can);
           return;
         }
@@ -398,7 +495,7 @@ ${plateCss(".plate")}
     async ask() {
       this.phase = "asking";
       const turn = this.turn;
-      const reply = await this.send({ type: "stage-roll" });
+      const reply = await this.frame.roll();
       if (this.phase !== "asking" || turn !== this.turn) return;
       if (!reply?.ok) {
         this.view.putDown();
@@ -426,7 +523,7 @@ ${plateCss(".plate")}
       await this.view.settle(roll);
       if (this.phase !== "settling" || turn !== this.turn) return;
       this.resultAt = this.now();
-      void this.send({ type: "stage-played", rollId: roll.id });
+      this.frame.played(roll.id);
       this.toIdle();
     }
     toIdle() {
@@ -735,9 +832,9 @@ ${plateCss(".plate")}
 
   // src/core/dice.ts
   function answerById(id) {
-    const answer = ANSWERS.find((a) => a.id === id);
-    if (!answer) throw new RangeError(`없는 답이에요: ${id}`);
-    return answer;
+    const answer2 = ANSWERS.find((a) => a.id === id);
+    if (!answer2) throw new RangeError(`없는 답이에요: ${id}`);
+    return answer2;
   }
 
   // src/core/outcome.ts
@@ -771,12 +868,12 @@ ${plateCss(".plate")}
   }
   function findVerdicts(text) {
     const matches = [];
-    for (const [verdict, answer] of KNOWN_VERDICTS) {
+    for (const [verdict, answer2] of KNOWN_VERDICTS) {
       let from = 0;
       for (; ; ) {
         const start = text.indexOf(verdict, from);
         if (start < 0) break;
-        matches.push({ answer, start, end: start + verdict.length });
+        matches.push({ answer: answer2, start, end: start + verdict.length });
         from = start + verdict.length;
       }
     }
@@ -784,13 +881,13 @@ ${plateCss(".plate")}
   }
   var KNOWN_VERDICTS = (() => {
     const known = /* @__PURE__ */ new Map();
-    for (const answer of ANSWERS) {
-      for (const former of answer.formerVerdicts ?? []) known.set(former, answer);
+    for (const answer2 of ANSWERS) {
+      for (const former of answer2.formerVerdicts ?? []) known.set(former, answer2);
     }
-    for (const answer of ANSWERS) {
-      const sharers = ANSWERS.filter((a) => a.verdict === answer.verdict);
-      const plain = sharers.find((a) => a.id === PLAIN[answer.family]);
-      known.set(answer.verdict, sharers.length > 1 && plain ? plain : answer);
+    for (const answer2 of ANSWERS) {
+      const sharers = ANSWERS.filter((a) => a.verdict === answer2.verdict);
+      const plain = sharers.find((a) => a.id === PLAIN[answer2.family]);
+      known.set(answer2.verdict, sharers.length > 1 && plain ? plain : answer2);
     }
     return known;
   })();
@@ -2087,12 +2184,12 @@ ${plateCss(".enc-stamp")}
       this.shownId = roll.id;
       this.clearHint();
       this.applyMark();
-      const answer = answerById(roll.answerId);
+      const answer2 = answerById(roll.answerId);
       const duel = roll.foeFinal !== null;
       this.meNum.textContent = String(roll.final);
       this.vs.textContent = duel ? "상대 " + roll.foeFinal + " · " : "";
       this.word.replaceChildren(
-        ...Array.from(answer.name).map((letter) => {
+        ...Array.from(answer2.name).map((letter) => {
           if (letter === " ") return this.doc.createTextNode(" ");
           const span = this.doc.createElement("span");
           span.className = "lt";
@@ -2277,7 +2374,7 @@ ${plateCss(".enc-stamp")}
   var ROLLED_KEY = "stage-rolled";
   var STAGE_KEY = "stage-enabled";
   var themeUrl = (file) => chrome.runtime.getURL("themes/" + file);
-  function startStage(doc = document) {
+  function startStage(doc = document, frame = new ChromeFramePort()) {
     const win = doc.defaultView;
     let state = null;
     let view = null;
@@ -2291,14 +2388,7 @@ ${plateCss(".enc-stamp")}
     let building = false;
     const fx = new EncounterFx(doc);
     let playedEncounter = null;
-    const send = (message) => {
-      try {
-        return chrome.runtime.sendMessage(message).catch(() => void 0);
-      } catch {
-        return Promise.resolve(void 0);
-      }
-    };
-    const hello = (ready) => void send({ type: "stage-hello", ready });
+    const hello = (ready) => frame.hello(ready);
     function followEncounter() {
       const encounter = state?.encounter ?? null;
       if (!encounter) return fx.stop();
@@ -2332,7 +2422,7 @@ ${plateCss(".enc-stamp")}
       try {
         view = new MarginStageView(doc, lib, now, {
           press: () => controller?.press(),
-          toggleBet: () => void send({ type: "stage-bet" }),
+          toggleBet: () => frame.toggleBet(),
           toggleSound: () => {
             soundOn = !soundOn;
             view?.setSound(soundOn);
@@ -2346,9 +2436,9 @@ ${plateCss(".enc-stamp")}
             void chrome.storage.local.set({ [ROLLED_KEY]: true }).catch(() => {
             });
           },
-          dismissEncounter: () => void send({ type: "stage-dismiss" }),
+          dismissEncounter: () => frame.dismissEncounter(),
           dismiss: () => controller?.dismiss(),
-          fullChanged: (on) => void send({ type: "stage-full", on })
+          fullChanged: (on) => frame.fullChanged(on)
         }, themeUrl);
       } catch {
         failed = true;
@@ -2357,7 +2447,7 @@ ${plateCss(".enc-stamp")}
       view.setSound(soundOn);
       view.setCoach(coachOn);
       placed = JSON.stringify(now);
-      controller = new StageController(view, send);
+      controller = new StageController(view, frame);
       controller.setState(state);
       hello(true);
     }
@@ -2375,42 +2465,49 @@ ${plateCss(".enc-stamp")}
         view.place(layout);
       }
     }
-    try {
-      chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
-        if (message?.type === "dice-state") {
-          state = message.state;
+    function watchSettings() {
+      try {
+        void chrome.storage.local.get([SOUND_KEY, ROLLED_KEY, STAGE_KEY]).then((items) => {
+          soundOn = items[SOUND_KEY] !== false;
+          coachOn = items[ROLLED_KEY] !== true;
+          stageOn = items[STAGE_KEY] !== false;
+          view?.setSound(soundOn);
+          view?.setCoach(coachOn);
+        }).catch(() => {
+        }).finally(() => {
+          settingsLoaded = true;
           refresh();
-          controller?.setState(state);
-          followEncounter();
-          sendResponse({ ready: controller !== null });
-        } else if (message?.type === "dice-rolled") {
-          view?.unlockSound();
-          sendResponse({ accepted: controller?.playFromPanel(message.roll) ?? false });
-        } else if (message?.type === "dice-fx-skip") {
-          fx.stop();
-        } else if (message?.type === "dice-full-key") {
-          controller?.dismiss();
-        }
-      });
-      void chrome.storage.local.get([SOUND_KEY, ROLLED_KEY, STAGE_KEY]).then((items) => {
-        soundOn = items[SOUND_KEY] !== false;
-        coachOn = items[ROLLED_KEY] !== true;
-        stageOn = items[STAGE_KEY] !== false;
-        view?.setSound(soundOn);
-        view?.setCoach(coachOn);
-      }).catch(() => {
-      }).finally(() => {
-        settingsLoaded = true;
-        refresh();
-      });
-      chrome.storage.onChanged.addListener((changes, area) => {
-        if (area !== "local" || !(STAGE_KEY in changes)) return;
-        stageOn = changes[STAGE_KEY]?.newValue !== false;
-        refresh();
-      });
-    } catch {
-      failed = true;
+        });
+        chrome.storage.onChanged.addListener((changes, area) => {
+          if (area !== "local" || !(STAGE_KEY in changes)) return;
+          stageOn = changes[STAGE_KEY]?.newValue !== false;
+          refresh();
+        });
+      } catch {
+        failed = true;
+      }
     }
+    const listening = frame.listen({
+      state(next) {
+        state = next;
+        refresh();
+        controller?.setState(state);
+        followEncounter();
+        return { ready: controller !== null };
+      },
+      rolled(roll) {
+        view?.unlockSound();
+        return { accepted: controller?.playFromPanel(roll) ?? false };
+      },
+      fxSkip() {
+        fx.stop();
+      },
+      fullKey() {
+        controller?.dismiss();
+      }
+    });
+    if (listening) watchSettings();
+    else failed = true;
     win.addEventListener("resize", refresh);
     return {
       refresh,
@@ -2432,13 +2529,9 @@ ${plateCss(".enc-stamp")}
     if (roomId === lastReported) return;
     if (lastReported !== void 0) stage.leave();
     lastReported = roomId;
-    const message = { type: "room-changed", roomId };
-    try {
-      chrome.runtime.sendMessage(message).catch(() => {
-        lastReported = void 0;
-      });
-    } catch {
-    }
+    tell({ type: "room-changed", roomId }, () => {
+      lastReported = void 0;
+    });
   }
   report();
   setInterval(report, CHECK_INTERVAL_MS);
