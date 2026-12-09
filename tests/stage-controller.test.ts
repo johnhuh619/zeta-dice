@@ -598,5 +598,17 @@ describe('인카운터에서 시작한 굴림', () => {
     plain.controller.playFromPanel(ROLL);
     expect(plain.calls.some((c) => c.startsWith('enc:'))).toBe(false);
   });
+
+  it('누른 사이 설정이 와이드로 바뀌고 판정에 다른 종류가 적혀 오면, 판정이 돌아올 때 그 종류로 열고 전체 화면으로 띄워요', async () => {
+    const { controller, calls } = setup({ ok: true, roll: { ...ROLL, encounter: 'chance' } });
+    controller.setState(READY);
+    controller.press();
+    expect(calls).not.toContain('full');
+    controller.setState(WIDE);
+    await vi.advanceTimersByTimeAsync(SETTLE_AFTER_MS);
+    expect(calls.indexOf('enc:chance')).toBeGreaterThanOrEqual(0);
+    expect(calls.indexOf('enc:chance')).toBeLessThan(calls.indexOf('full'));
+    expect(calls.at(-1)).toBe('settle:9');
+  });
 });
 
