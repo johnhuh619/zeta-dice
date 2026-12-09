@@ -1,7 +1,9 @@
 // 12면체 주사위의 모양과 겉면입니다. 시안(prototypes/dice-click/stage-click.js)에서 옮겨 왔습니다.
 // 모서리를 깎은 정십이면체, 면마다 숫자를 그린 텍스처, 반사에 쓰는 환경맵을 만듭니다.
-// 판과 굴림 연출은 table-stage.ts에 있습니다.
+// 판과 굴림 연출은 table-stage.ts에 있습니다. 재질마다의 값(색, 글꼴, 광택, 면의 결과 장식, 환경의 빛 판)은 die-looks.ts의 표에 있고,
+// 여기서는 재질의 이름으로 갈라지지 않고 그 표만 읽습니다.
 import * as THREE from 'three';
+import { DIE_LOOKS } from './die-looks';
 
 const PHI = (1 + Math.sqrt(5)) / 2;
 const INV_PHI = 1 / PHI;
@@ -39,129 +41,6 @@ const WORLD_U = new THREE.Vector3(1, 0, 0);
 const WORLD_W = new THREE.Vector3(0, 0, -1);
 const WORLD_N = new THREE.Vector3(0, 1, 0);
 const WORLD_BASIS_MATRIX = new THREE.Matrix4().makeBasis(WORLD_U, WORLD_W, WORLD_N);
-
-const THEME_CONFIGS = {
-  obsidian: {
-    name: '흑요석 제단',
-    exposure: 1.08,
-    die: {
-      baseBg: ['#1d1c27', '#111018'],
-      noiseTint: 'rgba(164, 148, 255, 0.055)',
-      borderColor: 'rgba(138, 108, 255, 0.42)',
-      borderWidth: 4,
-      textColor: '#f3f1ff',
-      textShadow: 'rgba(91, 43, 240, 0.55)',
-      accent12Color: '#d9c6ff',
-      accent1Color: '#ff7086',
-      fontFamily: 'Georgia, "Times New Roman", serif',
-      fontWeight: '700',
-      roughness: 0.36,
-      metalness: 0.24,
-      clearcoat: 0.18,
-      clearcoatRoughness: 0.35,
-      bevelColor: 0x352e4d,
-      bevelRoughness: 0.24,
-      bevelMetalness: 0.58,
-      envIntensity: 1.0,
-      emissive12: 0x5b2bf0,
-      emissive1: 0xa61c34,
-    },
-    lights: {
-      ambient: [0x262138, 0.9],
-      hemi: [0xbeb8ff, 0x12101a, 0.65],
-      key: [0xf2f0ff, 2.35, [3.2, 7.6, 4.4]],
-      rim: [0x6f42ff, 2.2, [-4.2, 3.0, -3.4]],
-      accent: [0x5b2bf0, 0.95, [0, 0.55, 0]],
-    },
-    fx: {
-      critSuccessColor: 0x8d63ff,
-      critSuccessSub: 0xefe9ff,
-      critFailColor: 0xd92b48,
-      critFailSub: 0x5c111e,
-      particleCount: 64,
-    },
-  },
-  velvet: {
-    name: '자정 펠트',
-    exposure: 1.04,
-    die: {
-      baseBg: ['#232734', '#141721'],
-      noiseTint: 'rgba(235, 206, 150, 0.04)',
-      borderColor: 'rgba(222, 187, 118, 0.46)',
-      borderWidth: 3.5,
-      textColor: '#edd093',
-      textShadow: 'rgba(0, 0, 0, 0.72)',
-      accent12Color: '#ffe7ad',
-      accent1Color: '#d96b6b',
-      fontFamily: '"Palatino Linotype", Georgia, serif',
-      fontWeight: '700',
-      roughness: 0.22,
-      metalness: 0.12,
-      clearcoat: 0.72,
-      clearcoatRoughness: 0.16,
-      bevelColor: 0x4b4130,
-      bevelRoughness: 0.26,
-      bevelMetalness: 0.62,
-      envIntensity: 1.15,
-      emissive12: 0xd9a441,
-      emissive1: 0x8f2424,
-    },
-    lights: {
-      ambient: [0x241f1c, 0.85],
-      hemi: [0xffe9cc, 0x16161d, 0.6],
-      key: [0xffefd6, 2.55, [2.8, 7.8, 3.8]],
-      rim: [0x7e95c9, 1.45, [-4.0, 3.2, -3.2]],
-      accent: [0xd4a459, 0.55, [0, 0.5, 0]],
-    },
-    fx: {
-      critSuccessColor: 0xf0c975,
-      critSuccessSub: 0xfff5d6,
-      critFailColor: 0xb83232,
-      critFailSub: 0x451818,
-      particleCount: 56,
-    },
-  },
-  aether: {
-    name: '성운의 원',
-    exposure: 1.14,
-    die: {
-      baseBg: ['#3a4152', '#1f2430'],
-      noiseTint: 'rgba(180, 232, 255, 0.06)',
-      borderColor: 'rgba(148, 224, 255, 0.36)',
-      borderWidth: 2.5,
-      textColor: '#eefaff',
-      textShadow: 'rgba(72, 204, 255, 0.45)',
-      accent12Color: '#8df0ff',
-      accent1Color: '#ff6961',
-      fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
-      fontWeight: '600',
-      roughness: 0.27,
-      metalness: 0.78,
-      clearcoat: 0.25,
-      clearcoatRoughness: 0.22,
-      bevelColor: 0x6f7f9c,
-      bevelRoughness: 0.16,
-      bevelMetalness: 0.9,
-      envIntensity: 1.45,
-      emissive12: 0x3bc9f5,
-      emissive1: 0xd9383a,
-    },
-    lights: {
-      ambient: [0x1c2536, 0.78],
-      hemi: [0xd6f4ff, 0x151124, 0.75],
-      key: [0xf5fbff, 2.45, [3.6, 7.2, 4.2]],
-      rim: [0x45c8ff, 2.3, [-4.4, 3.4, -3.2]],
-      accent: [0x6c47ff, 0.9, [0, 0.45, 0]],
-    },
-    fx: {
-      critSuccessColor: 0x63e2ff,
-      critSuccessSub: 0x9b7aff,
-      critFailColor: 0xff4655,
-      critFailSub: 0x6b1420,
-      particleCount: 72,
-    },
-  },
-};
 
 // 결정적 의사난수: 텍스처 노이즈를 테마 전환 시에도 일관되게 유지
 function mulberry32(seed) {
@@ -340,7 +219,7 @@ function drawPentagonPath(ctx, cx, cy, r) {
 }
 
 function createFaceTextures(themeKey, faceNumber, maxAnisotropy) {
-  const cfg = THEME_CONFIGS[themeKey].die;
+  const cfg = DIE_LOOKS[themeKey].die;
   const size = 512;
   const cx = size / 2;
   const cy = size / 2;
@@ -360,7 +239,7 @@ function createFaceTextures(themeKey, faceNumber, maxAnisotropy) {
 
   // 테마별 미세 표면 질감
   const rand = mulberry32(faceNumber * 997 + themeKey.length * 131);
-  if (themeKey === 'aether') {
+  if (cfg.grain === 'brushed') {
     // 브러시드 메탈 결
     ctx.save();
     ctx.strokeStyle = cfg.noiseTint;
@@ -409,7 +288,8 @@ function createFaceTextures(themeKey, faceNumber, maxAnisotropy) {
   }
   ctx.stroke();
 
-  if (themeKey === 'obsidian') {
+  const trim = cfg.trim;
+  if (trim.kind === 'runes') {
     // 각 꼭짓점 안쪽에 작은 마름모 룬 포인트
     ctx.fillStyle = faceNumber === 12 ? cfg.accent12Color : faceNumber === 1 ? cfg.accent1Color : cfg.borderColor;
     for (let i = 0; i < 5; i++) {
@@ -420,15 +300,15 @@ function createFaceTextures(themeKey, faceNumber, maxAnisotropy) {
       ctx.arc(px, py, 3.2, 0, Math.PI * 2);
       ctx.fill();
     }
-  } else if (themeKey === 'velvet') {
+  } else if (trim.kind === 'double') {
     // 얇은 이중 내곽선으로 클래식 TRPG 주사위 분위기 강조
     drawPentagonPath(ctx, cx, cy, pentR * 0.78);
-    ctx.strokeStyle = 'rgba(235, 200, 128, 0.22)';
+    ctx.strokeStyle = trim.color;
     ctx.lineWidth = 1.5;
     ctx.stroke();
-  } else if (themeKey === 'aether') {
+  } else if (trim.kind === 'ticks') {
     // 모서리 정밀 눈금
-    ctx.strokeStyle = 'rgba(148, 224, 255, 0.45)';
+    ctx.strokeStyle = trim.color;
     ctx.lineWidth = 2;
     for (let i = 0; i < 5; i++) {
       const ang = -Math.PI / 2 + (i * Math.PI * 2) / 5;
@@ -535,24 +415,8 @@ function createProceduralEnvMap(renderer, themeKey) {
   const envScene = new THREE.Scene();
   envScene.background = new THREE.Color(0x0b0b0f);
 
-  const panels =
-    themeKey === 'velvet'
-      ? [
-          { pos: [0, 7, 2], rot: [Math.PI / 2.2, 0, 0], size: [8, 8], color: 0xffe6c2 },
-          { pos: [-7, 3, -3], rot: [0, Math.PI / 2.6, 0], size: [6, 5], color: 0x7b92c7 },
-          { pos: [7, 4, 1], rot: [0, -Math.PI / 2, 0], size: [5, 5], color: 0xdec196 },
-        ]
-      : themeKey === 'aether'
-        ? [
-            { pos: [0, 7, 1], rot: [Math.PI / 2, 0, 0], size: [9, 9], color: 0xe8f9ff },
-            { pos: [-7, 3, -2], rot: [0, Math.PI / 2.2, 0], size: [6, 6], color: 0x56d4ff },
-            { pos: [7, 2.5, 2], rot: [0, -Math.PI / 2.2, 0], size: [6, 5], color: 0x8a6bff },
-          ]
-        : [
-            { pos: [0, 7, 2], rot: [Math.PI / 2.1, 0, 0], size: [8, 8], color: 0xebe8ff },
-            { pos: [-7, 3, -3], rot: [0, Math.PI / 2.4, 0], size: [6, 6], color: 0x7a4dff },
-            { pos: [7, 3, 2], rot: [0, -Math.PI / 2.2, 0], size: [5, 5], color: 0x4b4275 },
-          ];
+  // 모르는 재질이면 흑요석의 빛 판을 씁니다.
+  const panels = (DIE_LOOKS[themeKey] ?? DIE_LOOKS.obsidian).env;
 
   const tempGeos = [];
   const tempMats = [];
@@ -575,4 +439,4 @@ function createProceduralEnvMap(renderer, themeKey) {
   return rt;
 }
 
-export { DIE_RADIUS, THEME_CONFIGS, buildBeveledDodecahedronData, createFaceTextures, createProceduralEnvMap };
+export { DIE_RADIUS, buildBeveledDodecahedronData, createFaceTextures, createProceduralEnvMap };
