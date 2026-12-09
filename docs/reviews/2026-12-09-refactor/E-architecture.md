@@ -1,6 +1,6 @@
 # 영역 E 검토: 전체 구조(가로지르는 관점)
 
-검토 대상은 /Users/johnhuh619/projects/zeta-dice 의 커밋 5ee8001입니다(작업 트리에는 추적되지 않는 prototypes/ 폴더 둘만 있습니다). 저장소는 읽기만 했습니다. 단위 테스트(npx vitest run)는 22개 파일, 345개 테스트가 모두 통과했습니다. Playwright 검사(npm run check:*)는 돌리지 않았습니다.
+검토 대상은 /Users/johnhuh619/projects/zeta-dice 의 커밋 31a32d7입니다(작업 트리에는 추적되지 않는 prototypes/ 폴더 둘만 있습니다). 저장소는 읽기만 했습니다. 단위 테스트(npx vitest run)는 22개 파일, 345개 테스트가 모두 통과했습니다. Playwright 검사(npm run check:*)는 돌리지 않았습니다.
 
 표기: **[확인]** 은 코드를 읽거나 명령을 돌려 확인한 것이고, **[추측]** 은 구조를 보고 내린 판단이나 직접 해 보지 않은 예상입니다. 파일 경로는 저장소 루트 기준입니다.
 

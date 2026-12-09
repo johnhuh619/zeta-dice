@@ -1,6 +1,6 @@
 # 영역 D 검토: 규칙, 상태, 계약
 
-검토 범위: src/core/*, src/messages.ts, src/background.ts, src/popup/popup.ts (기준 커밋 5ee8001)
+검토 범위: src/core/*, src/messages.ts, src/background.ts, src/popup/popup.ts (기준 커밋 31a32d7)
 검토 방법: 코드를 읽고 rg로 쓰임새를 찾았습니다. `npx vitest run` 결과는 22개 파일, 345개 테스트가 모두 통과였습니다(2026-12-09 18:22). Playwright 검사는 돌리지 않았고, 저장소의 파일은 고치지 않았습니다.
 표기: "확인"은 코드나 rg 결과로 직접 본 것이고, "추측"은 실행해 보지 않고 코드 흐름으로 짐작한 것입니다.
 

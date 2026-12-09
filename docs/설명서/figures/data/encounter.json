@@ -54,7 +54,7 @@
         "figure": 3,
         "chase": 22
       },
-      "src": "문헌 기록 4절 표의 '지금 익스텐션의 규칙' 열. jev-linguistic-probe.json의 old 점수에 커밋 875d7de의 문턱(GATE_AT 0.8, KIND_AT 0.5)을 다시 적용해 같은 수를 얻음"
+      "src": "문헌 기록 4절 표의 '지금 익스텐션의 규칙' 열. jev-linguistic-probe.json의 old 점수에 커밋 f55673e의 문턱(GATE_AT 0.8, KIND_AT 0.5)을 다시 적용해 같은 수를 얻음"
     },
     {
       "key": "jev",
