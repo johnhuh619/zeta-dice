@@ -163,6 +163,18 @@
     return oddsFor(pick).filter(({ answer: answer2 }) => answer2.family === "yes").reduce((sum, { chance }) => sum + chance, 0);
   }
 
+  // src/contract/storage-keys.ts
+  var ENABLED_KEY = "enabled";
+  var STAGE_FULL_KEY = "stage-full";
+  var ME_PORTRAIT_KEY = "me-portrait";
+  var ENCOUNTER_ENABLED_KEY = "encounter-enabled";
+  var ENCOUNTER_STATUS_KEY = "encounter-status";
+  var roomKey = (roomId) => `room:${roomId}`;
+  var encounterKey = (roomId) => "enc:" + roomId;
+  var THEME_KEY_PREFIX = "theme:";
+  var themeKey = (roomId) => THEME_KEY_PREFIX + roomId;
+  var onUnlessFalse = (value) => value !== false;
+
   // src/core/encounter-kinds.ts
   var ENCOUNTER_KINDS = ["crisis", "clash", "chance"];
   var ENCOUNTER_LEVELS = ["strong", "weak"];
@@ -192,107 +204,6 @@
       prompt: "지금 어떤 말이나 행동을 할지 적어 보세요"
     }
   };
-
-  // src/contract/storage-keys.ts
-  var ENABLED_KEY = "enabled";
-  var STAGE_FULL_KEY = "stage-full";
-  var ME_PORTRAIT_KEY = "me-portrait";
-  var ENCOUNTER_ENABLED_KEY = "encounter-enabled";
-  var ENCOUNTER_STATUS_KEY = "encounter-status";
-  var roomKey = (roomId) => `room:${roomId}`;
-  var encounterKey = (roomId) => "enc:" + roomId;
-  var THEME_KEY_PREFIX = "theme:";
-  var themeKey = (roomId) => THEME_KEY_PREFIX + roomId;
-  var onUnlessFalse = (value) => value !== false;
-
-  // src/core/encounter.ts
-  var RECENT_TURNS = 6;
-  var MAX_FX_IN_WINDOW = 2;
-  var IGNORED_FX_LIMIT = 2;
-  function emptyEncounter() {
-    return { recentFx: [], recentLocal: [], ignoredFx: 0, active: null, lastTurn: null };
-  }
-  var isCount = (value) => typeof value === "number" && Number.isInteger(value) && value >= 0;
-  function normalizeEncounter(value) {
-    if (!value || typeof value !== "object") return emptyEncounter();
-    const raw = value;
-    const state = emptyEncounter();
-    if (Array.isArray(raw.recentFx)) state.recentFx = raw.recentFx.filter((v) => typeof v === "boolean").slice(-RECENT_TURNS);
-    if (Array.isArray(raw.recentLocal)) state.recentLocal = raw.recentLocal.filter((v) => typeof v === "boolean").slice(-RECENT_TURNS);
-    if (isCount(raw.ignoredFx)) state.ignoredFx = raw.ignoredFx;
-    const active = raw.active;
-    if (active && typeof active.id === "string" && isEncounterKind(active.kind) && typeof active.turnId === "string" && typeof active.tailKey === "string" && typeof active.raisedAt === "number") {
-      state.active = {
-        id: active.id,
-        kind: active.kind,
-        level: isEncounterLevel(active.level) ? active.level : "strong",
-        fx: active.fx === true,
-        turnId: active.turnId,
-        tailKey: active.tailKey,
-        raisedAt: active.raisedAt
-      };
-    }
-    const last = raw.lastTurn;
-    if (last && typeof last.id === "string" && typeof last.tailKey === "string") state.lastTurn = { id: last.id, tailKey: last.tailKey };
-    return state;
-  }
-  function beginTurn(state, turn) {
-    const last = state.lastTurn;
-    if (last && last.id === turn.id) {
-      if (last.tailKey === turn.tailKey) return { state, ask: false };
-      const own = state.active?.turnId === turn.id;
-      return {
-        state: {
-          ...state,
-          recentFx: own ? [...state.recentFx.slice(0, -1), false] : state.recentFx,
-          recentLocal: own ? [...state.recentLocal.slice(0, -1), false] : state.recentLocal,
-          active: own ? null : state.active,
-          lastTurn: { ...turn }
-        },
-        ask: true
-      };
-    }
-    return {
-      state: {
-        ...state,
-        active: null,
-        recentFx: [...state.recentFx, false].slice(-RECENT_TURNS),
-        recentLocal: [...state.recentLocal, false].slice(-RECENT_TURNS),
-        lastTurn: { ...turn }
-      },
-      ask: true
-    };
-  }
-  function fxAllowed(state) {
-    const before = state.recentFx.slice(0, -1);
-    const previous = before[before.length - 1] === true;
-    const inWindow = before.slice(-(RECENT_TURNS - 1)).filter(Boolean).length;
-    return !previous && inWindow < MAX_FX_IN_WINDOW && state.ignoredFx < IGNORED_FX_LIMIT;
-  }
-  function localAllowed(state) {
-    const before = state.recentLocal.slice(0, -1);
-    return before[before.length - 1] !== true;
-  }
-  function raiseEncounter(state, raised) {
-    const turn = state.lastTurn;
-    if (!turn) return state;
-    const { by = "model", ...shown } = raised;
-    const local = by === "local";
-    const fx = !local && shown.level === "strong" && fxAllowed(state);
-    const recentFx = state.recentFx.length ? [...state.recentFx.slice(0, -1), fx] : [fx];
-    const recentLocal = state.recentLocal.length ? [...state.recentLocal.slice(0, -1), local] : [local];
-    return { ...state, recentFx, recentLocal, active: { ...shown, fx, turnId: turn.id, tailKey: turn.tailKey } };
-  }
-  function endEncounter(state, how) {
-    if (how === "rolled") {
-      const fresh = !state.active && state.ignoredFx === 0 && !state.recentFx.includes(true) && !state.recentLocal.includes(true);
-      return fresh ? state : { ...state, active: null, ignoredFx: 0, recentFx: state.recentFx.map(() => false), recentLocal: state.recentLocal.map(() => false) };
-    }
-    const active = state.active;
-    if (!active) return state;
-    if (how === "ignored" && active.fx) return { ...state, active: null, ignoredFx: state.ignoredFx + 1 };
-    return { ...state, active: null };
-  }
 
   // src/core/room-state.ts
   var HISTORY_LIMIT = 50;
@@ -977,6 +888,95 @@ button[data-level="weak"]::after { background: #1c1c1e; box-shadow: 0 0 0 2px #1
     button.addEventListener("click", () => onPress());
     host.shadowRoot?.append(button);
     return host;
+  }
+
+  // src/core/encounter.ts
+  var RECENT_TURNS = 6;
+  var MAX_FX_IN_WINDOW = 2;
+  var IGNORED_FX_LIMIT = 2;
+  function emptyEncounter() {
+    return { recentFx: [], recentLocal: [], ignoredFx: 0, active: null, lastTurn: null };
+  }
+  var isCount = (value) => typeof value === "number" && Number.isInteger(value) && value >= 0;
+  function normalizeEncounter(value) {
+    if (!value || typeof value !== "object") return emptyEncounter();
+    const raw = value;
+    const state = emptyEncounter();
+    if (Array.isArray(raw.recentFx)) state.recentFx = raw.recentFx.filter((v) => typeof v === "boolean").slice(-RECENT_TURNS);
+    if (Array.isArray(raw.recentLocal)) state.recentLocal = raw.recentLocal.filter((v) => typeof v === "boolean").slice(-RECENT_TURNS);
+    if (isCount(raw.ignoredFx)) state.ignoredFx = raw.ignoredFx;
+    const active = raw.active;
+    if (active && typeof active.id === "string" && isEncounterKind(active.kind) && typeof active.turnId === "string" && typeof active.tailKey === "string" && typeof active.raisedAt === "number") {
+      state.active = {
+        id: active.id,
+        kind: active.kind,
+        level: isEncounterLevel(active.level) ? active.level : "strong",
+        fx: active.fx === true,
+        turnId: active.turnId,
+        tailKey: active.tailKey,
+        raisedAt: active.raisedAt
+      };
+    }
+    const last = raw.lastTurn;
+    if (last && typeof last.id === "string" && typeof last.tailKey === "string") state.lastTurn = { id: last.id, tailKey: last.tailKey };
+    return state;
+  }
+  function beginTurn(state, turn) {
+    const last = state.lastTurn;
+    if (last && last.id === turn.id) {
+      if (last.tailKey === turn.tailKey) return { state, ask: false };
+      const own = state.active?.turnId === turn.id;
+      return {
+        state: {
+          ...state,
+          recentFx: own ? [...state.recentFx.slice(0, -1), false] : state.recentFx,
+          recentLocal: own ? [...state.recentLocal.slice(0, -1), false] : state.recentLocal,
+          active: own ? null : state.active,
+          lastTurn: { ...turn }
+        },
+        ask: true
+      };
+    }
+    return {
+      state: {
+        ...state,
+        active: null,
+        recentFx: [...state.recentFx, false].slice(-RECENT_TURNS),
+        recentLocal: [...state.recentLocal, false].slice(-RECENT_TURNS),
+        lastTurn: { ...turn }
+      },
+      ask: true
+    };
+  }
+  function fxAllowed(state) {
+    const before = state.recentFx.slice(0, -1);
+    const previous = before[before.length - 1] === true;
+    const inWindow = before.slice(-(RECENT_TURNS - 1)).filter(Boolean).length;
+    return !previous && inWindow < MAX_FX_IN_WINDOW && state.ignoredFx < IGNORED_FX_LIMIT;
+  }
+  function localAllowed(state) {
+    const before = state.recentLocal.slice(0, -1);
+    return before[before.length - 1] !== true;
+  }
+  function raiseEncounter(state, raised) {
+    const turn = state.lastTurn;
+    if (!turn) return state;
+    const { by = "model", ...shown } = raised;
+    const local = by === "local";
+    const fx = !local && shown.level === "strong" && fxAllowed(state);
+    const recentFx = state.recentFx.length ? [...state.recentFx.slice(0, -1), fx] : [fx];
+    const recentLocal = state.recentLocal.length ? [...state.recentLocal.slice(0, -1), local] : [local];
+    return { ...state, recentFx, recentLocal, active: { ...shown, fx, turnId: turn.id, tailKey: turn.tailKey } };
+  }
+  function endEncounter(state, how) {
+    if (how === "rolled") {
+      const fresh = !state.active && state.ignoredFx === 0 && !state.recentFx.includes(true) && !state.recentLocal.includes(true);
+      return fresh ? state : { ...state, active: null, ignoredFx: 0, recentFx: state.recentFx.map(() => false), recentLocal: state.recentLocal.map(() => false) };
+    }
+    const active = state.active;
+    if (!active) return state;
+    if (how === "ignored" && active.fx) return { ...state, active: null, ignoredFx: state.ignoredFx + 1 };
+    return { ...state, active: null };
   }
 
   // src/core/encounter-local.ts

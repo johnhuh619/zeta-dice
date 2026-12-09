@@ -168,18 +168,6 @@
     }
   };
 
-  // src/contract/storage-keys.ts
-  var ENABLED_KEY = "enabled";
-  var STAGE_ENABLED_KEY = "stage-enabled";
-  var STAGE_FULL_KEY = "stage-full";
-  var ME_PORTRAIT_KEY = "me-portrait";
-  var ENCOUNTER_ENABLED_KEY = "encounter-enabled";
-  var ENCOUNTER_KEY_KEY = "encounter-key";
-  var ENCOUNTER_STATUS_KEY = "encounter-status";
-  var THEME_KEY_PREFIX = "theme:";
-  var themeKey = (roomId) => THEME_KEY_PREFIX + roomId;
-  var onUnlessFalse = (value) => value !== false;
-
   // src/core/encounter.ts
   var MODEL_ERRORS = ["key", "timeout", "error"];
   function normalizeStatus(value) {
@@ -199,6 +187,18 @@
     if (MODEL_ERRORS.includes(raw.result)) return { at: raw.at, by: "model", verdict: "none", modelError: raw.result };
     return void 0;
   }
+
+  // src/contract/storage-keys.ts
+  var ENABLED_KEY = "enabled";
+  var STAGE_ENABLED_KEY = "stage-enabled";
+  var STAGE_FULL_KEY = "stage-full";
+  var ME_PORTRAIT_KEY = "me-portrait";
+  var ENCOUNTER_ENABLED_KEY = "encounter-enabled";
+  var ENCOUNTER_KEY_KEY = "encounter-key";
+  var ENCOUNTER_STATUS_KEY = "encounter-status";
+  var THEME_KEY_PREFIX = "theme:";
+  var themeKey = (roomId) => THEME_KEY_PREFIX + roomId;
+  var onUnlessFalse = (value) => value !== false;
 
   // src/contract/stage-dto.ts
   var DEFAULT_SCENE = {
