@@ -17,7 +17,16 @@ export const ZETA = {
   messageItem: '[data-index][data-key]',
   /** 메시지 안의 프로필 이미지 버튼 */
   avatarImage: 'button img',
+  /** 바깥 페이지에서 본 채팅 칸. 이 주소의 iframe이고, 그 오른쪽이 판을 올리는 여백입니다. */
+  chatFrame: 'iframe[src*="frame.pingpong.ai"]',
 } as const;
+
+/**
+ * 채팅 프레임이 바뀜을 따라갈 때 지켜보는 속성.
+ * data-key와 data-index는 가상 목록의 말풍선이 바뀌거나 저장되는 것을, disabled와 readonly는 답변을 받는 중이거나
+ * 입력창을 쓸 수 없게 되는 것을 알려 줍니다.
+ */
+export const OBSERVED_ATTRIBUTES: readonly string[] = ['data-key', 'data-index', 'disabled', 'readonly'];
 
 /**
  * 저장이 끝난 메시지의 data-key 접두사.
@@ -132,7 +141,7 @@ export function lastAvatar(item: Element): HTMLImageElement | null {
  * 제타는 행동과 서술을 em으로 기울여 쓰고 대사는 그대로 씁니다. 문단의 글이 모두 기울임 안에 있으면 서술로 봅니다.
  * 문단 요소가 없는 말풍선(꾸밈 없는 내 메시지)은 글 전체를 대사 한 문단으로 봅니다.
  */
-export function messageParagraphs(item: Element): { text: string; narration: boolean }[] {
+export function messageParagraphs(item: Element): Paragraph[] {
   const paragraphs = [...item.querySelectorAll('p')];
   if (paragraphs.length === 0) {
     const text = messageText(item);
@@ -142,7 +151,7 @@ export function messageParagraphs(item: Element): { text: string; narration: boo
 }
 
 /** 문단 하나의 글과, 그 문단이 서술(글이 모두 기울임 안)인지 */
-export function readParagraph(p: Element): { text: string; narration: boolean } {
+export function readParagraph(p: Element): Paragraph {
   return {
     text: (p.textContent ?? '').trim(),
     narration: textNodes(p).every((node) => {
@@ -152,6 +161,12 @@ export function readParagraph(p: Element): { text: string; narration: boolean } 
   };
 }
 
+/** 문단 하나. narration은 글이 모두 기울임 안에 있는 서술(행동, 묘사)인지입니다. */
+export interface Paragraph {
+  text: string;
+  narration: boolean;
+}
+
 /** 인물 하나가 말한 덩어리. 프로필 그림과, 그 그림과 이름, 대사를 함께 감싼 가장 작은 요소입니다. */
 export interface SpeakerBlock {
   avatar: HTMLImageElement;
@@ -159,7 +174,7 @@ export interface SpeakerBlock {
   /** 그림 옆의 이름. 문단 밖에 있는 첫 글이고, 없으면 그림의 alt입니다. 둘 다 없으면 null입니다. */
   name: string | null;
   /** 이 인물의 문단. 문단 요소가 없는 덩어리는 이름을 뺀 글 전체를 대사 한 문단으로 봅니다. */
-  paragraphs: { text: string; narration: boolean }[];
+  paragraphs: Paragraph[];
 }
 
 /** 이름으로 받는 글의 길이. 이보다 길면 이름이 아니라 글로 보고 버립니다. */
@@ -210,6 +225,18 @@ function speakerText(block: Element, button: Element, avatar: HTMLImageElement):
     .filter(Boolean)
     .join('\n');
   return { name, paragraphs: text ? [{ text, narration: false }] : [] };
+}
+
+/**
+ * 말풍선에서 인물 덩어리(speakerBlocks) 밖에 있는 문단. 서술 블록이 여기에 담깁니다.
+ * 문단 요소가 없고 인물도 없는 말풍선은 글 전체를 한 문단으로 봅니다.
+ */
+export function looseParagraphs(item: Element, blocks: readonly SpeakerBlock[]): Paragraph[] {
+  if (blocks.length === 0 && item.querySelector('p') === null) return messageParagraphs(item);
+  return [...item.querySelectorAll('p')]
+    .filter((p) => !blocks.some(({ block }) => block.contains(p)))
+    .map(readParagraph)
+    .filter((paragraph) => paragraph.text !== '');
 }
 
 /** 전체 화면의 상대 그림을 받을 너비. 화면에는 170px 안팎으로 그리므로 고해상도 화면에서도 흐리지 않게 넉넉히 받습니다. */

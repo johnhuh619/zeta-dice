@@ -1,18 +1,8 @@
 import { readScenePrefs, isScenePrefKey, scenePrefKeys, type ScenePrefs } from '../core/scene-prefs';
 import { CAST_LINE_CHARS, attemptText, foeLine } from '../core/scene-text';
 import { CAST_MAX, type CastMember, type StageScene } from '../contract/stage-dto';
-import { isGenerating } from './encounter-watch';
-import {
-  avatarUrl,
-  findTextarea,
-  isUserMessage,
-  lastAvatar,
-  listMessageItems,
-  messageIndex,
-  messageParagraphs,
-  readParagraph,
-  speakerBlocks,
-} from '../zeta/selectors';
+import { readLastCharacterTurn, readSpeakers } from '../zeta/chat-read';
+import { avatarUrl, findTextarea, lastAvatar, messageParagraphs, type Paragraph } from '../zeta/selectors';
 
 /**
  * 여백의 장면에 넘길 것(StageState.scene)을 채팅 화면과 설정에서 읽어 들고 있습니다.
@@ -36,8 +26,6 @@ export interface FoeView {
   generating: boolean;
 }
 
-type Paragraph = { text: string; narration: boolean };
-
 /** 말풍선에 담을 글. 기울여 쓴 서술(행동, 묘사)은 빼고 대사만 담되, 대사가 하나도 없으면 서술을 담습니다. */
 function spokenText(paragraphs: Paragraph[]): string {
   const spoken = paragraphs.filter((paragraph) => !paragraph.narration);
@@ -46,33 +34,18 @@ function spokenText(paragraphs: Paragraph[]): string {
 
 /**
  * 화면의 마지막 캐릭터 턴을 읽습니다. 마지막 말풍선이 내 메시지면(보낸 뒤 답변을 기다리는 중) 그 앞의 턴을 읽습니다.
- * 턴을 묶는 방법은 인카운터(readTail)와 같습니다. 캐릭터 턴이 화면에 없으면 null을 돌려줍니다.
+ * 턴을 묶는 규칙은 인카운터와 함께 zeta/chat-read.ts의 것을 씁니다. 캐릭터 턴이 화면에 없으면 null을 돌려줍니다.
  *
- * 턴은 인물 단위로 읽습니다(readCast). 그림과 말은 주인공(마지막에 말한 인물)의 것이고, 서술만 있는 턴이면 그림은 null, 말은 서술입니다.
+ * 턴은 인물 단위로 읽습니다(readSpeakers). 그림과 말은 주인공(마지막에 말한 인물)의 것이고, 서술만 있는 턴이면 그림은 null, 말은 서술입니다.
  * 인물마다 나눠 읽지 못하면 예전처럼 턴 전체를 한 덩어리로 읽습니다. 그림은 턴에서 가장 뒤에 있는 프로필 그림이고, 말은 턴의 대사를 모두 이은 것입니다.
  */
 export function readFoe(doc: ParentNode): FoeView | null {
-  const items = listMessageItems(doc)
-    .filter((item) => messageIndex(item) >= 0)
-    .sort((a, b) => messageIndex(a) - messageIndex(b));
-  let end = items.length - 1;
-  while (end >= 0 && isUserMessage(items[end] as HTMLElement)) end--;
-  if (end < 0) return null;
-  const group: HTMLElement[] = [];
-  let asked: HTMLElement | null = null;
-  for (let i = end; i >= 0; i--) {
-    const item = items[i] as HTMLElement;
-    const next = group[0];
-    if (isUserMessage(item)) {
-      asked = item;
-      break;
-    }
-    if (next && messageIndex(next) - messageIndex(item) !== 1) break;
-    group.unshift(item);
-  }
-  // 뒤에 내 메시지가 있으면 이 턴은 이미 끝났습니다.
-  const generating = end === items.length - 1 && isGenerating(doc, asked);
-  const read = readCast(group);
+  const turn = readLastCharacterTurn(doc, { skipTrailingUser: true });
+  if (turn.kind !== 'character') return null;
+  const group = turn.items;
+  // 뒤에 내 메시지가 있으면 이 턴은 이미 끝났으므로 받는 중이 아닙니다(chat-read가 그렇게 셉니다).
+  const generating = turn.generating;
+  const read = readSpeakers(group);
   if (read) {
     const lead = read.people[read.people.length - 1];
     const line = foeLine(spokenText(lead ? lead.paragraphs : read.narration));
@@ -93,39 +66,6 @@ export function readFoe(doc: ParentNode): FoeView | null {
     line: foeLine(spokenText(group.flatMap((item) => messageParagraphs(item)))),
     generating,
   };
-}
-
-interface Person {
-  name: string | null;
-  portrait: string | null;
-  paragraphs: Paragraph[];
-}
-
-/**
- * 턴을 인물 단위로 읽습니다. 말풍선마다 인물의 덩어리(그림, 이름, 대사)를 찾고, 덩어리 밖의 문단은 서술로 모읍니다.
- * 같은 인물(이름과 그림이 같음)이 여러 번 말하면 하나로 묶고, 그 인물의 자리는 마지막에 말한 때로 옮깁니다.
- * 글이 하나도 없는 덩어리는 말한 것으로 치지 않습니다. 어느 말풍선이든 인물마다 나눌 수 없으면 null입니다.
- */
-function readCast(group: HTMLElement[]): { people: Person[]; narration: Paragraph[] } | null {
-  const people = new Map<string, Person>();
-  const narration: Paragraph[] = [];
-  for (const item of group) {
-    const blocks = speakerBlocks(item);
-    if (!blocks) return null;
-    const inBlock = (node: Element) => blocks.some(({ block }) => block.contains(node));
-    const loose = [...item.querySelectorAll('p')].filter((p) => !inBlock(p)).map(readParagraph).filter((p) => p.text !== '');
-    // 문단 요소가 없고 인물도 없는 말풍선은 글 전체를 서술로 봅니다.
-    narration.push(...(blocks.length === 0 && item.querySelector('p') === null ? messageParagraphs(item) : loose));
-    for (const { avatar, name, paragraphs } of blocks) {
-      if (paragraphs.length === 0) continue;
-      const portrait = avatarUrl(avatar);
-      const key = (name ?? '') + '\u0000' + (portrait ?? '');
-      const known = people.get(key);
-      people.delete(key);
-      people.set(key, { name, portrait, paragraphs: [...(known?.paragraphs ?? []), ...paragraphs] });
-    }
-  }
-  return { people: [...people.values()], narration };
 }
 
 export interface SceneHost {
