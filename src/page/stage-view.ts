@@ -14,7 +14,9 @@ import { fillPlate } from './encounter-plate';
 import { curseIcon, journeyDot, soundIcon } from './stage-icons';
 import { FULL_HEADROOM, PAD, cueRoom, fullLayoutFor, type StageLayout } from './stage-layout';
 import type { StageLib } from './stage-loader';
-import { ENC_GLOW_MS, ENC_STAMP_AT_MS, ENC_STAMP_MS, STAGE_CSS, WIPE_BANDS, WIPE_IN_MS, WIPE_OUT_MS } from './stage-styles';
+import { planIntro, type IntroStep } from './intro-plan';
+import { STAGE_CSS } from './stage-styles';
+import { ENCOUNTER_INTRO, NORMAL_INTRO, ROLL_ENC_CLEAR_MS, WIPE_BANDS, WIPE_CLEAR_GRACE_MS, WIPE_IN_MS, WIPE_OUT_MS, isFreshEncounter } from './stage-timing';
 import { lookOf, mePortraitFile } from './stage-themes';
 
 /** 바깥 페이지에 붙이는 우리 요소의 이름 */
@@ -51,8 +53,6 @@ const HINTS: Record<Exclude<CanRoll, 'ok' | 'pending'>, string> = {
   blocked: '지금은 입력할 수 없어요',
 };
 const HINT_MS = 2400;
-/** 인카운터가 뜬 지 이만큼 안이면 방금 뜬 것으로 보고 낭독과 등장 움직임을 줍니다. 새로고침 뒤에 되살린 것은 조용히 둡니다. */
-export const ENCOUNTER_FRESH_MS = 3000;
 
 /** 그림이 없을 때의 사람 윤곽 */
 const SILHOUETTE =
@@ -76,50 +76,6 @@ const AURA = '<div class="aura" aria-hidden="true">' + corners(2.6) + '</div>';
 /** 누르지 않고 키만 누른 것으로 보지 않는 키 */
 const MODIFIERS = new Set(['Shift', 'Control', 'Alt', 'Meta', 'CapsLock']);
 
-/*
- * 전체 화면의 도입. 전체 화면이 열리면 사선 띠가 화면을 덮었다 걷히며(0.38초) 필름 띠와 두 인물 패널이 들어오고,
- * 1) 상대의 말풍선이 열려 상대의 말이 한 글자씩 써지고, 2) 내 말풍선이 열려 내 시도가 같은 방식으로 더 빠르게 써지고,
- * 3) 내 말풍선이 보낸 것처럼 한 번 빛나고, 4) 잠깐 쉰 뒤에 주사위를 던집니다.
- * 말이 없으면 그 단계를 건너뜁니다. 둘 다 없으면 도입 없이 바로 던집니다.
- * 다 합쳐 2.2초 안쪽입니다(상대의 말과 내 시도가 모두 길 때 2.18초). 전환이 0.16초 늘어난 만큼 글을 쓰는 시간의 끝을 줄였습니다.
- */
-/** 전체 화면이 열린 뒤 상대의 말풍선이 열리기까지. 전환 띠가 위쪽부터 걷히고 상대 패널이 먼저 내려앉습니다. */
-export const SAY_OPEN_MS = 360;
-/** 말풍선이 열리고 첫 글자가 써지기까지 */
-export const TYPE_START_MS = 100;
-/** 상대의 말: 한 글자에 드는 시간과 말 전체를 쓰는 시간의 범위. 짧은 말도 0.3초는 걸리고, 긴 말도 0.58초 안에 다 써집니다. */
-export const TYPE_STEP_MS = 42;
-export const TYPE_MIN_MS = 300;
-export const TYPE_MAX_MS = 580;
-/** 상대의 말을 다 쓴 뒤 내 말풍선이 열리기까지 */
-export const TYPE_BEAT_MS = 100;
-/** 상대의 말이 없을 때 내 말풍선이 열리는 때. 전환이 끝나고 내 패널이 다 올라온 뒤입니다. */
-export const ME_ALONE_MS = 420;
-/** 내 말풍선이 열리고 첫 글자가 써지기까지. 말풍선이 밀려 들어오는 동안 쓰기 시작합니다. */
-export const ME_TYPE_START_MS = 80;
-/**
- * 내 시도: 한 글자에 드는 시간과 전체 시간의 범위. 내가 방금 쓴 글이라 읽히기보다 보내지는 느낌을 주면 되므로 상대의 말보다 빠릅니다.
- * 시도는 120자까지 오므로, 길면 한 글자 간격을 줄여 0.48초 안에 다 써지게 합니다.
- */
-export const ME_TYPE_STEP_MS = 24;
-export const ME_TYPE_MIN_MS = 240;
-export const ME_TYPE_MAX_MS = 480;
-/** 내 시도를 다 쓴 뒤 말풍선이 한 번 빛나는 시간 */
-export const ME_FLASH_MS = 280;
-/** 빛남이 끝나고 주사위를 던지기까지 쉬는 시간. 주사위는 그동안 떠서 돕니다. */
-export const THROW_REST_MS = 200;
-
-/**
- * 인카운터에서 시작한 굴림의 도입. 전환 띠가 걷힐 때 종류 명판이 찍혔다 비켜나므로(stage-styles.ts의 ENC_STAMP_AT_MS, ENC_STAMP_MS)
- * 상대의 말풍선은 명판이 비켜나는 동안 열립니다. 그만큼 늦어진 시간은 글을 쓰는 시간의 끝과 쉬는 시간에서 덜어
- * 가장 길 때도 2.18초로 평소와 같게 둡니다.
- */
-export const ENC_SAY_OPEN_MS = 620;
-export const ENC_TYPE_MAX_MS = 480;
-export const ENC_TYPE_BEAT_MS = 80;
-export const ENC_ME_TYPE_MAX_MS = 420;
-export const ENC_THROW_REST_MS = 120;
-
 /**
  * 위 필름 띠의 조연 줄이 제타의 광고나 안내 창에 가리지 않게 하는 값(fitCues).
  * 줄은 가린 것보다 CUE_CLEAR만큼 앞에서 끝나고, 남는 폭이 CUE_MIN_WIDTH보다 좁으면 줄을 두지 않습니다
@@ -128,16 +84,6 @@ export const ENC_THROW_REST_MS = 120;
 export const CUE_CLEAR = 12;
 export const CUE_MIN_WIDTH = 150;
 const CUE_PROBE_STEP = 8;
-
-/** 상대의 말을 글자 수에 맞춰 쓰는 시간 */
-export function typeMs(count: number, max = TYPE_MAX_MS): number {
-  return Math.min(max, Math.max(TYPE_MIN_MS, count * TYPE_STEP_MS));
-}
-
-/** 내 시도를 글자 수에 맞춰 쓰는 시간 */
-export function meTypeMs(count: number, max = ME_TYPE_MAX_MS): number {
-  return Math.min(max, Math.max(ME_TYPE_MIN_MS, count * ME_TYPE_STEP_MS));
-}
 
 /**
  * 오른쪽 여백의 주사위 판과 전체 화면을 그립니다. 무엇을 언제 할지는 StageController가 정하고,
@@ -389,7 +335,7 @@ export class MarginStageView implements StageView {
     // 사선 띠의 전환: 열릴 때는 띠가 덮었다 걷히고, 닫힐 때는 덮인 채로 시작해 걷히기만 합니다. 장면은 띠가 덮은 동안 바뀝니다.
     clearTimeout(this.wipeTimer);
     retrigger(this.root, 'wipe', full ? 'in' : 'out');
-    this.wipeTimer = setTimeout(() => delete this.root.dataset.wipe, (full ? WIPE_IN_MS : WIPE_OUT_MS) + 40);
+    this.wipeTimer = setTimeout(() => delete this.root.dataset.wipe, (full ? WIPE_IN_MS : WIPE_OUT_MS) + WIPE_CLEAR_GRACE_MS);
     if (full) {
       // 말풍선은 띄우는 순간의 글로 채우고, 떠 있는 동안에는 바꾸지 않습니다. 지문이 붙어 글이 바뀌어도 흔들리지 않습니다.
       this.fillSays(this.state?.scene ?? null);
@@ -430,46 +376,39 @@ export class MarginStageView implements StageView {
     fillPlate(this.stamp, kind);
     // 와이드에서는 전환 띠와 명판이, 우측에서는 판 모서리의 장식이 이 속성을 보고 한 번 움직입니다. 다 끝나면 걷습니다.
     retrigger(this.root, 'rollEnc', kind);
-    this.rollKindTimer = setTimeout(() => delete this.root.dataset.rollEnc, Math.max(ENC_GLOW_MS, ENC_STAMP_AT_MS + ENC_STAMP_MS) + 60);
+    this.rollKindTimer = setTimeout(() => delete this.root.dataset.rollEnc, ROLL_ENC_CLEAR_MS);
   }
 
   intro(): number {
     if (!this.full) return 0;
     // 인카운터에서 시작한 굴림이면 종류 명판이 비켜난 뒤에 말풍선을 열고, 늦어진 만큼 글 쓰는 시간을 줄입니다.
-    const enc = this.rollKind !== null;
-    const sayOpen = enc ? ENC_SAY_OPEN_MS : SAY_OPEN_MS;
-    const later = (ms: number, fn: () => void) => this.introTimers.push(setTimeout(fn, ms));
-    /** 글자들을 start부터 total에 걸쳐 앞에서부터 차례로 드러냅니다. */
-    const typeOut = (chars: HTMLElement[], start: number, total: number) => {
-      const step = total / chars.length;
-      chars.forEach((ch, i) => later(start + Math.round(i * step), () => (ch.dataset.on = 'true')));
-    };
-    const chars = this.typing;
-    let at = enc ? ENC_SAY_OPEN_MS : ME_ALONE_MS;
-    if (chars.length > 0) {
-      // 상대의 말풍선이 열리고 말이 한 글자씩 써집니다. 화면 낭독기에는 다 쓴 말을 한 번에 줍니다.
-      later(sayOpen, () => {
-        this.foeSay.dataset.stage = 'open';
-        this.live.textContent = this.foeSpoken;
-      });
-      const total = typeMs(chars.length, enc ? ENC_TYPE_MAX_MS : TYPE_MAX_MS);
-      typeOut(chars, sayOpen + TYPE_START_MS, total);
-      at = sayOpen + TYPE_START_MS + total + (enc ? ENC_TYPE_BEAT_MS : TYPE_BEAT_MS);
-    }
+    const foe = this.typing;
     const mine = this.meTyping;
-    if (mine.length > 0) {
-      // 그다음 내 말풍선이 열리고 내 시도가 같은 방식으로 써진 뒤, 보낸 것처럼 한 번 빛납니다.
-      later(at, () => (this.meSay.dataset.stage = 'open'));
-      const total = meTypeMs(mine.length, enc ? ENC_ME_TYPE_MAX_MS : ME_TYPE_MAX_MS);
-      typeOut(mine, at + ME_TYPE_START_MS, total);
-      at += ME_TYPE_START_MS + total;
-      later(at, () => retrigger(this.meSay, 'flash', 'true'));
-      at += ME_FLASH_MS;
-    } else if (chars.length === 0) {
-      // 말이 없어도 인카운터의 명판이 다 비켜난 뒤에 던집니다.
-      return enc ? ENC_STAMP_AT_MS + ENC_STAMP_MS : 0;
-    }
-    return at + (enc ? ENC_THROW_REST_MS : THROW_REST_MS);
+    const plan = planIntro({ foeChars: foe.length, meChars: mine.length, timing: this.rollKind !== null ? ENCOUNTER_INTRO : NORMAL_INTRO });
+    const act = (step: IntroStep) => {
+      switch (step.act) {
+        case 'foe-open':
+          // 상대의 말풍선이 열리고 말이 한 글자씩 써집니다. 화면 낭독기에는 다 쓴 말을 한 번에 줍니다.
+          this.foeSay.dataset.stage = 'open';
+          this.live.textContent = this.foeSpoken;
+          break;
+        case 'foe-char':
+          (foe[step.index] as HTMLElement).dataset.on = 'true';
+          break;
+        case 'me-open':
+          // 그다음 내 말풍선이 열리고 내 시도가 같은 방식으로 써진 뒤, 보낸 것처럼 한 번 빛납니다.
+          this.meSay.dataset.stage = 'open';
+          break;
+        case 'me-char':
+          (mine[step.index] as HTMLElement).dataset.on = 'true';
+          break;
+        case 'me-flash':
+          retrigger(this.meSay, 'flash', 'true');
+          break;
+      }
+    };
+    for (const step of plan.steps) this.introTimers.push(setTimeout(() => act(step), step.at));
+    return plan.total;
   }
 
   endIntro(): void {
@@ -741,7 +680,7 @@ export class MarginStageView implements StageView {
     fillPlate(this.encounterTag, encounter.kind);
     this.encounterChip.title = copy.title + ' ' + copy.invite;
     this.syncCoach();
-    if (Date.now() - encounter.raisedAt > ENCOUNTER_FRESH_MS) return;
+    if (!isFreshEncounter(encounter, Date.now())) return;
     retrigger(this.encounterChip, 'fresh', 'true');
     this.live.textContent = copy.word + '. ' + copy.title + ' ' + copy.invite;
   }

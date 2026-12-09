@@ -1,33 +1,28 @@
 import { encounterVars } from '../core/encounter-colors';
 import { plateCss } from './encounter-plate';
 import { CAPTION_ROOM, CARD_TOP, CUE_GAP, CUE_ROW, FULL_HEADROOM, HUD_HEIGHT, PAD, SAY_GAP, TABLE_ASPECT, WORD_ABOVE } from './stage-layout';
-
-/**
- * 전체 화면의 전환(사선 띠). 열릴 때 띠가 다 덮는 때(WIPE_COVER_MS)에 장면이 드러나고, WIPE_IN_MS에 띠가 다 빠져나갑니다.
- * 닫힐 때는 덮인 채로 시작해 WIPE_OUT_MS 안에 빠져나갑니다. 들어올 때보다 빨리 나갑니다.
- */
-export const WIPE_BANDS = 7;
-export const WIPE_STAGGER = 8;
-export const WIPE_OUT_STAGGER = 6;
-export const WIPE_IN_MS = 380;
-export const WIPE_COVER_MS = 180;
-export const WIPE_OUT_MS = 240;
-
-/**
- * 인카운터에서 시작한 와이드 굴림. 전환 띠가 그 종류의 색으로 칠해지고, 띠가 걷히기 시작할 때(ENC_STAMP_AT_MS)
- * 판 가운데에 종류 명판이 찍혔다가 ENC_STAMP_MS 안에 옆으로 비켜납니다. 우측에서는 판 모서리의 장식이 그 색으로 한 번 빛납니다(ENC_GLOW_MS).
- */
-export const ENC_STAMP_AT_MS = WIPE_COVER_MS + 20;
-export const ENC_STAMP_MS = 450;
-export const ENC_GLOW_MS = 900;
-
-/**
- * 인물이 여럿인 턴에서 조연의 줄이 위 필름 띠 안에 놓이는 때와 줄마다 늦추는 시간. 띠가 거의 다 들어온 뒤이고, 주인공의 말풍선(0.36초)보다 조금 앞섭니다.
- * 인카운터에서 시작한 굴림이면 종류 명판이 비켜나기 시작할 때 놓여, 명판과 겹쳐 눈을 다투지 않게 합니다.
- */
-export const CUE_AT_MS = WIPE_COVER_MS + 120;
-export const ENC_CUE_AT_MS = ENC_STAMP_AT_MS + 260;
-export const CUE_STEP_MS = 70;
+import {
+  BARS_AT_MS,
+  CUE_AT_MS,
+  CUE_STEP_MS,
+  ENC_CHIP_NOTE_AT_MS,
+  ENC_CHIP_SLAM_AT_MS,
+  ENC_CUE_AT_MS,
+  ENC_GLOW_MS,
+  ENC_STAMP_AT_MS,
+  ENC_STAMP_MS,
+  FOE_PANEL_AT_MS,
+  FRAME_AT_MS,
+  ME_FLASH_MS,
+  ME_PANEL_AT_MS,
+  PANEL_IN_MS,
+  WIPE_BANDS,
+  WIPE_COVER_MS,
+  WIPE_IN_MS,
+  WIPE_OUT_MS,
+  WIPE_OUT_STAGGER,
+  WIPE_STAGGER,
+} from './stage-timing';
 
 /**
  * 오른쪽 여백에 놓이는 주사위 판의 스타일입니다. 제타의 어두운 화면에 맞춥니다.
@@ -42,6 +37,7 @@ export const CUE_STEP_MS = 70;
  *   data-wipe: 전체 화면이 열리고(in) 닫히는(out) 동안의 사선 띠 전환.
  * 나타날 때는 부드럽게 떠오르고, 전체 화면이 닫힐 때는 기다리지 않고 바로 걷힙니다(data-snap).
  * 테마는 --accent(강조색), --frame(판 틀과 전환 띠의 선), --fail(실패 쪽 결과 명판)을 넘깁니다(stage-themes.ts).
+ * 서로 맞물린 시간(전환, 도입, 명판의 때)은 숫자로 따로 적지 않고 stage-timing.ts의 값을 끼워 넣습니다.
  */
 export const STAGE_CSS = `
 :host {
@@ -257,8 +253,8 @@ ${plateCss('.enc .tag')}
  */
 .enc[data-fresh="true"] .tag { animation: tag-in 260ms var(--ease) backwards; }
 .enc[data-fresh="true"] .note, .enc[data-fresh="true"] .enc-skip { animation: caption-in 220ms var(--ease) 120ms backwards; }
-.enc[data-fresh="true"][data-fx="true"] .tag { animation: tag-slam 360ms cubic-bezier(0.2, 0.8, 0.2, 1) 620ms backwards; }
-.enc[data-fresh="true"][data-fx="true"] .note, .enc[data-fresh="true"][data-fx="true"] .enc-skip { animation-delay: 820ms; }
+.enc[data-fresh="true"][data-fx="true"] .tag { animation: tag-slam 360ms cubic-bezier(0.2, 0.8, 0.2, 1) ${ENC_CHIP_SLAM_AT_MS}ms backwards; }
+.enc[data-fresh="true"][data-fx="true"] .note, .enc[data-fresh="true"][data-fx="true"] .enc-skip { animation-delay: ${ENC_CHIP_NOTE_AT_MS}ms; }
 @keyframes tag-in { from { opacity: 0; translate: -10px 0; } }
 @keyframes tag-slam { 0% { opacity: 0; scale: 1.8; rotate: -9deg; } 50% { opacity: 1; scale: 0.94; rotate: -2deg; } 100% { scale: 1; rotate: -3deg; } }
 /* 넘기기: 명판 옆의 작은 사선 단추. 누르는 자리는 보이는 단추보다 사방 6px 넓습니다. */
@@ -370,7 +366,7 @@ ${bandRules('.root[data-wipe="out"] .wipe i', WIPE_OUT_STAGGER, false)}
   border: 1px solid color-mix(in srgb, var(--frame) 62%, transparent); border-radius: 6px;
   background: radial-gradient(60% 70% at 50% 55%, color-mix(in srgb, var(--accent) 12%, transparent), transparent 75%);
   box-shadow: 0 0 0 5px rgba(5, 5, 8, 0.32), 0 30px 60px -30px rgba(0, 0, 0, 0.9);
-  animation: frame-in 320ms var(--ease) ${WIPE_COVER_MS + 40}ms both;
+  animation: frame-in 320ms var(--ease) ${FRAME_AT_MS}ms both;
 }
 .frame::before { content: ""; position: absolute; inset: 5px; border: 1px solid color-mix(in srgb, var(--frame) 26%, transparent); border-radius: 3px; }
 .frame::after { content: ""; position: absolute; left: 50%; top: -6px; width: 11px; height: 11px; margin-left: -5.5px; rotate: 45deg; background: var(--frame); }
@@ -383,8 +379,8 @@ ${bandRules('.root[data-wipe="out"] .wipe i', WIPE_OUT_STAGGER, false)}
 
 /* 위아래 필름 띠. 띠가 들어오면서 화면이 영화의 한 장면처럼 좁아집니다. */
 .bar { position: absolute; left: 0; right: 0; height: var(--bar); background: #040405; }
-.bar.top { top: 0; box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06); animation: bar-top 300ms var(--ease) ${WIPE_COVER_MS - 30}ms both; }
-.bar.bottom { bottom: 0; box-shadow: 0 -1px 0 rgba(255, 255, 255, 0.06); animation: bar-bottom 300ms var(--ease) ${WIPE_COVER_MS - 30}ms both; }
+.bar.top { top: 0; box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06); animation: bar-top 300ms var(--ease) ${BARS_AT_MS}ms both; }
+.bar.bottom { bottom: 0; box-shadow: 0 -1px 0 rgba(255, 255, 255, 0.06); animation: bar-bottom 300ms var(--ease) ${BARS_AT_MS}ms both; }
 @keyframes bar-top { from { transform: translateY(-100%); } }
 @keyframes bar-bottom { from { transform: translateY(100%); } }
 
@@ -397,9 +393,9 @@ ${bandRules('.root[data-wipe="out"] .wipe i', WIPE_OUT_STAGGER, false)}
   position: absolute; width: var(--pw); height: var(--ph); --tint: var(--foe-tint);
   filter: drop-shadow(0 0 18px rgba(var(--tint), 0.32)) drop-shadow(0 24px 30px rgba(0, 0, 0, 0.75));
 }
-.foe-p { left: var(--px); top: var(--pt); animation: panel-foe 360ms var(--ease) ${WIPE_COVER_MS}ms both; }
+.foe-p { left: var(--px); top: var(--pt); animation: panel-foe ${PANEL_IN_MS}ms var(--ease) ${FOE_PANEL_AT_MS}ms both; }
 .me-p {
-  right: var(--px); bottom: var(--pt); --tint: var(--me-tint); animation: panel-me 360ms var(--ease) ${WIPE_COVER_MS + 60}ms both;
+  right: var(--px); bottom: var(--pt); --tint: var(--me-tint); animation: panel-me ${PANEL_IN_MS}ms var(--ease) ${ME_PANEL_AT_MS}ms both;
   filter: drop-shadow(0 0 22px rgba(var(--tint), 0.5)) drop-shadow(0 24px 30px rgba(0, 0, 0, 0.75));
 }
 @keyframes panel-foe { from { opacity: 0; transform: translate(-28px, -36px); } }
@@ -456,7 +452,7 @@ ${bandRules('.root[data-wipe="out"] .wipe i', WIPE_OUT_STAGGER, false)}
   background: rgba(196, 182, 255, 0.12);
   box-shadow: 0 0 0 2px rgba(222, 214, 255, 0.95), 0 0 28px 6px rgba(152, 125, 255, 0.85);
 }
-.me-say[data-flash="true"]::after { animation: me-glow 280ms ease-out both; }
+.me-say[data-flash="true"]::after { animation: me-glow ${ME_FLASH_MS}ms ease-out both; }
 @keyframes me-glow { 0% { opacity: 0; } 28% { opacity: 1; } 100% { opacity: 0; } }
 
 /*
@@ -607,7 +603,7 @@ ${bandRules('.root[data-wipe="out"] .wipe i', WIPE_OUT_STAGGER, false)}
 
 /*
  * 인카운터에서 시작한 와이드 굴림의 종류 명판. 전환 띠가 걷히기 시작할 때 판 가운데에 결과 명판보다 조금 크게 찍히고,
- * 잠깐 머문 뒤 오른쪽으로 비켜나며 사라집니다. 그 뒤에 상대의 말풍선이 열립니다(stage-view.ts의 ENC_SAY_OPEN_MS).
+ * 잠깐 머문 뒤 오른쪽으로 비켜나며 사라집니다. 그 뒤에 상대의 말풍선이 열립니다(stage-timing.ts의 ENC_SAY_OPEN_MS).
  */
 ${plateCss('.enc-stamp')}
 .enc-stamp {

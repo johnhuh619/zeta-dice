@@ -2,6 +2,7 @@ import type { EncounterKind } from '../core/encounter-kinds';
 import type { CanRoll, DieSide, FullMode, StageRoll, StageState } from '../contract/stage-dto';
 import { prefersReducedMotion } from '../ui/motion';
 import type { FramePort } from './frame-port';
+import { SETTLE_HOLD_MS } from './stage-timing';
 
 /**
  * 주사위 판의 동작을 정하는 곳입니다. 그리기는 StageView가, 눈을 뽑는 일은 채팅 프레임이 맡습니다.
@@ -18,6 +19,9 @@ import type { FramePort } from './frame-port';
  * 전체 화면이 열리면 먼저 도입을 봅니다. 상대의 말이 말풍선에 한 글자씩 써지고, 내 시도도 한 글자씩 써진 뒤 한 번 빛나고, 잠깐 쉽니다.
  * 그동안 주사위는 떠서 돌며 기다립니다. 눈이 먼저 정해져도 도입이 끝나기 전에는 던지지 않습니다(holding).
  * 도입 중의 누름은 도입을 건너뛰지 않고 주사위를 다시 빠르게 돌릴 뿐입니다. 키를 누르면 도입을 끊고 결과가 나오자마자 닫습니다.
+ *
+ * 연출 길이 약속: 프레임은 연출이 끝났다는 소식(played)을 받은 뒤에 지문을 붙입니다. 판은 굴림을 맡을 때마다 연출이 얼마나 걸릴지(holdMs)
+ * 함께 알려, 연출이 길어져도 프레임이 먼저 지문을 붙이지 않게 합니다.
  */
 
 export interface StageView {
@@ -110,6 +114,10 @@ export class StageController {
   /** 도입이 끝나면 부를 것. 도입 중이 아니면 null입니다. */
   private introEnd: (() => void) | null = null;
   private introDone: Promise<void> = Promise.resolve();
+  /** 도입이 끝나는 때(now 기준). 도입 중이 아니면 음의 무한대입니다. */
+  private introUntil = Number.NEGATIVE_INFINITY;
+  /** 패널에서 굴린 눈을 받아 판이 먼저 도는 것이 끝나는 때(now 기준) */
+  private spinUntil = Number.NEGATIVE_INFINITY;
 
   constructor(
     private readonly view: StageView,
@@ -140,6 +148,15 @@ export class StageController {
   /** 지금 전체 화면인지 */
   isFull(): boolean {
     return this.full;
+  }
+
+  /**
+   * 지금 굴림의 연출이 끝나기까지 판이 예상하는 길이(ms). 던질 수 있게 되기까지(남은 도입, 패널 굴림의 첫 돌기)에
+   * 던짐과 결과 연출(SETTLE_HOLD_MS)을 더합니다. 프레임은 이 값에 여유를 더해 연출이 끝났다는 소식을 기다립니다.
+   */
+  holdMs(): number {
+    const now = this.now();
+    return Math.max(0, this.introUntil - now, this.spinUntil - now) + SETTLE_HOLD_MS;
   }
 
   /** 유저가 판을 눌렀습니다. 전체 화면에서는 화면 어디를 눌러도 여기로 옵니다. */
@@ -227,6 +244,7 @@ export class StageController {
       const turn = this.turn;
       this.view.kick(1);
       this.presses = 1;
+      this.spinUntil = this.now() + PANEL_SPIN_MS;
       setTimeout(() => {
         if (turn !== this.turn || this.phase !== 'holding') return;
         this.presses += 1;
@@ -241,6 +259,7 @@ export class StageController {
   private begin(): void {
     this.turn += 1;
     this.closeWhenDone = false;
+    this.spinUntil = Number.NEGATIVE_INFINITY;
     clearTimeout(this.shrinkTimer);
     clearTimeout(this.fullTimer);
     this.finishIntro();
@@ -253,7 +272,7 @@ export class StageController {
   private async ask(): Promise<void> {
     this.phase = 'asking';
     const turn = this.turn;
-    const reply = await this.frame.roll();
+    const reply = await this.frame.roll(this.holdMs());
     if (this.phase !== 'asking' || turn !== this.turn) return; // 답을 기다리는 사이 판이 걷혔습니다.
     if (!reply?.ok) {
       // 그 사이 굴릴 수 없게 됐습니다(입력창을 비웠거나 프레임이 사라짐). 전체 화면이면 먼저 닫고 여백에서 알려 줍니다.
@@ -318,6 +337,7 @@ export class StageController {
     this.view.setFull(true);
     const ms = this.view.intro();
     if (ms <= 0) return;
+    this.introUntil = this.now() + ms;
     this.introDone = new Promise<void>((resolve) => {
       this.introEnd = resolve;
     });
@@ -327,6 +347,7 @@ export class StageController {
   /** 도입을 끝냅니다. 기다리던 굴림이 있으면 이제 던집니다. */
   private finishIntro(): void {
     clearTimeout(this.introTimer);
+    this.introUntil = Number.NEGATIVE_INFINITY;
     const end = this.introEnd;
     this.introEnd = null;
     end?.();
@@ -362,6 +383,7 @@ export class StageController {
     this.phase = 'idle';
     this.presses = 0;
     this.turn += 1;
+    this.spinUntil = Number.NEGATIVE_INFINITY;
     this.finishIntro();
     this.closeWhenDone = false;
     if (this.full) {

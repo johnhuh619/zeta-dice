@@ -3,6 +3,7 @@ import { encounterVars } from '../core/encounter-colors';
 import { prefersReducedMotion } from '../ui/motion';
 import { createShadowHost } from '../ui/shadow';
 import { fillPlate, plateCss } from './encounter-plate';
+import { FX_COVER_MS, FX_MS } from './stage-timing';
 
 /**
  * 인카운터가 뜨는 순간 화면을 한 번 지나가는 등장 연출입니다. 와이드 화면의 전환과 결과 명판과 같은 문법을 씁니다.
@@ -11,15 +12,13 @@ import { fillPlate, plateCss } from './encounter-plate';
  *
  * 지키는 것:
  *   - 전체 1.25초이고, 채팅 글을 어둡게 가리는 시간(어둠, 가운데 띠, 명판)은 0.55초입니다.
+ *     두 시간(FX_MS, FX_COVER_MS)은 stage-timing.ts에 있고, 프레임이 건너뛰기를 알리는 창도 같은 길이에서 나옵니다(contract/timing.ts).
  *   - 클릭을 막지 않습니다(pointer-events: none). 어디든 누르거나 키를 누르면 바로 끝납니다.
  *   - 움직임 줄이기를 켠 사람에게는 보여 주지 않습니다. 판 위의 명판과 색만 바뀝니다.
  *   - 제타의 광고나 안내 창보다 위로 올라가지 않습니다(판과 같은 z-index).
  */
 
 export const FX_HOST = 'zeta-dice-fx';
-export const FX_MS = 1250;
-/** 채팅 가운데를 가리는 것(어둠, 가운데 띠, 명판)이 모두 걷히는 때 */
-export const FX_COVER_MS = 550;
 
 /** 전체 시간 가운데 ms가 차지하는 자리(%) */
 const at = (ms: number) => Math.round((ms / FX_MS) * 1000) / 10 + '%';
