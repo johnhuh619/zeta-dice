@@ -46,6 +46,7 @@ import {
 import type { DieMotion, RollPlan } from './die-pose';
 import { CRIT_GLOW, RESULT_GLOW, createDieBodies } from './die-body';
 import { createCameraRig } from './camera-rig';
+import { createTableEffects } from './table-fx';
 import type { DieBody } from './die-body';
 
 /**
@@ -71,12 +72,6 @@ const MARK_COLORS: Record<TableMark, number> = {
   curse: 0xe05268,
   off: DEFAULT_SKIN.inlayOff,
 };
-const CRIT_COLOR = 0xf0c975;
-const FUMBLE_COLOR = 0xe05268;
-const FX_MS = { crit: 850, fumble: 560 };
-/** 2~11의 성공과 실패에 주는 짧은 반응. 1과 12의 연출보다 작아야 합니다. */
-const REACT_MS = 400;
-const GOOD_COLOR = 0xd4c8ff;
 const between = (min: number, max: number) => min + Math.random() * (max - min);
 
 /** 판 위의 주사위 하나. 겉면(die-body.ts)과 움직임(die-pose.ts)을 함께 들고 있습니다. */
@@ -114,8 +109,6 @@ export function createTableStage(container: HTMLElement, callbacks: TableCallbac
   const anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
   const lights = addLights(scene, look.lights);
   const table = addTable(scene, own, anisotropy);
-  const { inlay } = table;
-  const felt = table.felt;
 
   /* ---------- 주사위 ---------- */
 
@@ -123,6 +116,7 @@ export function createTableStage(container: HTMLElement, callbacks: TableCallbac
   own(model.geometry);
   /** 자세와 바닥 높이를 구하는 데 쓰는 모양의 값(꼭짓점, 눈마다의 자세, 굴리기 전의 자세) */
   const shape = dieShape(model);
+  const rig = createCameraRig(model.restY);
   const bodies = createDieBodies({ scene, own, model, anisotropy, look, faceLook: skin.die, resultColor: skin.glow });
 
   function makeDie(): Die {
@@ -179,93 +173,17 @@ export function createTableStage(container: HTMLElement, callbacks: TableCallbac
     });
   }
 
-  /* ---------- 1과 12의 연출: 고리가 퍼지고 테두리 선이 물듭니다 ---------- */
-
-  const ring = new THREE.Mesh(
-    own(new THREE.RingGeometry(0.86, 1.0, 64)),
-    own(
-      new THREE.MeshBasicMaterial({
-        color: 0xffffff,
-        transparent: true,
-        opacity: 0,
-        side: THREE.DoubleSide,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-      }),
-    ),
-  );
-  ring.rotation.x = -Math.PI / 2;
-  ring.position.y = 0.02;
-  ring.visible = false;
-  scene.add(ring);
-  const ringMaterial = ring.material as THREE.MeshBasicMaterial;
+  /* ---------- 결과 연출: 1과 12의 큰 연출과 2~11의 짧은 반응(table-fx.ts) ---------- */
 
   let mark: TableMark = 'none';
-  let fx: { kind: 'crit' | 'fumble'; die: Die; startedAt: number } | null = null;
-  /** 1과 12의 연출이 끝나면 부를 것(굴림이 끝났다고 알림) */
-  let fxDone: (() => void) | null = null;
-  const markColor = new THREE.Color(markColors.none);
-  const fxColor = new THREE.Color();
-
-  function stepFx(now: number): void {
-    if (!fx) return;
-    const p = Math.min(1, (now - fx.startedAt) / FX_MS[fx.kind]);
-    const pulse = Math.sin(p * Math.PI);
-    const crit = fx.kind === 'crit';
-    fxColor.setHex(crit ? CRIT_COLOR : FUMBLE_COLOR);
-    inlay.color.copy(markColor).lerp(fxColor, pulse);
-    inlay.opacity = 0.6 + pulse * 0.4;
-    bodies.glow(fx.die, fx.die.face, CRIT_GLOW + pulse * (crit ? 0.9 : 0.6), fx.kind);
-    ring.visible = true;
-    ring.position.set(fx.die.mesh.position.x, 0.02, fx.die.mesh.position.z);
-    ring.scale.setScalar((1 + easeOutCubic(p) * (crit ? 2.4 : 0.9)) * fx.die.size);
-    ringMaterial.color.copy(fxColor);
-    ringMaterial.opacity = (1 - p) * (crit ? 0.85 : 0.6);
-    // 대실패는 판이 짧게 흔들립니다.
-    rig.shake(crit ? 0 : Math.sin(p * 38) * 0.07 * (1 - p));
-    if (p >= 1) endFx();
-  }
-
-  function endFx(): void {
-    if (fx) {
-      bodies.glow(fx.die, fx.die.face, CRIT_GLOW, fx.kind);
-      fx = null;
-      ring.visible = false;
-      inlay.color.copy(markColor);
-      inlay.opacity = 0.6;
-      rig.steady();
-    }
-    const done = fxDone;
-    fxDone = null;
-    done?.();
-  }
-
-  /* ---------- 2~11의 성공과 실패: 성공은 테두리 선이 잠깐 밝아지고, 실패는 천이 잠깐 어두워집니다 ---------- */
-
-  let react: { tone: 'good' | 'bad'; startedAt: number } | null = null;
-  const goodColor = new THREE.Color(GOOD_COLOR);
-
-  function stepReact(now: number): void {
-    if (!react) return;
-    const p = Math.min(1, (now - react.startedAt) / REACT_MS);
-    const pulse = Math.sin(p * Math.PI);
-    if (react.tone === 'bad') felt.color.setScalar(1 - pulse * 0.45);
-    else if (!fx) {
-      inlay.color.copy(markColor).lerp(goodColor, pulse);
-      inlay.opacity = 0.6 + pulse * 0.4;
-    }
-    if (p >= 1) endReact();
-  }
-
-  function endReact(): void {
-    if (!react) return;
-    react = null;
-    felt.color.setScalar(1);
-    if (!fx) {
-      inlay.color.copy(markColor);
-      inlay.opacity = 0.6;
-    }
-  }
+  const effects = createTableEffects<Die>({
+    scene,
+    own,
+    table,
+    rig,
+    glow: (die, strength, kind) => bodies.glow(die, die.face, strength, kind),
+    markColor: markColors.none,
+  });
 
   /* ---------- 굴러가 멈추기 ---------- */
 
@@ -301,7 +219,7 @@ export function createTableStage(container: HTMLElement, callbacks: TableCallbac
       else die.dimmed = !lit[i];
     });
     // 대성공과 대실패는 따로 큰 연출이 있으므로 여기서는 나머지 등급에만 짧게 반응합니다.
-    if (rolling.roll.tone && !fxOf(rolling.roll)) react = { tone: rolling.roll.tone, startedAt: performance.now() };
+    if (rolling.roll.tone && !fxOf(rolling.roll)) effects.react(rolling.roll.tone);
     callbacks.onSettle?.();
   }
 
@@ -313,15 +231,16 @@ export function createTableStage(container: HTMLElement, callbacks: TableCallbac
     markResult(roll);
     const chosen = dice[roll.chosen];
     const kind = fxOf(roll);
-    if (chosen && chosen.mesh.visible && kind) {
-      // 대성공과 대실패는 연출이 끝난 뒤에 끝난 것으로 칩니다.
-      fx = { kind, die: chosen, startedAt: performance.now() };
-      fxDone = () => {
+    // 대성공과 대실패는 판이 연출을 맡으면 연출이 끝난 뒤에 끝난 것으로 칩니다.
+    const held =
+      chosen &&
+      chosen.mesh.visible &&
+      kind &&
+      effects.play(kind, chosen, () => {
         resolve();
         applyQueuedLineup();
-      };
-      return;
-    }
+      });
+    if (held) return;
     resolve();
     applyQueuedLineup();
   }
@@ -332,7 +251,7 @@ export function createTableStage(container: HTMLElement, callbacks: TableCallbac
   let last = 0;
   let disposed = false;
 
-  const busy = () => fx !== null || react !== null || active().some((die) => die.mode !== 'rest' || die.beckonAt !== null);
+  const busy = () => effects.busy() || active().some((die) => die.mode !== 'rest' || die.beckonAt !== null);
 
   /** 빛 고리를 맞추고 한 장 그립니다. */
   function paint(): void {
@@ -351,8 +270,7 @@ export function createTableStage(container: HTMLElement, callbacks: TableCallbac
       else stepBeckon(die, shape, now);
     });
     if (rolling && active().every((die) => die.mode === 'rest')) finishRolling();
-    stepFx(now);
-    stepReact(now);
+    effects.step(now);
     paint();
     if (busy()) run();
   }
@@ -376,10 +294,6 @@ export function createTableStage(container: HTMLElement, callbacks: TableCallbac
       paint();
     }
   }
-
-  /* ---------- 카메라 ---------- */
-
-  const rig = createCameraRig(model.restY);
 
   function resize(): void {
     if (disposed) return;
@@ -482,15 +396,14 @@ export function createTableStage(container: HTMLElement, callbacks: TableCallbac
 
     markColors.none = next.inlay;
     markColors.off = next.inlayOff;
-    markColor.setHex(markColors[mark]);
-    if (!fx && !react) inlay.color.copy(markColor);
+    effects.setMarkColor(markColors[mark], true);
     bodies.setResultColor(next.glow);
 
     table.applySkin(next, images);
 
     images.forEach((image) => image.close());
     // 결과를 보여 주던 중이면 새 테마의 색으로 결과 면을 다시 칠합니다.
-    if (shown && !rolling && !fx) markResult(shown);
+    if (shown && !rolling && !effects.bursting) markResult(shown);
     draw();
   }
 
@@ -540,15 +453,13 @@ export function createTableStage(container: HTMLElement, callbacks: TableCallbac
 
     setMark(next) {
       mark = next;
-      markColor.setHex(markColors[mark]);
-      if (!fx) inlay.color.copy(markColor);
+      effects.setMarkColor(markColors[mark]);
       draw();
     },
 
     kick() {
       if (rolling) return;
-      endFx();
-      endReact();
+      effects.stop();
       shown = null;
       for (const die of active()) {
         if (die.mode === 'rest') {
@@ -569,7 +480,7 @@ export function createTableStage(container: HTMLElement, callbacks: TableCallbac
     },
 
     beckon() {
-      if (rolling || fx) return;
+      if (rolling || effects.bursting) return;
       const now = performance.now();
       for (const die of active()) if (die.mode === 'rest') die.beckonAt = now;
       draw();
@@ -582,8 +493,7 @@ export function createTableStage(container: HTMLElement, callbacks: TableCallbac
         callbacks.onSettle?.();
         return Promise.resolve();
       }
-      endFx();
-      endReact();
+      effects.stop();
       const now = performance.now();
       applyLineup(sidesOf(roll));
       queuedLineup = null;
@@ -619,8 +529,7 @@ export function createTableStage(container: HTMLElement, callbacks: TableCallbac
     },
 
     show(roll) {
-      endFx();
-      endReact();
+      effects.stop();
       rolling?.resolve();
       rolling = null;
       queuedLineup = null;
@@ -634,8 +543,7 @@ export function createTableStage(container: HTMLElement, callbacks: TableCallbac
     },
 
     clear() {
-      endFx();
-      endReact();
+      effects.stop();
       shown = null;
       for (const die of dice) {
         bodies.setDim(die, false);
@@ -665,8 +573,7 @@ export function createTableStage(container: HTMLElement, callbacks: TableCallbac
       if (frame !== null) cancelAnimationFrame(frame);
       rolling?.resolve();
       rolling = null;
-      endFx();
-      endReact();
+      effects.stop();
       themeTicket += 1;
       for (const thing of owned) thing.dispose();
       envMap.dispose();
