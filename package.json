@@ -1,6 +1,6 @@
 {
   "name": "zeta-dice",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
   "description": "제타 웹 채팅용 크롬 익스텐션: 운명의 주사위",
   "type": "module",
@@ -10,7 +10,8 @@
     "typecheck": "tsc --noEmit",
     "check:harness": "node scripts/check-harness.mjs",
     "check:extension": "node scripts/check-extension.mjs",
-    "check:sound": "node scripts/check-sound.mjs"
+    "check:sound": "node scripts/check-sound.mjs",
+    "package": "npm run build && node scripts/package.mjs"
   },
   "devDependencies": {
     "@types/chrome": "^0.3.10",
