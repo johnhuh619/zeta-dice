@@ -5,7 +5,8 @@ import { ChromeFramePort, type FramePort } from './frame-port';
 import { StageController } from './stage-controller';
 import { layoutFor, type StageLayout } from './stage-layout';
 import { loadStageLib } from './stage-loader';
-import { ENCOUNTER_FRESH_MS, MarginStageView } from './stage-view';
+import { isFreshEncounter } from './stage-timing';
+import { MarginStageView } from './stage-view';
 
 /**
  * 바깥 페이지의 오른쪽 여백에 주사위 판을 올리고, 채팅 프레임과 통로(FramePort)로 이야기합니다.
@@ -62,7 +63,7 @@ export function startStage(doc: Document = document, frame: FramePort = new Chro
     if (encounter.id === playedEncounter) return;
     playedEncounter = encounter.id;
     // 연출은 강한 인카운터 가운데 연출 제한을 통과한 것만 씁니다(core/encounter.ts). 새로고침 뒤에 되살린 것은 조용히 판에만 보여 줍니다.
-    if (encounter.fx && Date.now() - encounter.raisedAt <= ENCOUNTER_FRESH_MS) fx.play(encounter.kind);
+    if (encounter.fx && isFreshEncounter(encounter, Date.now())) fx.play(encounter.kind);
   }
 
   function measure(): StageLayout | null {
