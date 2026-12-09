@@ -1,5 +1,6 @@
 import { DiceApp } from './dice-app';
 import { trackComposition } from './insert-verdict';
+import { chromePorts } from './ports';
 import { watchRoomId } from './room-link';
 import { connectStage } from './stage-link';
 import { ENCOUNTER_ENABLED_KEY, encounterEnabled } from './encounter-watch';
@@ -17,16 +18,12 @@ function boot(): void {
   scope.__zetaDiceLoaded = true;
 
   trackComposition(document);
-  const app = new DiceApp(document);
-  // 바깥 페이지 여백의 주사위 판과 잇습니다. 판이 없으면 패널 안에서 굴립니다.
+  // 저장소, 입력창, 전송 감시는 실제 제타 프레임의 것을 넣습니다. 시연 모드는 이 자리만 바꾸면 됩니다.
+  const app = new DiceApp(document, chromePorts(document));
+  // 바깥 페이지 여백의 주사위 판과 잇습니다. 판이 부탁하는 일은 앱이 직접 받습니다. 판이 없으면 패널 안에서 굴립니다.
   app.useStage(
     connectStage(
-      {
-        roll: () => app.rollFromStage(),
-        toggleBet: () => app.toggleBet(),
-        poke: () => app.pokeFromStage(),
-        dismissEncounter: () => app.dismissEncounter(),
-      },
+      app,
       () => app.publish(),
       // 판이 생기거나 사라지면 입력창 위의 띠를 맞춥니다.
       () => app.syncStrip(),

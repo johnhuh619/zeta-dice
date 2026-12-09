@@ -6,6 +6,7 @@ import { DiceApp } from '../src/frame/dice-app';
 import { ENCOUNTER_ENABLED_KEY, encounterEnabled } from '../src/frame/encounter-watch';
 import { encounterKey, readTail } from '../src/frame/encounter-watch';
 import { trackComposition } from '../src/frame/insert-verdict';
+import { chromePorts } from '../src/frame/ports';
 import { watchRoomId } from '../src/frame/room-link';
 import type { StageRequests } from '../src/frame/stage-link';
 import { ENABLED_KEY, loadEnabled, loadValue, watchStorage } from '../src/frame/storage';
@@ -48,13 +49,9 @@ async function startApp(options: { roomId?: string | null; stored?: Record<strin
   const stage = fakeStage();
 
   trackComposition(document);
-  const app = new DiceApp(document);
-  const requests: StageRequests = {
-    roll: () => app.rollFromStage(),
-    toggleBet: () => app.toggleBet(),
-    poke: () => app.pokeFromStage(),
-    dismissEncounter: () => app.dismissEncounter(),
-  };
+  const app = new DiceApp(document, chromePorts(document));
+  // connectStage(app, republish, readyChanged)처럼 앱이 판의 부탁을 직접 받습니다.
+  const requests: StageRequests = app;
   // connectStage(requests, republish, readyChanged)에서 readyChanged 자리입니다.
   stage.onReadyChanged(() => app.syncStrip());
   app.useStage(stage);
