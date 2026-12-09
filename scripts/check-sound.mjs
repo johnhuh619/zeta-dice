@@ -4,40 +4,13 @@
 // 녹음(차르륵, 딱)은 AudioBufferSourceNode, 결과의 음(성공과 실패의 소리, 대성공과 대실패의 차임)은 OscillatorNode입니다.
 // 소리 장치가 잠겨 있으면(사용자 활성화가 없으면) 익스텐션은 노드를 만들지 않으므로 수가 0입니다.
 // 누름은 실제 마우스 입력으로 보냅니다. 먼저 패널의 굴리기로 한 번(판을 누른 적 없이), 그다음 판을 눌러 한 번 굴립니다.
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
-import { chromium } from './browser.mjs';
+import { createChecker, launchExtension } from './lib/ext-env.mjs';
 
-const extensionPath = resolve('dist');
-const fakeZeta = readFileSync('harness/build/fake-zeta.js', 'utf8');
-const harnessCss = readFileSync('harness/harness.css', 'utf8');
-const outerPage = '<!doctype html><html><head><meta charset="utf-8"><style>html,body{margin:0;height:100%;background:#000}iframe{border:0;display:block;margin:0 auto;width:min(100%,480px);height:100%}</style></head><body><iframe src="https://frame.pingpong.ai/v1/index.html#run=1&host=zeta-ai.io"></iframe></body></html>';
-const framePage = '<!doctype html><html lang="ko"><head><meta charset="utf-8"><style>' + harnessCss + '</style></head><body><script>window.__harnessChrome = { currentRoom: () => "", setRoom() {}, resetStorage() {}, dump: () => ({}) };</script><script>' + fakeZeta.replace(/<\/script/g, '<\\/script') + '</script></body></html>';
+const checks = createChecker();
+const { check } = checks;
 
-let failed = 0;
-const check = (ok, what, detail = '') => {
-  if (!ok) failed += 1;
-  console.log((ok ? '통과  ' : '실패  ') + what + (detail ? ' (' + detail + ')' : ''));
-};
-
-const dir = mkdtempSync(join(tmpdir(), 'zeta-dice-sound-'));
-const context = await chromium.launchPersistentContext(dir, {
-  channel: 'chromium',
-  headless: true,
-  viewport: { width: 1440, height: 900 },
-  args: ['--disable-extensions-except=' + extensionPath, '--load-extension=' + extensionPath, '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
-});
-await context.route('**/*', (route) => {
-  const url = route.request().url();
-  if (url.startsWith('chrome-extension://')) return route.continue();
-  if (url.startsWith('https://zeta-ai.io/')) return route.fulfill({ contentType: 'text/html', body: outerPage });
-  if (url.startsWith('https://frame.pingpong.ai/')) return route.fulfill({ contentType: 'text/html', body: framePage });
-  return route.abort();
-});
+const { context, worker, close } = await launchExtension({ width: 1440, height: 900 }, { prefix: 'zeta-dice-sound-' });
 try {
-  let [worker] = context.serviceWorkers();
-  worker ??= await context.waitForEvent('serviceworker', { timeout: 10000 });
   await worker.evaluate(() => chrome.storage.local.set({ 'stage-rolled': true, 'stage-full': 'always', 'theme:sound': 'romance' }));
   const page = await context.newPage();
   const cdp = await context.newCDPSession(page);
@@ -98,11 +71,10 @@ try {
   check(pad.recorded >= 3, '판을 눌러 굴리면 차르륵과 판에 닿는 소리가 나요', JSON.stringify(pad));
   check(pad.tones >= 2, '판을 눌러 굴리면 결과의 소리가 나요', JSON.stringify(pad));
 } finally {
-  await context.close();
-  rmSync(dir, { recursive: true, force: true });
+  await close();
 }
-console.log(failed ? '실패 ' + failed + '개' : '모두 통과했어요.');
-process.exit(failed ? 1 : 0);
+console.log(checks.failures ? '실패 ' + checks.failures + '개' : '모두 통과했어요.');
+process.exit(checks.failures ? 1 : 0);
 
 
 

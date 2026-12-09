@@ -1,30 +1,16 @@
 // dist/를 Chromium에 실제 익스텐션으로 로드해 확인합니다(PRD 8장 7번과 방 id 전달 경로).
 // 실제 제타에는 접속하지 않습니다. zeta-ai.io와 frame.pingpong.ai 주소는 이 스크립트가 가짜 페이지로
 // 응답하고, 그 밖의 모든 요청은 막습니다. 가짜 프레임은 연습용 페이지의 fake-zeta.js를 씁니다.
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
-import { chromium } from './browser.mjs';
+import { createChecker, launchExtension, outerPage } from './lib/ext-env.mjs';
 
-const extensionPath = resolve('dist');
-const fakeZeta = readFileSync('harness/build/fake-zeta.js', 'utf8');
-const harnessCss = readFileSync('harness/harness.css', 'utf8');
 const ROOM_URL = 'https://zeta-ai.io/ko/rooms/test-room-1';
 /** 전체 화면이 스스로 닫히기까지(FULL_HOLD_MS, 2.1초)보다 넉넉한 시간 */
 const FULL_HOLD_CHECK_MS = 2600;
 
-const outerPage = `<!doctype html><html><head><meta charset="utf-8"><title>가짜 제타</title>
-<style>html,body{margin:0;height:100%;background:#000}iframe{border:0;display:block;margin:0 auto;width:min(100%,480px);height:100%}</style></head>
-<body><iframe src="https://frame.pingpong.ai/v1/index.html#run=${Date.now()}&host=zeta-ai.io"></iframe></body></html>`;
-const framePage = `<!doctype html><html lang="ko"><head><meta charset="utf-8"><style>${harnessCss}</style></head>
-<body><script>window.__harnessChrome = { currentRoom: () => '', setRoom() {}, resetStorage() {}, dump: () => ({}) };</script>
-<script>${fakeZeta.replace(/<\/script/g, '<\\/script')}</script></body></html>`;
+const outer = outerPage({ title: '가짜 제타', run: Date.now() });
 
-let failures = 0;
-const check = (ok, label, detail = '') => {
-  if (!ok) failures++;
-  console.log(`${ok ? '통과' : '실패'}  ${label}${detail ? ` (${detail})` : ''}`);
-};
+const checks = createChecker();
+const { check } = checks;
 
 const blocked = [];
 /** 인카운터 판단 요청. 실제 판단 모델로 내보내지 않고 여기서 "따지며 몰아붙이는 답변"(강한 대립)이라고 답합니다. */
@@ -36,36 +22,19 @@ const jevAnswer = { model: 'jev-test', answers: Object.fromEntries(Object.entrie
  * dist를 익스텐션으로 올린 Chromium을 그 창 크기로 띄웁니다.
  * 화면 없는 Chromium은 창 크기를 바꾼 뒤에 다른 출처 프레임 안의 마우스 클릭을 전하지 못할 때가 있어서,
  * 좁은 창과 넓은 창을 각각 처음부터 그 크기로 띄웁니다.
+ * 판단 모델 주소로 가는 요청은 여기서 답하고, 그 밖에 막은 요청은 blocked에 적습니다.
  */
-async function launch(viewport) {
-  const dir = mkdtempSync(join(tmpdir(), 'zeta-dice-'));
-  const launched = await chromium.launchPersistentContext(dir, {
-    channel: 'chromium',
-    headless: true,
-    viewport,
-    // 입체 주사위 판은 WebGL을 씁니다. 화면 없는 Chromium에서는 소프트웨어 렌더러로 그리게 합니다.
-    args: [
-      '--disable-extensions-except=' + extensionPath,
-      '--load-extension=' + extensionPath,
-      '--use-angle=swiftshader',
-      '--enable-unsafe-swiftshader',
-    ],
+function launch(viewport) {
+  return launchExtension(viewport, {
+    outer,
+    onRequest(route, url) {
+      if (url === JEV_URL) {
+        jevCalls.push({ auth: route.request().headers().authorization, body: route.request().postDataJSON() });
+        return route.fulfill({ json: jevAnswer });
+      }
+      blocked.push(url);
+    },
   });
-  await launched.route('**/*', (route) => {
-    const url = route.request().url();
-    if (url.startsWith('chrome-extension://')) return route.continue();
-    if (url.startsWith('https://zeta-ai.io/')) return route.fulfill({ contentType: 'text/html', body: outerPage });
-    if (url.startsWith('https://frame.pingpong.ai/')) return route.fulfill({ contentType: 'text/html', body: framePage });
-    if (url === JEV_URL) {
-      jevCalls.push({ auth: route.request().headers().authorization, body: route.request().postDataJSON() });
-      return route.fulfill({ json: jevAnswer });
-    }
-    blocked.push(url);
-    return route.abort();
-  });
-  let [serviceWorker] = launched.serviceWorkers();
-  serviceWorker ??= await launched.waitForEvent('serviceworker', { timeout: 10000 });
-  return { context: launched, worker: serviceWorker, dir };
 }
 const opened = [];
 const narrow = await launch({ width: 760, height: 820 });
@@ -617,20 +586,17 @@ try {
   check(blocked.every((u) => !u.includes('zeta-ai.io') && !u.includes('pingpong.ai')), '실제 제타로 나간 요청이 없어요');
   check(blocked.every((u) => !u.includes('typesafe.ai')), '실제 판단 모델로 나간 요청이 없어요', blocked.join(' | '));
 } catch (error) {
-  failures++;
+  checks.failures++;
   console.log('실패  확인 중 오류:', error.message);
   // 어디서 멈췄는지 볼 수 있게 열려 있는 화면을 남깁니다.
   for (const [i, open] of opened.flatMap((o) => o.context.pages()).entries()) {
     await open.screenshot({ path: 'artifacts/failure-' + i + '.png' }).catch(() => {});
   }
 } finally {
-  for (const o of opened) {
-    await o.context.close();
-    rmSync(o.dir, { recursive: true, force: true });
-  }
+  for (const o of opened) await o.close();
 }
 
-console.log(failures ? `\n실패 ${failures}개` : '\n모두 통과했어요.');
-process.exit(failures ? 1 : 0);
+console.log(checks.failures ? `\n실패 ${checks.failures}개` : '\n모두 통과했어요.');
+process.exit(checks.failures ? 1 : 0);
 
 

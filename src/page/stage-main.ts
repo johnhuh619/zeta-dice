@@ -1,14 +1,16 @@
 import type { StageState } from '../contract/stage-dto';
-import type { ExtMessage, PlayReply, StageReady } from '../messages';
 import { ZETA } from '../zeta/selectors';
 import { EncounterFx } from './encounter-fx';
-import { StageController, type Send } from './stage-controller';
+import { ChromeFramePort, type FramePort } from './frame-port';
+import { StageController } from './stage-controller';
 import { layoutFor, type StageLayout } from './stage-layout';
 import { loadStageLib } from './stage-loader';
-import { ENCOUNTER_FRESH_MS, MarginStageView } from './stage-view';
+import { saveRolled, saveSound, watchStagePrefs } from './stage-prefs';
+import { isFreshEncounter } from './stage-timing';
+import { MarginStageView } from './stage-view';
 
 /**
- * 바깥 페이지의 오른쪽 여백에 주사위 판을 올리고, 채팅 프레임과 메시지를 주고받습니다.
+ * 바깥 페이지의 오른쪽 여백에 주사위 판을 올리고, 채팅 프레임과 통로(FramePort)로 이야기합니다.
  *
  * 판은 프레임이 방의 상태를 알려 왔고 여백이 충분히 넓을 때만 만듭니다.
  * 만들 수 없으면(창이 좁음, WebGL 없음, 묶음을 못 읽음) 프레임에 준비되지 않았다고 답하고,
@@ -17,13 +19,9 @@ import { ENCOUNTER_FRESH_MS, MarginStageView } from './stage-view';
  * 굴릴 때는 설정에 따라 창 전체(전체 화면)로 띄우거나 여백에서 굴립니다. 언제 띄우고 닫을지는 StageController가 정합니다.
  *
  * 인카운터의 등장 연출은 판과 따로 움직입니다. 판이 없는 좁은 창에서도 화면을 한 번 지나갑니다.
+ *
+ * 판 켜기, 소리, 처음 안내의 설정은 stage-prefs.ts가 저장소에서 읽고 씁니다.
  */
-
-const SOUND_KEY = 'stage-sound';
-/** 판으로 한 번이라도 굴렸는지. 굴리기 전까지 "눌러서 굴리기"를 보여 줍니다. */
-const ROLLED_KEY = 'stage-rolled';
-/** 팝업의 "여백의 주사위 판" 스위치. 끄면 판을 걷고, 프레임이 패널 안에서 굴립니다. */
-const STAGE_KEY = 'stage-enabled';
 
 /** 테마 그림(dist/themes/)의 주소. 익스텐션 안의 파일이라 바깥으로 나가는 요청이 없습니다(manifest.json의 web_accessible_resources). */
 const themeUrl = (file: string) => chrome.runtime.getURL('themes/' + file);
@@ -35,7 +33,7 @@ export interface StageHandle {
   leave(): void;
 }
 
-export function startStage(doc: Document = document): StageHandle {
+export function startStage(doc: Document = document, frame: FramePort = new ChromeFramePort()): StageHandle {
   const win = doc.defaultView as Window;
   let state: StageState | null = null;
   let view: MarginStageView | null = null;
@@ -53,15 +51,7 @@ export function startStage(doc: Document = document): StageHandle {
   /** 등장 연출을 이미 보여 준 인카운터의 id. 같은 인카운터로 두 번 틀지 않습니다. */
   let playedEncounter: string | null = null;
 
-  const send: Send = <T>(message: ExtMessage) => {
-    try {
-      return (chrome.runtime.sendMessage(message) as Promise<T | undefined>).catch(() => undefined);
-    } catch {
-      // 익스텐션이 다시 로드되어 연결이 끊겼습니다. 새로고침하면 다시 붙습니다.
-      return Promise.resolve(undefined);
-    }
-  };
-  const hello = (ready: boolean) => void send({ type: 'stage-hello', ready });
+  const hello = (ready: boolean) => frame.hello(ready);
 
   /** 방금 뜬 인카운터면 등장 연출을 한 번 틀고, 인카운터가 사라졌으면 남은 연출을 거둡니다. */
   function followEncounter(): void {
@@ -70,7 +60,7 @@ export function startStage(doc: Document = document): StageHandle {
     if (encounter.id === playedEncounter) return;
     playedEncounter = encounter.id;
     // 연출은 강한 인카운터 가운데 연출 제한을 통과한 것만 씁니다(core/encounter.ts). 새로고침 뒤에 되살린 것은 조용히 판에만 보여 줍니다.
-    if (encounter.fx && Date.now() - encounter.raisedAt <= ENCOUNTER_FRESH_MS) fx.play(encounter.kind);
+    if (encounter.fx && isFreshEncounter(encounter, Date.now())) fx.play(encounter.kind);
   }
 
   function measure(): StageLayout | null {
@@ -102,21 +92,21 @@ export function startStage(doc: Document = document): StageHandle {
     try {
       view = new MarginStageView(doc, lib, now, {
         press: () => controller?.press(),
-        toggleBet: () => void send({ type: 'stage-bet' }),
+        toggleBet: () => frame.toggleBet(),
         toggleSound: () => {
           soundOn = !soundOn;
           view?.setSound(soundOn);
-          void chrome.storage.local.set({ [SOUND_KEY]: soundOn }).catch(() => {});
+          saveSound(soundOn);
         },
         rolled: () => {
           if (!coachOn) return;
           coachOn = false;
           view?.setCoach(false);
-          void chrome.storage.local.set({ [ROLLED_KEY]: true }).catch(() => {});
+          saveRolled();
         },
-        dismissEncounter: () => void send({ type: 'stage-dismiss' }),
+        dismissEncounter: () => frame.dismissEncounter(),
         dismiss: () => controller?.dismiss(),
-        fullChanged: (on) => void send({ type: 'stage-full', on }),
+        fullChanged: (on) => frame.fullChanged(on),
       }, themeUrl);
     } catch {
       failed = true;
@@ -125,7 +115,7 @@ export function startStage(doc: Document = document): StageHandle {
     view.setSound(soundOn);
     view.setCoach(coachOn);
     placed = JSON.stringify(now);
-    controller = new StageController(view, send);
+    controller = new StageController(view, frame);
     controller.setState(state);
     // 프레임이 상태를 다시 보내면서 판이 준비됐다는 답을 받아 갑니다.
     hello(true);
@@ -146,45 +136,56 @@ export function startStage(doc: Document = document): StageHandle {
     }
   }
 
-  try {
-    chrome.runtime.onMessage.addListener((message: ExtMessage, _sender, sendResponse) => {
-      if (message?.type === 'dice-state') {
-        state = message.state;
-        refresh();
-        controller?.setState(state);
-        followEncounter();
-        sendResponse({ ready: controller !== null } satisfies StageReady);
-      } else if (message?.type === 'dice-rolled') {
-        view?.unlockSound();
-        sendResponse({ accepted: controller?.playFromPanel(message.roll) ?? false } satisfies PlayReply);
-      } else if (message?.type === 'dice-fx-skip') {
-        fx.stop();
-      } else if (message?.type === 'dice-full-key') {
-        controller?.dismiss();
-      }
-    });
-    void chrome.storage.local
-      .get([SOUND_KEY, ROLLED_KEY, STAGE_KEY])
-      .then((items) => {
-        soundOn = items[SOUND_KEY] !== false;
-        coachOn = items[ROLLED_KEY] !== true;
-        stageOn = items[STAGE_KEY] !== false;
-        view?.setSound(soundOn);
-        view?.setCoach(coachOn);
-      })
-      .catch(() => {})
-      .finally(() => {
-        settingsLoaded = true;
-        refresh();
+  /** 판의 설정을 읽고, 팝업에서 판을 켜고 끄는 것을 따라갑니다. */
+  function watchSettings(): void {
+    try {
+      watchStagePrefs({
+        loaded(prefs) {
+          // 읽지 못했으면 처음 값(판 켜짐, 소리 켜짐, 안내 숨김) 그대로 판을 만듭니다.
+          if (prefs) {
+            soundOn = prefs.sound;
+            coachOn = prefs.coach;
+            stageOn = prefs.stage;
+            view?.setSound(soundOn);
+            view?.setCoach(coachOn);
+          }
+          settingsLoaded = true;
+          refresh();
+        },
+        stageChanged(on) {
+          stageOn = on;
+          refresh();
+        },
       });
-    chrome.storage.onChanged.addListener((changes, area) => {
-      if (area !== 'local' || !(STAGE_KEY in changes)) return;
-      stageOn = changes[STAGE_KEY]?.newValue !== false;
-      refresh();
-    });
-  } catch {
-    failed = true;
+    } catch {
+      failed = true;
+    }
   }
+
+  const listening = frame.listen({
+    state(next) {
+      state = next;
+      refresh();
+      controller?.setState(state);
+      followEncounter();
+      return { ready: controller !== null };
+    },
+    rolled(roll) {
+      view?.unlockSound();
+      if (!controller?.playFromPanel(roll)) return { accepted: false };
+      // 판이 맡았으면 연출이 얼마나 걸릴지 함께 알립니다. 프레임은 그만큼은 지문을 붙이지 않고 기다립니다.
+      return { accepted: true, holdMs: controller.holdMs() };
+    },
+    fxSkip() {
+      fx.stop();
+    },
+    fullKey() {
+      controller?.dismiss();
+    },
+  });
+  // 프레임과 이을 수 없으면(익스텐션이 다시 로드되어 chrome API가 끊김) 이 페이지에서는 판을 만들지 않습니다.
+  if (listening) watchSettings();
+  else failed = true;
   win.addEventListener('resize', refresh);
 
   return {

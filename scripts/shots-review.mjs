@@ -1,36 +1,14 @@
 // 적대적 UI/UX 검토에 쓸 화면을 찍습니다(가짜 제타 페이지에 실제 익스텐션을 올림). 실제 제타에서 잰 창 크기(1512x748)로 찍습니다.
 //   node scripts/shots-review.mjs docs/reviews/2026-12-08-stage-ux/shots
-import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
-import { chromium } from './browser.mjs';
+import { mkdirSync } from 'node:fs';
+import { launchExtension } from './lib/ext-env.mjs';
 
 const out = process.argv[2] ?? 'artifacts/review';
 mkdirSync(out, { recursive: true });
-const extensionPath = resolve('dist');
-const fakeZeta = readFileSync('harness/build/fake-zeta.js', 'utf8');
-const harnessCss = readFileSync('harness/harness.css', 'utf8');
-const outerPage = '<!doctype html><html><head><meta charset="utf-8"><style>html,body{margin:0;height:100%;background:#000}iframe{border:0;display:block;margin:0 auto;width:min(100%,480px);height:100%}</style></head><body><iframe src="https://frame.pingpong.ai/v1/index.html#run=1&host=zeta-ai.io"></iframe></body></html>';
-const framePage = '<!doctype html><html lang="ko"><head><meta charset="utf-8"><style>' + harnessCss + '</style></head><body><script>window.__harnessChrome = { currentRoom: () => "", setRoom() {}, resetStorage() {}, dump: () => ({}) };</script><script>' + fakeZeta.replace(/<\/script/g, '<\\/script') + '</script></body></html>';
 const VIEW = { width: 1512, height: 748 };
 
-const userDataDir = mkdtempSync(join(tmpdir(), 'zeta-dice-review-'));
-const context = await chromium.launchPersistentContext(userDataDir, {
-  channel: 'chromium',
-  headless: true,
-  viewport: VIEW,
-  args: ['--disable-extensions-except=' + extensionPath, '--load-extension=' + extensionPath, '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
-});
-await context.route('**/*', (route) => {
-  const url = route.request().url();
-  if (url.startsWith('chrome-extension://')) return route.continue();
-  if (url.startsWith('https://zeta-ai.io/')) return route.fulfill({ contentType: 'text/html', body: outerPage });
-  if (url.startsWith('https://frame.pingpong.ai/')) return route.fulfill({ contentType: 'text/html', body: framePage });
-  return route.abort();
-});
+const { context, worker, close } = await launchExtension(VIEW, { prefix: 'zeta-dice-review-' });
 try {
-  let [worker] = context.serviceWorkers();
-  worker ??= await context.waitForEvent('serviceworker', { timeout: 10000 });
   const today = await worker.evaluate(() => {
     const d = new Date(Date.now() - 9 * 3600 * 1000);
     const two = (n) => String(n).padStart(2, '0');
@@ -109,6 +87,5 @@ try {
   await sheet.screenshot({ path: out + '/11-roll-frames.png', fullPage: true });
   console.log('찍었어요: ' + out);
 } finally {
-  await context.close();
-  rmSync(userDataDir, { recursive: true, force: true });
+  await close();
 }

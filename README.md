@@ -2,6 +2,10 @@
 
 제타(zeta-ai.io) 웹 채팅 입력창에 12면체 주사위 버튼을 더하는 크롬 익스텐션입니다. 하려는 행동을 입력창에 쓰고 주사위를 굴리면, 상대(직전 캐릭터)와 내가 함께 굴린 맞굴림의 결과가 지문으로 메시지 끝에 붙어 모델에 전달됩니다. 전송은 유저가 직접 합니다. 기획 의도, 기능과 기대한 효과, 개발 과정의 의사결정, 검증 기록은 [설명서](docs/설명서/README.md)에 그림과 함께 정리했습니다. 문서 전체의 지도는 [docs/README.md](docs/README.md)에 있습니다.
 
+![와이드 굴림: 입력창에 시도를 쓰고 판을 누르면 창 전체로 상대의 말과 내 시도를 보여 준 뒤 주사위를 던지고, 결과를 보여 주고 여백의 판으로 돌아갑니다](docs/media/demo-wide.gif)
+
+가짜 제타 페이지에 실제 익스텐션을 올려 녹화한 시연입니다. 판정을 보낸 뒤 말풍선에 붙는 배지와 우측(여백의 판) 굴림까지 담은 전체 영상은 [docs/media/demo.mp4](docs/media/demo.mp4)에 있습니다. `npm run build` 뒤 `node scripts/record-demo.mjs`로 다시 녹화합니다.
+
 ## 설치하기
 
 빌드 결과인 `dist/`가 저장소에 들어 있으므로 Node 없이 바로 설치할 수 있습니다.
@@ -164,68 +168,102 @@ src/
   core/                    순수 로직. DOM과 chrome API에 기대지 않습니다.
     dice-table.ts          맞굴림의 차이 구간, 답 이름, 지문, 한 줄 풀이, 답마다 따라오는 규칙(운, 액운)을 모은 표
     dice.ts                굴리기(crypto 난수), 어느 쪽이 주사위를 하나 더 굴리는지, 차이로 답 정하기, 확률 계산
+    duel.ts                맞굴림의 눈 뽑기 순서(상대 먼저, 운이면 내 쪽 하나 더, 액운이면 상대 쪽 하나 더)
+    outcome.ts             등급의 성격(대성공, 성공 쪽, 실패 쪽, 대실패)과 큰 연출 종류, 굴림 요약과 눈 글. 판, 패널, 입체 판, 소리가 함께 씀
     verdict.ts             입력창 글에 지문 붙이기, 글에서 지문 찾기
     scene-text.ts          장면의 말풍선 글 다듬기(상대의 말은 끝 64자, 내 시도는 지문을 걷고 앞부분)
-    scene-prefs.ts         장면 설정(방마다의 테마, 내 그림, 굴림 화면)의 키, 이름, 처음 값
+    scene-prefs.ts         장면 설정(방마다의 테마, 내 그림, 굴림 화면)의 이름과 처음 값, 저장값 읽기
     theme.ts               장면 테마의 목록과 팝업에 보이는 이름
     stage-map.ts           방 상태를 판과 주고받는 모양(contract/stage-dto.ts)으로 바꾸기. 프레임만 씁니다
     room-state.ts          운, 액운, 대기 중인 판정의 규칙(굴림, 전송 확인, 내려놓기, 기록)
     room-id.ts             바깥 페이지 주소에서 방 id 읽기
     encounter-kinds.ts     인카운터의 종류와 세기 목록(타입과 저장값 확인이 함께 씀)과 종류마다의 문구
-    encounter.ts           인카운터의 규칙: 판단 결과를 종류와 세기로 바꾸기, 연출을 얼마나 자주 쓸지
+    encounter.ts           인카운터의 규칙: 판단 결과, 연출을 얼마나 자주 쓸지, 저장 형식
     encounter-colors.ts    인카운터 종류의 색(등장 연출, 판 위 명판, 전환 띠, 주사위 버튼의 점이 함께 읽음)
     encounter-local.ts     인카운터의 기본 규칙: 키가 없을 때 이 기기 안에서 답변의 대사만 보고 작게 알릴지 정하기
-    jev.ts                 판단 모델(jev)에 보내는 요청과 돌아온 답의 모양
-    jev-questions.json     판단 모델에 묻는 질문 아홉
-  contract/                맥락 사이에 오가는 자료의 모양. core의 타입만 가져오고 값은 가져오지 않습니다
+  contract/                맥락 사이의 약속. chrome을 부르지 않고 core의 타입만 가져옵니다
+    messages.ts            메시지 표: 이름마다 요청, 답, 보내는 쪽과 받는 쪽. 백그라운드가 이 표로 길을 정합니다
     stage-dto.ts           프레임과 바깥 페이지의 판이 주고받는 판 상태, 굴림, 장면과 장면의 처음 값
-  zeta/
-    selectors.ts           제타 화면 선택자와 익스텐션 요소 이름을 모은 곳
+    storage-keys.ts        chrome.storage의 모든 키와 "false일 때만 꺼짐" 같은 읽기 규칙
+    timing.ts              두 맥락이 함께 보는 시간(인카운터 등장 연출의 길이)
+  shared/
+    bridge.ts              맥락 사이 메시지를 보내고 받는 다리(ask, tell, listen). chrome.runtime 메시지를 부르는 유일한 곳
+  ui/                      맥락과 상관없는 화면 도구. DOM만 압니다
+    shadow.ts              Shadow DOM 요소 만들기
+    icons.ts               SVG 아이콘(주사위, 눈, 운 점, 닫기)
+    motion.ts              움직임 줄이기 읽기, 애니메이션 다시 걸기
+  zeta/                    제타 화면 지식. 제타 DOM이 바뀌면 여기만 봅니다
+    selectors.ts           제타 화면 선택자와 익스텐션 요소 이름, 문단 읽기
+    chat-read.ts           마지막 캐릭터 턴 읽기(턴 묶기, 받는 중인지, 인물 단위로 나누기). 인카운터와 장면이 함께 씀
   frame/                   채팅 프레임에서 도는 콘텐츠 스크립트
-    main.ts                시작점. MutationObserver로 화면 변화를 따라가 app.sync()를 부릅니다
-    dice-app.ts            상태를 들고 버튼, 굴림, 전송 확인, 화면 갱신을 처리하는 컨트롤러
+    main.ts                시작점. 포트를 만들어 앱에 넣고, MutationObserver로 화면 변화를 따라가 app.sync()를 부릅니다
+    dice-app.ts            조정자: 이벤트를 받아 굴림 흐름, 패널, 띠, 인카운터, 장면을 잇고 판의 부탁(StageRequests)을 받음
+    ports.ts               저장소, 입력창, 전송 감시, 판단 요청을 갈아 끼울 수 있게 한 포트와 chrome 구현
+    room-session.ts        방 상태와 저장, 하루 운 채우기, 내가 쓴 값의 되울림 거르기, 굴림 커밋
+    send-tracker.ts        전송 확인의 두 신호와 말풍선 data-key 잇기
+    send-watch.ts          전송 동작(전송 버튼, Enter) 뒤 입력창이 비었는지 보기
     dice-button.ts         전송 버튼 앞에 주사위 버튼을 하나만 넣기
     roll-panel.ts          굴림 패널 그리기와 굴림 연출
     panel-view.ts          패널 화면별 HTML과 문구
-    result-strip.ts        판에서 굴린 뒤 입력창 위에 남는 한 줄 띠
     panel-styles.ts        패널 CSS
+    result-strip.ts        판에서 굴린 뒤 입력창 위에 남는 한 줄 띠
     insert-verdict.ts      입력창에 지문 넣기(두 방법 + 확인 + 클립보드 안내), 한글 조합 대기
-    send-watch.ts          전송 확인의 기본 신호(전송 동작 뒤 입력창이 비었는지)
     badges.ts              내 말풍선의 지문을 배지로 보여 주고, 끄면 되돌리기
     storage.ts             chrome.storage.local 읽고 쓰기(방마다, 켜기/끄기)
     room-link.ts           백그라운드에서 방 id 받기
     theme.ts               제타 화면의 색과 글꼴 읽기
-    shadow.ts              Shadow DOM 요소 만들기
-    icons.ts               SVG 아이콘
-    stage-link.ts          바깥 페이지의 주사위 판과 메시지를 주고받는 통로
+    stage-link.ts          바깥 페이지의 주사위 판과 이야기하는 통로. 판이 알린 연출 길이(holdMs)만큼 기다림
     encounter-watch.ts     캐릭터의 답변을 다 받았는지 보고, 판단 모델이나 기본 규칙으로 판단해 인카운터를 띄우고 거두기
     scene-watch.ts         장면에 넘길 것(상대의 그림과 말, 내 시도, 설정)을 화면과 저장소에서 읽어 들고 있기
   page/                    바깥 페이지에서 도는 콘텐츠 스크립트
     main.ts                방 id를 읽어 백그라운드에 알리고, 주사위 판을 띄웁니다
-    stage-main.ts          판을 만들지 말지 정하고(여백 폭, WebGL) 프레임과 메시지를 주고받기
-    stage-controller.ts    판의 동작: 누름, 눈 묻기, 멈춤, 크기를 바꾸는 때, 전체 화면을 열고 닫는 때
-    stage-view.ts          판의 자리와 크기, 장면(배경, 인물 그림, 말풍선), 운과 여정 줄, 결과 글자, 소리
+    stage-main.ts          판을 만들지 말지 정하고(여백 폭, WebGL, 설정) 판의 동작과 화면을 잇기
+    frame-port.ts          판이 프레임에 하는 말(FramePort)과 chrome 구현. 시연처럼 프레임 없이 돌리려면 이 모양을 하나 더 만듭니다
+    stage-prefs.ts         판이 직접 읽는 설정(판 켜기, 소리, 처음 안내)
+    stage-controller.ts    판의 동작: 누름, 눈 묻기, 멈춤, 크기를 바꾸는 때, 전체 화면을 열고 닫는 때, 연출 길이 셈
+    stage-view.ts          판 화면의 겉: 부품 조립, 입력, 3D 판과 소리, 전체 화면 열고 닫기
+    stage-dom.ts           판 화면의 템플릿과 요소 참조
+    stage-vars.ts          판의 크기와 자리를 CSS 변수로 계산
+    say-layer.ts           말풍선과 조연 줄, 도입의 한 글자씩 쓰기, 광고 피하기
+    board-notice.ts        판 위 한 줄 안내, "눌러서 굴리기", 인카운터 명판과 장식
+    margin-hud.ts          운, 액운, 소리 단추, 여정 줄
+    scene-look.ts          테마, 인물 그림, 조연 얼굴
+    result-view.ts         결과 표시 자리(ResultPresenter)와 지금의 결과 글자. 새 결과 연출은 이 모양으로 더합니다
+    stage-timing.ts        판의 시간표(도입, 전환 띠, 인카운터 명판)와 "방금 뜬 인카운터인가"
+    intro-plan.ts          도입 시간표를 계산하는 순수 함수(planIntro)
     stage-layout.ts        여백 폭에서 판의 자리와 크기 계산, 전체 화면의 배치
     stage-themes.ts        테마마다의 배경 그림과 강조색, 기본 인물 그림의 이름
     stage-loader.ts        입체 주사위 묶음(stage.js)을 필요할 때 불러오기
-    stage-styles.ts        판 CSS
+    stage-styles.ts        판 CSS. styles/의 조각을 정해진 차례대로 잇기만 합니다
+    styles/                판 CSS 조각(base, scene, result, board, notice, hud, wipe, say, motion)
     stage-icons.ts         여정 점, 액운, 소리 아이콘
     encounter-fx.ts        인카운터가 뜰 때 화면을 한 번 지나가는 등장 연출
     encounter-plate.ts     인카운터의 종류 명판(등장 연출과 와이드 굴림의 도입이 함께 씀)
   stage3d/                 입체 주사위 묶음(dist/stage.js). three.js가 들어 있어 따로 묶습니다
-    table-stage.ts         넓은 판과 굴림: 떠서 돌기, 떨어져 벽에 맞고 굴러가 멈추기, 대성공과 대실패의 연출
+    main.ts                묶음의 입구. 판과 소리를 만드는 함수를 내놓습니다
+    table-contract.ts      판이 page에 내놓는 약속(TableStage, TableRoll, 콜백)
+    table-stage.ts         조립, 배치, 굴림 흐름, 프레임 루프, 공개 메서드. 난수를 밖에서 넣을 수 있습니다
+    table-mesh.ts          조명, 천, 벽, 선과 점, 판 그림 굽기
+    die-pose.ts            주사위 자세, 바닥 높이, 굴림 경로, 떠서 돌기(three의 수학만 쓰는 순수 함수)
+    die-body.ts            주사위 재질, 흐림, 결과 면의 빛, 편의 빛 고리
+    camera-rig.ts          카메라 맞춤, 던질 높이, 흔들기
+    table-fx.ts            대성공과 대실패의 판 안 연출, 짧은 반응, 테두리 선 칠하기
+    skin-loader.ts         테마 그림 읽기(늦게 온 그림은 버림)
+    die-looks.ts           테마마다의 주사위 재질 표
     roll-path.ts           판의 크기와 굴림의 길(벽에 맞는 점, 멈출 자리). 주사위의 크기 비율도 여기서 정합니다
     die-model.js           12면체 주사위의 모양과 숫자 면(시안 prototypes/dice-click에서 옮겨 옴)
-    sound.ts, sounds/      주사위 소리(Kenney Casino Audio, CC0)
-  background.ts            탭마다 방 id를 기억했다가 채팅 프레임에 전달. 프레임과 판 사이 메시지도 전달. 키가 있을 때 인카운터의 판단 모델을 부르는 유일한 곳
+    skins.ts, emphasis.ts  테마마다의 판 재질, 편과 결과의 강조
+    sound.ts, sounds/      주사위 소리(Kenney Casino Audio, CC0). 결과 소리는 눈이 아니라 연출 종류를 받습니다
+  background/
+    main.ts                탭마다 방 id를 기억했다가 채팅 프레임에 전달하고, 프레임과 판 사이 메시지를 메시지 표대로 전달
+    judges/                판단 모델 공급자. jev.ts가 jev에 묻고 점수를 인카운터 판단으로 바꿉니다. 키가 있을 때만 바깥으로 요청이 나가는 유일한 곳
   popup/popup.ts           켜고 끄기, 판 접기, 인카운터 스위치와 키(선택), 마지막 판단, 굴릴 때의 장면 설정, 규칙 요약 팝업
-  messages.ts              스크립트 사이 메시지 타입
 public/                    manifest.json, popup.html, popup.css, 아이콘, 테마 그림(themes/). 그대로 dist로 복사
 harness/                   연습용 페이지(index.html, fake-zeta.ts, chrome-stub.ts, harness.css)
 tests/                     단위 테스트. DOM 테스트는 happy-dom에 스냅샷을 불러 씁니다
-scripts/                   빌드, dist 확인, 브라우저 확인, 아이콘 그리기
+scripts/                   빌드, dist 확인, 브라우저 확인(lib/ext-env.mjs가 익스텐션 띄우기와 가짜 페이지를 맡음), 화면 찍기, 시연 영상, 아이콘 그리기
 fixtures/                  실제 제타 채팅 프레임 DOM 스냅샷
-docs/                      기획과 PRD, 핸드오프, 계획, 조사 기록(research), 시험 기록(tests)
+docs/                      기획과 PRD, 핸드오프, 계획, 검토(reviews), 조사 기록(research), 시험 기록(tests), README 영상(media)
 dist/                      빌드 결과(저장소에 포함)
 ```
 

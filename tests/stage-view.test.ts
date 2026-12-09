@@ -4,7 +4,7 @@ import { DEFAULT_SCENE, type DieSide, type StageRoll, type StageState } from '..
 import type { TableRoll, TableStage } from '../src/stage3d/main';
 import { layoutFor } from '../src/page/stage-layout';
 import type { StageLib } from '../src/page/stage-loader';
-import { WIPE_BANDS, WIPE_IN_MS, WIPE_OUT_MS } from '../src/page/stage-styles';
+import { WIPE_BANDS, WIPE_IN_MS, WIPE_OUT_MS } from '../src/page/stage-timing';
 import {
   ENC_ME_TYPE_MAX_MS,
   ENC_SAY_OPEN_MS,
@@ -13,20 +13,17 @@ import {
   ME_FLASH_MS,
   ME_TYPE_MAX_MS,
   ME_TYPE_START_MS,
-  MarginStageView,
   SAY_OPEN_MS,
   THROW_REST_MS,
   TYPE_BEAT_MS,
   TYPE_MAX_MS,
   TYPE_START_MS,
-  castOf,
-  fillSay,
-  meTypeMs,
-  resultText,
-  safePortrait,
-  typeMs,
-} from '../src/page/stage-view';
-import { ENC_STAMP_AT_MS, ENC_STAMP_MS } from '../src/page/stage-styles';
+} from '../src/page/stage-timing';
+import { meTypeMs, typeMs } from '../src/page/intro-plan';
+import { MarginStageView } from '../src/page/stage-view';
+import { castOf, fillSay, safePortrait } from '../src/page/say-layer';
+import { resultText } from '../src/page/result-view';
+import { ENC_STAMP_AT_MS, ENC_STAMP_MS } from '../src/page/stage-timing';
 
 const DUEL: StageRoll = {
   id: 'r1',

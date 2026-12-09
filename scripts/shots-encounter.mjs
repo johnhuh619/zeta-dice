@@ -2,18 +2,12 @@
 // 방을 연 뒤 저장소에 "방금 뜬 인카운터"를 넣어, 등장 연출과 판 위의 낱말을 종류마다 찍습니다.
 //   node scripts/shots-encounter.mjs [폴더]
 // DIST로 다른 빌드를 찍을 수 있습니다(고치기 전 모습과 견줄 때): DIST=/tmp/before-dist node scripts/shots-encounter.mjs artifacts/enc-before
-import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
-import { chromium } from './browser.mjs';
+import { mkdirSync } from 'node:fs';
+import { extensionDir, launchExtension } from './lib/ext-env.mjs';
 
 const out = process.argv[2] ?? 'artifacts/encounter';
 mkdirSync(out, { recursive: true });
-const extensionPath = resolve(process.env.DIST || 'dist');
-const fakeZeta = readFileSync('harness/build/fake-zeta.js', 'utf8');
-const harnessCss = readFileSync('harness/harness.css', 'utf8');
-const outerPage = '<!doctype html><html><head><meta charset="utf-8"><style>html,body{margin:0;height:100%;background:#000}iframe{border:0;display:block;margin:0 auto;width:min(100%,480px);height:100%}</style></head><body><iframe src="https://frame.pingpong.ai/v1/index.html#run=1&host=zeta-ai.io"></iframe></body></html>';
-const framePage = '<!doctype html><html lang="ko"><head><meta charset="utf-8"><style>' + harnessCss + '</style></head><body><script>window.__harnessChrome = { currentRoom: () => "", setRoom() {}, resetStorage() {}, dump: () => ({}) };</script><script>' + fakeZeta.replace(/<\/script/g, '<\\/script') + '</script></body></html>';
+const extensionPath = extensionDir({ useDistEnv: true });
 /**
  * 프레임에 지금 있는 마지막 캐릭터 답변을 가리키는 값을 읽습니다. src/frame/encounter-watch.ts의 readTail과 같은 셈입니다.
  * 이 규칙의 원본은 src/zeta/chat-read.ts(턴 묶기)와 readTail(가리키는 값)입니다. 브라우저 안에서 도는 코드라 그 함수를 가져오지 못해 줄여 다시 씁니다.
@@ -34,25 +28,7 @@ async function lastReply(page) {
   });
 }
 
-async function open(viewport) {
-  const dir = mkdtempSync(join(tmpdir(), 'zeta-dice-enc-'));
-  const context = await chromium.launchPersistentContext(dir, {
-    channel: 'chromium',
-    headless: true,
-    viewport,
-    args: ['--disable-extensions-except=' + extensionPath, '--load-extension=' + extensionPath, '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
-  });
-  await context.route('**/*', (route) => {
-    const url = route.request().url();
-    if (url.startsWith('chrome-extension://')) return route.continue();
-    if (url.startsWith('https://zeta-ai.io/')) return route.fulfill({ contentType: 'text/html', body: outerPage });
-    if (url.startsWith('https://frame.pingpong.ai/')) return route.fulfill({ contentType: 'text/html', body: framePage });
-    return route.abort();
-  });
-  let [worker] = context.serviceWorkers();
-  worker ??= await context.waitForEvent('serviceworker', { timeout: 10000 });
-  return { context, worker, dir };
-}
+const open = (viewport) => launchExtension(viewport, { extensionPath, prefix: 'zeta-dice-enc-' });
 
 /**
  * 열려 있는 방에 "방금 뜬 인카운터"를 저장합니다. 프레임이 저장소의 변화를 보고 판과 바깥 페이지에 알립니다.
@@ -174,8 +150,5 @@ try {
   await small.screenshot({ path: out + '/narrow-2-rest.png' });
   console.log('찍었어요:', out);
 } finally {
-  for (const o of opened) {
-    await o.context.close();
-    rmSync(o.dir, { recursive: true, force: true });
-  }
+  for (const o of opened) await o.close();
 }

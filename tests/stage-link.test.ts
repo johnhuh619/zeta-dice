@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { StageRoll, StageState } from '../src/contract/stage-dto';
-import { NO_STAGE, connectStage, type StageLink, type StageRequests } from '../src/frame/stage-link';
-import type { RollReply } from '../src/messages';
+import { NO_STAGE, connectStage, playedWaitMs, type StageLink, type StageRequests } from '../src/frame/stage-link';
+import type { RollReply } from '../src/contract/messages';
 import { installFakeChrome, type FakeChrome } from './fake-chrome';
 
 /**
@@ -393,5 +393,88 @@ describe('판과 잇는 통로(connectStage)', () => {
       expect(() => NO_STAGE.skipFx()).not.toThrow();
       expect(NO_STAGE.fullKey).toBeUndefined();
     });
+  });
+});
+
+describe('연출 길이 약속(holdMs)', () => {
+  let fake: FakeChrome;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    fake = installFakeChrome();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it('기다리는 시간은 판이 알린 길이에 3초를 더하되 8초보다 짧지 않고 1분을 넘지 않아요. 알리지 않거나 이상한 값이면 8초예요', () => {
+    expect(playedWaitMs(undefined)).toBe(8000);
+    expect(playedWaitMs(4580)).toBe(8000);
+    expect(playedWaitMs(5000)).toBe(8000);
+    expect(playedWaitMs(9000)).toBe(12000);
+    expect(playedWaitMs(10_000_000)).toBe(60_000);
+    for (const bad of [Number.NaN, Number.POSITIVE_INFINITY, -1, 0, '9000', null]) expect(playedWaitMs(bad)).toBe(8000);
+  });
+
+  it('패널에서 굴린 눈을 판이 맡으며 긴 연출을 알리면, 그만큼 더 기다렸다가 넘어가요', async () => {
+    const link = connectStage(makeRequests(), () => {});
+    fake.dispatch({ type: 'stage-hello', ready: true });
+    fake.runtimeReply = () => ({ accepted: true, holdMs: 9000 });
+    let settled: boolean | undefined;
+    void link.play(roll('r-1')).then((value) => (settled = value));
+    await vi.advanceTimersByTimeAsync(11_999);
+    expect(settled).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(settled).toBe(true);
+  });
+
+  it('지금 연출 길이를 알려도 8초에 넘어가고, 소식이 오면 바로 끝나요', async () => {
+    const link = connectStage(makeRequests(), () => {});
+    fake.dispatch({ type: 'stage-hello', ready: true });
+    fake.runtimeReply = () => ({ accepted: true, holdMs: 4580 });
+    let settled: boolean | undefined;
+    void link.play(roll('r-1')).then((value) => (settled = value));
+    await vi.advanceTimersByTimeAsync(7999);
+    expect(settled).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(settled).toBe(true);
+
+    fake.runtimeReply = () => ({ accepted: true, holdMs: 20_000 });
+    let next: boolean | undefined;
+    void link.play(roll('r-2')).then((value) => (next = value));
+    await vi.advanceTimersByTimeAsync(100);
+    fake.dispatch({ type: 'stage-played', rollId: 'r-2' });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(next).toBe(true);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('판에서 시작한 굴림은 stage-roll에 실린 길이만큼 더 기다려요. 길이가 없으면 8초예요', async () => {
+    let link: StageLink = NO_STAGE;
+    const waits: Record<string, boolean> = {};
+    // 실제 프레임(DiceApp.roll)처럼 눈을 뽑은 뒤 답하기 전에 그 굴림의 연출을 기다리기 시작합니다.
+    const requests = makeRequests();
+    let next = 0;
+    requests.roll.mockImplementation(async () => {
+      const id = 'r-' + ++next;
+      waits[id] = false;
+      void link.played(id).then(() => (waits[id] = true));
+      return { ok: true, roll: roll(id) };
+    });
+    link = connectStage(requests, () => {});
+
+    await fake.dispatch({ type: 'stage-roll', holdMs: 10_000 }).response;
+    await vi.advanceTimersByTimeAsync(12_999);
+    expect(waits['r-1']).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(waits['r-1']).toBe(true);
+
+    await fake.dispatch({ type: 'stage-roll' }).response;
+    await vi.advanceTimersByTimeAsync(7999);
+    expect(waits['r-2']).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(waits['r-2']).toBe(true);
   });
 });

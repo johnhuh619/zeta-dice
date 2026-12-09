@@ -8,8 +8,8 @@ import {
   normalizeTheme,
   readScenePrefs,
   scenePrefKeys,
-  themeKey,
 } from '../src/core/scene-prefs';
+import { themeKey } from '../src/contract/storage-keys';
 import { DEFAULT_SCENE } from '../src/contract/stage-dto';
 import { THEME_IDS } from '../src/core/theme';
 

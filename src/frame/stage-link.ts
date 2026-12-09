@@ -1,5 +1,6 @@
+import type { RollReply } from '../contract/messages';
 import type { StageRoll, StageState } from '../contract/stage-dto';
-import type { ExtMessage, PlayReply, RollReply, StageReady } from '../messages';
+import { ask, listen, tell } from '../shared/bridge';
 
 /**
  * 바깥 페이지 오른쪽 여백의 주사위 판(src/page)과 이야기하는 통로입니다.
@@ -42,10 +43,32 @@ export const NO_STAGE: StageLink = {
 };
 
 /**
- * 연출이 끝났다는 소식을 이만큼 기다립니다. 가장 긴 연출은 와이드의 굴림입니다. 도입(상대의 말, 내 시도, 내 말풍선의 빛남, 쉼)이 2.2초까지,
- * 높이 던진 굴림이 1.55초쯤, 대성공과 대실패의 연출이 0.85초까지라 4.6초쯤 걸립니다. 넉넉히 두 배 가까이 기다립니다.
+ * 연출이 끝났다는 소식을 적어도 이만큼 기다립니다. 판이 연출 길이(holdMs)를 알려 오지 않으면(옛 판) 이만큼만 기다립니다.
+ * 가장 긴 연출은 와이드의 굴림입니다. 도입(상대의 말, 내 시도, 내 말풍선의 빛남, 쉼)이 2.2초까지,
+ * 높이 던진 굴림이 1.55초쯤, 대성공과 대실패의 연출이 0.85초까지라 4.6초쯤 걸립니다(page/stage-timing.ts). 넉넉히 두 배 가까이 기다립니다.
  */
 const PLAYED_TIMEOUT_MS = 8000;
+/** 판이 알려 온 연출 길이에 더하는 여유. 메시지가 오가는 시간과 바쁜 탭에서 늦어지는 그리기를 덮습니다. */
+const PLAYED_GRACE_MS = 3000;
+/** 판이 알려 온 연출 길이가 아무리 길어도 이만큼까지만 기다립니다. 판이 잘못된 값을 보내도 굴림이 끝나지 않은 채로 남지 않게 합니다. */
+const PLAYED_MAX_MS = 60_000;
+
+/**
+ * 연출이 끝났다는 소식을 얼마나 기다릴지. 판이 알려 온 연출 길이(holdMs)에 여유를 더하되 8초보다 짧게 기다리지는 않습니다.
+ * 지금의 연출(가장 길어 4.6초쯤)에서는 늘 8초입니다. 연출이 길어지면 그만큼 더 기다려, 결과가 보이기 전에 지문이 붙지 않게 합니다.
+ */
+export function playedWaitMs(holdMs: unknown): number {
+  if (typeof holdMs !== 'number' || !Number.isFinite(holdMs) || holdMs <= 0) return PLAYED_TIMEOUT_MS;
+  return Math.min(PLAYED_MAX_MS, Math.max(PLAYED_TIMEOUT_MS, holdMs + PLAYED_GRACE_MS));
+}
+
+/** 연출이 끝나기를 기다리는 굴림 하나 */
+interface Waiter {
+  /** 기다림을 끝냅니다. */
+  done(): void;
+  /** 판이 알려 온 연출 길이로 기다릴 시간을 늘립니다. 기다리기 시작한 때부터 셉니다. */
+  hold(holdMs: unknown): void;
+}
 
 /**
  * republish는 판이 새로 떴을 때 지금 상태를 다시 보내 달라는 부탁이고,
@@ -56,65 +79,65 @@ export function connectStage(requests: StageRequests, republish: () => void, rea
   /** 판이 굴림을 창 전체로 띄워 둔 동안 참입니다. 그동안 채팅 칸은 가려져 있지만 입력창에 키보드 초점이 남아 있을 수 있습니다. */
   let fullOpen = false;
   let lastSent: string | undefined;
-  const waiting = new Map<string, () => void>();
+  const waiting = new Map<string, Waiter>();
   const setReady = (next: boolean) => {
     if (next === ready) return;
     ready = next;
     readyChanged();
   };
 
-  const send = <T>(message: ExtMessage): Promise<T | undefined> => {
-    try {
-      return (chrome.runtime.sendMessage(message) as Promise<T | undefined>).catch(() => undefined);
-    } catch {
-      // 익스텐션이 다시 로드되어 연결이 끊겼습니다.
-      return Promise.resolve(undefined);
-    }
-  };
-
   const played = (rollId: string) =>
     new Promise<void>((resolve) => {
+      const startedAt = Date.now();
+      let timer: ReturnType<typeof setTimeout> | undefined;
       const done = () => {
         clearTimeout(timer);
         waiting.delete(rollId);
         resolve();
       };
-      const timer = setTimeout(done, PLAYED_TIMEOUT_MS);
-      waiting.set(rollId, done);
+      timer = setTimeout(done, PLAYED_TIMEOUT_MS);
+      waiting.set(rollId, {
+        done,
+        hold(holdMs) {
+          const wait = playedWaitMs(holdMs);
+          if (wait <= PLAYED_TIMEOUT_MS) return;
+          clearTimeout(timer);
+          timer = setTimeout(done, Math.max(0, startedAt + wait - Date.now()));
+        },
+      });
     });
 
-  try {
-    chrome.runtime.onMessage.addListener((message: ExtMessage, _sender, sendResponse) => {
-      switch (message?.type) {
-        case 'stage-hello':
-          // 판이 새로 떴거나 사라졌습니다. 지금 상태를 다시 보냅니다.
-          setReady(message.ready);
-          lastSent = undefined;
-          republish();
-          return;
-        case 'stage-roll':
-          void requests.roll().then(sendResponse);
-          return true; // 눈을 뽑아 저장한 뒤에 답합니다.
-        case 'stage-bet':
-          requests.toggleBet();
-          return;
-        case 'stage-poke':
-          requests.poke();
-          return;
-        case 'stage-dismiss':
-          requests.dismissEncounter();
-          return;
-        case 'stage-full':
-          fullOpen = message.on;
-          return;
-        case 'stage-played':
-          waiting.get(message.rollId)?.();
-          return;
-      }
-    });
-  } catch {
-    return NO_STAGE;
-  }
+  const listening = listen({
+    'stage-hello'(message) {
+      // 판이 새로 떴거나 사라졌습니다. 지금 상태를 다시 보냅니다.
+      setReady(message.ready);
+      lastSent = undefined;
+      republish();
+    },
+    // 눈을 뽑아 저장한 뒤에 답합니다. 그사이에 프레임은 이 굴림의 연출이 끝나기를 기다리기 시작하므로(played),
+    // 판이 알려 온 연출 길이로 그 기다림을 늘립니다.
+    async 'stage-roll'(message) {
+      const reply = await requests.roll();
+      if (reply.ok) waiting.get(reply.roll.id)?.hold(message.holdMs);
+      return reply;
+    },
+    'stage-bet'() {
+      requests.toggleBet();
+    },
+    'stage-poke'() {
+      requests.poke();
+    },
+    'stage-dismiss'() {
+      requests.dismissEncounter();
+    },
+    'stage-full'(message) {
+      fullOpen = message.on;
+    },
+    'stage-played'(message) {
+      waiting.get(message.rollId)?.done();
+    },
+  });
+  if (!listening) return NO_STAGE;
 
   return {
     isReady: () => ready,
@@ -123,28 +146,29 @@ export function connectStage(requests: StageRequests, republish: () => void, rea
       if (json === lastSent) return;
       lastSent = json;
       // 판은 상태를 받을 때마다 자기가 준비됐는지 답합니다. 프레임이 판보다 늦게 떠도 이렇게 알게 됩니다.
-      void send<StageReady>({ type: 'dice-state', state }).then((reply) => {
+      void ask({ type: 'dice-state', state }).then((reply) => {
         setReady(reply?.ready === true);
       });
     },
     async play(roll) {
       if (!ready) return false;
       const done = played(roll.id);
-      const reply = await send<PlayReply>({ type: 'dice-rolled', roll });
+      const reply = await ask({ type: 'dice-rolled', roll });
       if (!reply?.accepted) {
-        waiting.get(roll.id)?.();
+        waiting.get(roll.id)?.done();
         return false;
       }
+      waiting.get(roll.id)?.hold(reply.holdMs);
       await done;
       return true;
     },
     played,
     skipFx() {
-      void send({ type: 'dice-fx-skip' });
+      tell({ type: 'dice-fx-skip' });
     },
     fullKey(event) {
       if (!fullOpen || event.repeat || ['Shift', 'Control', 'Alt', 'Meta', 'CapsLock'].includes(event.key)) return;
-      void send({ type: 'dice-full-key' });
+      tell({ type: 'dice-full-key' });
     },
   };
 }

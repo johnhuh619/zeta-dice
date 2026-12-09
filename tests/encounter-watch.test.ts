@@ -1,10 +1,10 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { emptyEncounter, type EncounterState, type EncounterStatus, type JudgeScores } from '../src/core/encounter';
+import { emptyEncounter, type EncounterState, type EncounterStatus, type Judgement } from '../src/core/encounter';
 import { VERDICT_FAIL } from '../src/core/dice-table';
 import { EncounterWatch, SETTLE_MS, judgeTurn, readTail } from '../src/frame/encounter-watch';
 import { readTurnLines } from '../src/zeta/chat-read';
-import type { JudgeReply } from '../src/messages';
+import type { JudgeReply } from '../src/contract/messages';
 import { isUserMessage } from '../src/zeta/selectors';
 import { loadSnapshot } from './dom-fixture';
 
@@ -34,18 +34,23 @@ const tailKey = () => {
   return tail.kind === 'character' ? tail.turn.tailKey : '';
 };
 
-/** 따지며 몰아붙이는 답변(강한 대립)과 숨 고르는 답변의 점수 */
-const CLASH: JudgeScores = { closed: 0.05, demand: 0.95, force: 0.9, account: 0.8, sanction: 0.2, stakes: 0.7, inner: 0.9, threat: 0.1, danger: 0.05 };
-const CALM: JudgeScores = { closed: 0.4, demand: 0.2, force: 0.1, account: 0.1, sanction: 0.05, stakes: 0.3, inner: 0.3, threat: 0.05, danger: 0.03 };
+/**
+ * 따지며 몰아붙이는 답변(강한 대립)과 숨 고르는 답변에 대한 판단 모델의 판단.
+ * 백그라운드가 점수를 판단으로 바꿔 보내므로, 예전에 여기서 쓰던 점수가 내던 판단을 그대로 적었습니다.
+ *   CLASH: closed 0.05, demand 0.95, force 0.9, account 0.8, sanction 0.2, stakes 0.7, inner 0.9, threat 0.1, danger 0.05
+ *   CALM: closed 0.4, demand 0.2, force 0.1, account 0.1, sanction 0.05, stakes 0.3, inner 0.3, threat 0.05, danger 0.03
+ */
+const CLASH: Judgement = { kind: 'clash', level: 'strong' };
+const CALM: Judgement | null = null;
 
-function setup(options: { scores?: JudgeScores; reply?: JudgeReply; stored?: EncounterState } = {}) {
+function setup(options: { judged?: Judgement | null; reply?: JudgeReply; stored?: EncounterState } = {}) {
   const store = new Map<string, unknown>();
   if (options.stored) store.set('room-1', options.stored);
   let quiet = true;
   const asked: string[] = [];
   const reports: EncounterStatus[] = [];
   const changed = vi.fn();
-  let reply: JudgeReply = options.reply ?? { ok: true, scores: options.scores ?? CLASH };
+  let reply: JudgeReply = options.reply ?? { ok: true, judged: options.judged === undefined ? CLASH : options.judged };
   const watch = new EncounterWatch({
     doc: document,
     judge: async (text) => {
@@ -261,7 +266,7 @@ describe('답변이 도착했을 때', () => {
   });
 
   it('승부처가 아니거나, 답을 얻지 못해도 기본 규칙에 걸리지 않으면 띄우지 않아요', async () => {
-    const replies: JudgeReply[] = [{ ok: true, scores: CALM }, { ok: false, reason: 'error' }];
+    const replies: JudgeReply[] = [{ ok: true, judged: CALM }, { ok: false, reason: 'error' }];
     for (const reply of replies) {
       document.body.innerHTML = PAGE;
       const { watch, asked } = setup({ reply });
@@ -288,7 +293,7 @@ describe('답변이 도착했을 때', () => {
     add(userItem(12, '문을 연다'));
     await replyArrives(watch, 13, '문 너머는 캄캄했다.', '거기 누구야.');
     quiet = false;
-    release({ ok: true, scores: CLASH });
+    release({ ok: true, judged: CLASH });
     await vi.advanceTimersByTimeAsync(10);
     expect(watch.current()).toBeNull();
   });
@@ -328,14 +333,14 @@ describe('판단 경로: 키가 없으면 기본 규칙, 있으면 판단 모델
   });
 
   it('키가 있으면 판단 모델의 답을 따르고, 승부처가 아니라고 하면 기본 규칙으로 다시 보지 않아요', async () => {
-    const { watch, reports, setReply } = setup({ scores: CLASH });
+    const { watch, reports, setReply } = setup({ judged: CLASH });
     await enter(watch);
     add(userItem(12, '말을 돌린다'));
     await replyArrives(watch, 13, '다은이 잔을 내려놓는다.', PRESSING);
     expect(watch.current()).toMatchObject({ kind: 'clash', level: 'strong', fx: true });
     expect(reports.at(-1)).toEqual({ at: 5000, by: 'model', verdict: 'clash', level: 'strong' });
 
-    setReply({ ok: true, scores: CALM });
+    setReply({ ok: true, judged: CALM });
     add(userItem(14, '또 말을 돌린다'));
     await replyArrives(watch, 15, '다은이 잔을 내려놓는다.', PRESSING + ' 진짜로.');
     expect(watch.current()).toBeNull();
@@ -380,7 +385,7 @@ describe('판단 경로: 키가 없으면 기본 규칙, 있으면 판단 모델
 
   it('judgeTurn: 판단 모델의 답이 있으면 그것을, 없으면 기본 규칙을 써요', () => {
     const lines = [{ text: '다은이 잔을 내려놓는다.', narration: true }, { text: PRESSING, narration: false }];
-    expect(judgeTurn({ ok: true, scores: CALM }, lines)).toEqual({ judged: null, by: 'model' });
+    expect(judgeTurn({ ok: true, judged: CALM }, lines)).toEqual({ judged: null, by: 'model' });
     expect(judgeTurn({ ok: false, reason: 'nokey' }, lines)).toEqual({ judged: { kind: 'chance', level: 'weak' }, by: 'local' });
     expect(judgeTurn({ ok: false, reason: 'key' }, lines)).toEqual({ judged: { kind: 'chance', level: 'weak' }, by: 'local', modelError: 'key' });
   });

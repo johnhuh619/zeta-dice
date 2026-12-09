@@ -1,4 +1,4 @@
-import type { DieTheme } from './die-model.js';
+import type { DieLook, DieTheme } from './die-looks';
 import type { ThemeId } from '../core/theme';
 
 /**
@@ -11,8 +11,8 @@ import type { ThemeId } from '../core/theme';
 export const SKIN_FILES = ['tx-leather.webp', 'tx-maple.webp', 'tx-mat.webp', 'tx-oak.webp', 'tx-rosewood.webp'] as const;
 export type SkinFile = (typeof SKIN_FILES)[number];
 
-/** 주사위 면의 그림과 재질(die-model.js의 THEME_CONFIGS). obsidian은 보라 숫자, velvet은 금색 숫자입니다. */
-export type DieLook = 'obsidian' | 'velvet' | 'aether';
+/** 주사위 면의 그림과 재질(die-looks.ts의 DIE_LOOKS). obsidian은 보라 숫자, velvet은 금색 숫자입니다. */
+export type { DieLook };
 
 /** 판의 겉모습. 모양과 굴림의 길은 그대로 두고 재질, 색, 조명만 바꿉니다. */
 export interface TraySkin {

@@ -3,7 +3,7 @@
 // 쓰는 법: node scripts/jev-probe.mjs [--limit N] [--out 파일]
 // 키는 환경 변수 TYPESAFE_API_KEY, 없으면 ~/.config/zeta-dice/jev.env 에서 읽습니다. 키는 저장소에 두지 않습니다.
 // 질문 네 개와 결정표는 prototypes/encounter/CONCEPT.md 2장의 것을 그대로 옮겼습니다.
-// 처음 규칙의 기록용입니다. 지금 익스텐션이 묻는 질문 아홉은 src/core/jev-questions.json에 있고, scripts/jev-rule-probe.mjs로 잽니다.
+// 처음 규칙의 기록용입니다. 지금 익스텐션이 묻는 질문 아홉은 src/background/judges/jev-questions.json에 있고, scripts/jev-rule-probe.mjs로 잽니다.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';

@@ -1,5 +1,5 @@
 import { parseRoomId } from '../core/room-id';
-import type { ExtMessage } from '../messages';
+import { tell } from '../shared/bridge';
 import { startStage } from './stage-main';
 
 /**
@@ -21,14 +21,10 @@ function report(): void {
   // 방을 옮겼습니다. 새 방의 프레임이 상태를 알려 올 때까지 판을 숨깁니다.
   if (lastReported !== undefined) stage.leave();
   lastReported = roomId;
-  const message: ExtMessage = { type: 'room-changed', roomId };
-  try {
-    chrome.runtime.sendMessage(message).catch(() => {
-      lastReported = undefined; // 다음 확인 때 다시 보냅니다.
-    });
-  } catch {
-    // 익스텐션이 다시 로드되어 연결이 끊겼습니다. 새로고침하면 다시 붙습니다.
-  }
+  // 백그라운드에 닿지 못하면 다음 확인 때 다시 보냅니다. 익스텐션이 다시 로드되어 끊긴 것은 새로고침해야 다시 붙습니다.
+  tell({ type: 'room-changed', roomId }, () => {
+    lastReported = undefined;
+  });
 }
 
 report();

@@ -3,11 +3,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { VERDICT_CLEAN } from '../src/core/dice-table';
 import type { RoomState } from '../src/core/room-state';
 import { DiceApp } from '../src/frame/dice-app';
-import { ENCOUNTER_ENABLED_KEY, encounterEnabled } from '../src/frame/encounter-watch';
+import { ENABLED_KEY, ENCOUNTER_ENABLED_KEY, encounterKey } from '../src/contract/storage-keys';
+import { encounterEnabled, readTail } from '../src/frame/encounter-watch';
 import { trackComposition } from '../src/frame/insert-verdict';
+import { chromePorts } from '../src/frame/ports';
 import { watchRoomId } from '../src/frame/room-link';
 import type { StageRequests } from '../src/frame/stage-link';
-import { ENABLED_KEY, loadEnabled, loadValue, watchStorage } from '../src/frame/storage';
+import { loadEnabled, loadValue, watchStorage } from '../src/frame/storage';
 import { fakeChrome, fakeStage, type FakeChrome, type FakeStage } from './dice-app-fakes';
 import { loadSnapshot } from './dom-fixture';
 
@@ -47,13 +49,9 @@ async function startApp(options: { roomId?: string | null; stored?: Record<strin
   const stage = fakeStage();
 
   trackComposition(document);
-  const app = new DiceApp(document);
-  const requests: StageRequests = {
-    roll: () => app.rollFromStage(),
-    toggleBet: () => app.toggleBet(),
-    poke: () => app.pokeFromStage(),
-    dismissEncounter: () => app.dismissEncounter(),
-  };
+  const app = new DiceApp(document, chromePorts(document));
+  // connectStage(app, republish, readyChanged)처럼 앱이 판의 부탁을 직접 받습니다.
+  const requests: StageRequests = app;
   // connectStage(requests, republish, readyChanged)에서 readyChanged 자리입니다.
   stage.onReadyChanged(() => app.syncStrip());
   app.useStage(stage);
@@ -220,6 +218,51 @@ describe('DiceApp 특성: 판이 없을 때 패널로 굴림', () => {
     expect(roomOf(env)?.pending).toMatchObject({ answerId: 'yes' });
     expect(roomOf(env, ROOM_B)).toBeUndefined();
   });
+
+  it('Escape를 누르면 패널을 닫고 초점을 입력창으로 돌려요', async () => {
+    await startApp();
+    type(ATTEMPT);
+    diceButton()?.click();
+    await settle();
+    expect(panel()).not.toBeNull();
+    textarea().blur();
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await settle();
+    expect(panel()).toBeNull();
+    expect(diceButton()?.getAttribute('aria-expanded')).toBe('false');
+    expect(document.activeElement).toBe(textarea());
+  });
+
+  it('패널 바깥을 누르면 닫고, 패널 안을 누르면 그대로 둬요', async () => {
+    await startApp();
+    type(ATTEMPT);
+    diceButton()?.click();
+    await settle();
+    document.querySelector('zeta-dice-panel')?.dispatchEvent(new Event('pointerdown', { bubbles: true, composed: true }));
+    await settle();
+    expect(panel()).not.toBeNull();
+    document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    await settle();
+    expect(panel()).toBeNull();
+  });
+
+  it('결과가 남아 있을 때 버튼을 누르면 결과 패널을 열고, 한 번 더 누르면 닫아요', async () => {
+    await startApp();
+    type(ATTEMPT);
+    diceButton()?.click();
+    await settle();
+    forcedFaces = [3, 10];
+    clickIn(panel(), '[data-action="roll"]');
+    await settle(2000);
+    diceButton()?.click();
+    await settle();
+    expect(panel()).toBeNull();
+    diceButton()?.click();
+    await settle();
+    expect(panelText()).toContain('3 대 10 · 차이 +7');
+    // 다시 열 때는 입력창을 보고 지문 상태를 정합니다.
+    expect(panelText()).toContain('지문이 입력창에 있어요.');
+  });
 });
 
 describe('DiceApp 특성: 판에서 굴림', () => {
@@ -297,6 +340,26 @@ describe('DiceApp 특성: 판에서 굴림', () => {
     expect(textarea().value).toBe(ATTEMPT + ' ' + VERDICT_CLEAN);
     expect(panel()).toBeNull();
     expect(stripText()).toContain('지문을 붙였어요');
+  });
+
+  it('판이 떠 있어도 연출을 맡지 못하면 패널을 다시 열어 숫자를 굴리고 결과를 보여 줘요', async () => {
+    const env = await startApp({ stageReady: true });
+    // 판이 play를 받았지만 그사이에 사라져 연출을 맡지 못한 경우입니다.
+    env.stage.play = async () => false;
+    type(ATTEMPT);
+    diceButton()?.click();
+    await settle();
+    forcedFaces = [3, 10];
+    clickIn(panel(), '[data-action="roll"]');
+    await settle(100);
+    expect(panelText()).toContain('굴리는 중이에요');
+    expect(textarea().value).toBe(ATTEMPT);
+
+    await settle(2000);
+    expect(textarea().value).toBe(ATTEMPT + ' ' + VERDICT_CLEAN);
+    expect(panelText()).toContain('3 대 10 · 차이 +7');
+    expect(panel()?.querySelector('[role="status"]')?.textContent).toMatch(/^주사위 결과 상대 3 대 나 10, 차이 \+7, 성공\./);
+    expect(strip()).toBeNull();
   });
 
   it('판의 연출을 기다리는 사이에 방이 바뀌면 지문을 붙이지 않아요', async () => {
@@ -446,6 +509,19 @@ describe('DiceApp 특성: 그 밖의 동작', () => {
     expect(strip()?.querySelector<HTMLElement>('.strip')?.dataset.flash).toBe('true');
   });
 
+  it('지문을 지우면 띠가 알려 주고, 띠의 다시 붙이기로 지문을 되돌려요', async () => {
+    const env = await startApp({ stageReady: true });
+    await rollOnStage(env);
+    type(ATTEMPT);
+    await settle();
+    expect(stripText()).not.toContain('지문을 붙였어요');
+    clickIn(strip(), '[data-action="reinsert"]');
+    await settle(500);
+    expect(textarea().value).toBe(ATTEMPT + ' ' + VERDICT_CLEAN);
+    expect(stripText()).toContain('지문을 붙였어요');
+    expect(panel()).toBeNull();
+  });
+
   it('판이 사라지면 띠를 걷고, 다시 뜨면 띠를 돌려놓아요', async () => {
     const env = await startApp({ stageReady: true });
     await rollOnStage(env);
@@ -466,6 +542,63 @@ describe('DiceApp 특성: 그 밖의 동작', () => {
     await settle();
     expect(diceButton()).not.toBeNull();
     expect(env.stage.last()).toMatchObject({ can: 'ok', pending: null });
+  });
+});
+
+/**
+ * 인카운터의 등장 연출이 지나가는 동안 채팅 칸을 누르거나 키를 누르면, 프레임이 판(바깥 페이지)에 연출을 끝내 달라고 알립니다.
+ * 판단 모델을 부르지 않으려고, 화면의 마지막 캐릭터 턴을 가리키는 인카운터를 저장소의 enc:방id에 직접 넣어 둡니다.
+ * lastTurn도 같은 턴으로 두어 그 턴을 다시 판단하지 않게 합니다.
+ */
+describe('DiceApp 특성: 인카운터 등장 연출 건너뛰기', () => {
+  async function startWithEncounter(fx: boolean): Promise<AppEnv> {
+    const tail = readTail(document);
+    if (tail.kind !== 'character') throw new Error('화면의 마지막 말풍선이 캐릭터의 것이어야 해요');
+    const stored = {
+      recentFx: [],
+      recentLocal: [],
+      ignoredFx: 0,
+      active: { id: 'enc-1', kind: 'crisis', level: 'strong', fx, turnId: tail.turn.id, tailKey: tail.turn.tailKey, raisedAt: Date.now() },
+      lastTurn: { id: tail.turn.id, tailKey: tail.turn.tailKey },
+    };
+    const env = await startApp({ stageReady: true, stored: { [ENCOUNTER_ENABLED_KEY]: true, [encounterKey(ROOM_A)]: stored } });
+    expect(env.stage.last()).toMatchObject({ encounter: { id: 'enc-1', fx } });
+    return env;
+  }
+  const press = () => textarea().dispatchEvent(new Event('pointerdown', { bubbles: true }));
+  const key = () => textarea().dispatchEvent(new KeyboardEvent('keydown', { key: 'a', bubbles: true }));
+
+  it('연출이 있는 인카운터가 막 떴을 때 채팅 칸을 누르면 판에 건너뛰기를 한 번 알려요', async () => {
+    const env = await startWithEncounter(true);
+    expect(env.stage.skips).toBe(0);
+    press();
+    expect(env.stage.skips).toBe(1);
+    // 한 번 알리면 창을 닫습니다. 다시 눌러도 또 알리지 않아요.
+    press();
+    key();
+    expect(env.stage.skips).toBe(1);
+  });
+
+  it('창(1.4초)의 끝 무렵에 키를 눌러도 알려요', async () => {
+    const env = await startWithEncounter(true);
+    await settle(1390);
+    key();
+    expect(env.stage.skips).toBe(1);
+  });
+
+  it('창(1.4초)이 지나면 누르거나 키를 눌러도 알리지 않아요', async () => {
+    const env = await startWithEncounter(true);
+    await settle(1400);
+    press();
+    key();
+    expect(env.stage.skips).toBe(0);
+  });
+
+  it('연출이 없는 인카운터면 눌러도 알리지 않아요', async () => {
+    const env = await startWithEncounter(false);
+    press();
+    key();
+    expect(env.stage.skips).toBe(0);
   });
 });
 
