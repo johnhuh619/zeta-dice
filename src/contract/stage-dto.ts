@@ -24,9 +24,8 @@ export type DieSide = 'foe' | 'me';
 
 /**
  * 전체 화면을 언제 쓰는지. always는 매번(팝업의 "와이드", 처음 값), off는 쓰지 않고 오른쪽 여백에서만(팝업의 "우측")입니다.
- * big은 큰 승부(StageRoll.big)에만 쓰는 값으로, 팝업에는 없고 판이 읽을 줄만 압니다.
  */
-export type FullMode = 'big' | 'always' | 'off';
+export type FullMode = 'always' | 'off';
 
 /** 마지막 캐릭터 턴에서 말한 인물 하나. 이름과 그림 주소, 그 인물이 한 말의 끝부분입니다. 모르는 것은 null입니다. */
 export interface CastMember {
@@ -80,7 +79,10 @@ export interface StageRoll {
   answerId: AnswerId;
   /** 판은 결과가 나올 때까지 이 굴림의 테두리 선 색(금빛, 붉은빛)을 그대로 둡니다. */
   mark: RollMark;
-  /** 큰 승부(운을 걸었거나, 액운이 붙었거나, 인카운터가 떠 있을 때 굴림)인지. 전체 화면을 쓸지 정할 때 봅니다. */
+  /**
+   * 큰 승부(운을 걸었거나, 액운이 붙었거나, 인카운터가 떠 있을 때 굴림)인지.
+   * 전체 화면을 큰 승부에만 쓰던 설정이 없어진 뒤로 판은 이 값을 읽지 않습니다.
+   */
   big: boolean;
   /**
    * 굴릴 때 떠 있던 인카운터의 종류. 와이드에서는 전환 띠를 그 색으로 칠하고 종류 명판을 한 번 찍으며, 우측에서는 판 틀이 그 색으로 한 번 빛납니다.
@@ -110,8 +112,6 @@ export interface StageState {
   /** 다음 굴림에 운을 걸어 두었는지 */
   bet: boolean;
   cursed: boolean;
-  /** 예전 판이 읽는 주사위 수. 맞굴림에서는 lineup.length >= 2 ? 2 : 1 입니다. 판은 lineup을 봅니다. */
-  dice: 1 | 2;
   /** 다음 굴림에 굴릴 주사위의 주인을 faces 순서대로. 판은 쉬는 동안 이만큼의 주사위를 놓아 둡니다. */
   lineup: DieSide[];
   can: CanRoll;

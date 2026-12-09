@@ -59,8 +59,6 @@ export function toStageState(
     luck: room.luck,
     bet,
     cursed,
-    // 예전 판이 읽는 값입니다. 맞굴림에서는 늘 둘 이상이라 2입니다. 판은 lineup으로 옮겨 갑니다.
-    dice: lineup.length >= 2 ? 2 : 1,
     lineup,
     can: room.pending ? 'pending' : view.can,
     pending: room.pending ? toStageRoll(room.pending) : null,

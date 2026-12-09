@@ -44,7 +44,6 @@ const STATE: StageState = {
   luck: 1,
   bet: false,
   cursed: false,
-  dice: 1,
   lineup: ['foe', 'me'],
   can: 'ok',
   pending: null,

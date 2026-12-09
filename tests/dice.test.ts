@@ -1,10 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   answerForDiff,
-  answerForFace,
   diceCount,
   diffRange,
-  finalFace,
   highestIndex,
   oddsFor,
   pickFor,
@@ -98,38 +96,6 @@ describe('맞굴림 표', () => {
     for (let d = -MAX_DIFF; d <= MAX_DIFF; d++) {
       expect(answerForDiff(d).family).toBe(d >= 0 ? 'yes' : 'no');
     }
-  });
-});
-
-describe('예전 규칙(혼자 굴림)의 기록 읽기', () => {
-  it('예전 눈과 답의 구간은 그대로예요', () => {
-    const byFace = Array.from({ length: 12 }, (_, i) => answerForFace(i + 1).name);
-    expect(byFace).toEqual([
-      '대실패',
-      '실패', '실패',
-      '아까운 실패', '아까운 실패',
-      '겨우 성공', '겨우 성공', '겨우 성공',
-      '성공', '성공', '성공',
-      '대성공',
-    ]);
-    let next = 1;
-    for (const answer of ANSWERS) {
-      expect(answer.from).toBe(next);
-      next = answer.to + 1;
-    }
-    expect(next - 1).toBe(DIE_FACES);
-  });
-
-  it('예전 기록의 두 눈은 운이면 높은 눈, 액운이면 낮은 눈이었어요', () => {
-    expect(finalFace(5)).toBe(5);
-    expect(finalFace(5, 9)).toBe(9);
-    expect(finalFace(5, 9, 'low')).toBe(5);
-    expect(finalFace(5, 9, 'one')).toBe(5);
-  });
-
-  it('범위 밖의 눈은 거절해요', () => {
-    expect(() => answerForFace(0)).toThrow(RangeError);
-    expect(() => answerForFace(13)).toThrow(RangeError);
   });
 });
 

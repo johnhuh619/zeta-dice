@@ -34,12 +34,6 @@ export interface Answer {
    */
   diffFrom: number;
   diffTo: number;
-  /**
-   * 예전 규칙(주사위 하나를 혼자 굴림)에서 이 답이 나오던 눈의 구간(양 끝 포함).
-   * 새로 굴릴 때는 쓰지 않고, 상대의 눈이 없는 예전 기록을 읽을 때만 씁니다.
-   */
-  from: number;
-  to: number;
   /** 모델에 보내는 지문. 세 가지 가운데 하나입니다(아래 설명). */
   verdict: string;
   /**
@@ -81,7 +75,7 @@ export const VERDICT_FAIL = `${FAILURE}시도한 일이 이루어지지 않은 �
 export const PLAIN: Record<Family, AnswerId> = { yes: 'yes', no: 'no' };
 
 /**
- * 나쁜 답부터 좋은 답 순서입니다. 차이 구간은 -11부터 11까지, 예전 눈 구간은 1부터 12까지 빈틈없이 이어져야 합니다.
+ * 나쁜 답부터 좋은 답 순서입니다. 차이 구간은 -11부터 11까지 빈틈없이 이어져야 합니다.
  * 동점(차이 0)은 시도한 쪽의 겨우 성공입니다.
  */
 export const ANSWERS: readonly Answer[] = [
@@ -91,8 +85,6 @@ export const ANSWERS: readonly Answer[] = [
     family: 'no',
     diffFrom: -MAX_DIFF,
     diffTo: -8,
-    from: 1,
-    to: 1,
     verdict: VERDICT_FAIL,
     formerVerdicts: [
       `${FAILURE}시도한 일이 이루어지지 않았고, 상황이 전보다 나빠져 있다.]`,
@@ -108,8 +100,6 @@ export const ANSWERS: readonly Answer[] = [
     family: 'no',
     diffFrom: -7,
     diffTo: -3,
-    from: 2,
-    to: 3,
     verdict: VERDICT_FAIL,
     formerVerdicts: [
       '[판정: 이 시도는 실패한다. 무엇 때문에 실패하는지는 네가 정해서 장면에 쓴다.]',
@@ -125,8 +115,6 @@ export const ANSWERS: readonly Answer[] = [
     family: 'no',
     diffFrom: -2,
     diffTo: -1,
-    from: 4,
-    to: 5,
     verdict: VERDICT_FAIL,
     formerVerdicts: [
       `${FAILURE}시도한 일이 이루어지지 않았고, 작은 수확이 하나 남아 있다.]`,
@@ -142,8 +130,6 @@ export const ANSWERS: readonly Answer[] = [
     family: 'yes',
     diffFrom: 0,
     diffTo: 2,
-    from: 6,
-    to: 8,
     verdict: VERDICT_OPEN,
     formerVerdicts: [
       `${SUCCESS}시도한 일이 이루어져 있고, 작은 문제가 하나 생겨 있다.]`,
@@ -159,8 +145,6 @@ export const ANSWERS: readonly Answer[] = [
     family: 'yes',
     diffFrom: 3,
     diffTo: 7,
-    from: 9,
-    to: 11,
     verdict: VERDICT_CLEAN,
     formerVerdicts: [
       '[판정: 이 시도는 성공한다. 무엇 덕분에 성공하는지는 네가 정해서 장면에 쓴다.]',
@@ -176,8 +160,6 @@ export const ANSWERS: readonly Answer[] = [
     family: 'yes',
     diffFrom: 8,
     diffTo: MAX_DIFF,
-    from: 12,
-    to: 12,
     verdict: VERDICT_CLEAN,
     formerVerdicts: [
       `${SUCCESS}시도한 일이 이루어져 있고, 뜻밖의 좋은 일이 하나 더 생겨 있다.]`,
