@@ -4,6 +4,7 @@ import { VERDICT_CLEAN } from '../src/core/dice-table';
 import type { RoomState } from '../src/core/room-state';
 import { DiceApp } from '../src/frame/dice-app';
 import { ENCOUNTER_ENABLED_KEY, encounterEnabled } from '../src/frame/encounter-watch';
+import { encounterKey, readTail } from '../src/frame/encounter-watch';
 import { trackComposition } from '../src/frame/insert-verdict';
 import { watchRoomId } from '../src/frame/room-link';
 import type { StageRequests } from '../src/frame/stage-link';
@@ -466,6 +467,63 @@ describe('DiceApp 특성: 그 밖의 동작', () => {
     await settle();
     expect(diceButton()).not.toBeNull();
     expect(env.stage.last()).toMatchObject({ can: 'ok', pending: null });
+  });
+});
+
+/**
+ * 인카운터의 등장 연출이 지나가는 동안 채팅 칸을 누르거나 키를 누르면, 프레임이 판(바깥 페이지)에 연출을 끝내 달라고 알립니다.
+ * 판단 모델을 부르지 않으려고, 화면의 마지막 캐릭터 턴을 가리키는 인카운터를 저장소의 enc:방id에 직접 넣어 둡니다.
+ * lastTurn도 같은 턴으로 두어 그 턴을 다시 판단하지 않게 합니다.
+ */
+describe('DiceApp 특성: 인카운터 등장 연출 건너뛰기', () => {
+  async function startWithEncounter(fx: boolean): Promise<AppEnv> {
+    const tail = readTail(document);
+    if (tail.kind !== 'character') throw new Error('화면의 마지막 말풍선이 캐릭터의 것이어야 해요');
+    const stored = {
+      recentFx: [],
+      recentLocal: [],
+      ignoredFx: 0,
+      active: { id: 'enc-1', kind: 'crisis', level: 'strong', fx, turnId: tail.turn.id, tailKey: tail.turn.tailKey, raisedAt: Date.now() },
+      lastTurn: { id: tail.turn.id, tailKey: tail.turn.tailKey },
+    };
+    const env = await startApp({ stageReady: true, stored: { [ENCOUNTER_ENABLED_KEY]: true, [encounterKey(ROOM_A)]: stored } });
+    expect(env.stage.last()).toMatchObject({ encounter: { id: 'enc-1', fx } });
+    return env;
+  }
+  const press = () => textarea().dispatchEvent(new Event('pointerdown', { bubbles: true }));
+  const key = () => textarea().dispatchEvent(new KeyboardEvent('keydown', { key: 'a', bubbles: true }));
+
+  it('연출이 있는 인카운터가 막 떴을 때 채팅 칸을 누르면 판에 건너뛰기를 한 번 알려요', async () => {
+    const env = await startWithEncounter(true);
+    expect(env.stage.skips).toBe(0);
+    press();
+    expect(env.stage.skips).toBe(1);
+    // 한 번 알리면 창을 닫습니다. 다시 눌러도 또 알리지 않아요.
+    press();
+    key();
+    expect(env.stage.skips).toBe(1);
+  });
+
+  it('창(1.4초)의 끝 무렵에 키를 눌러도 알려요', async () => {
+    const env = await startWithEncounter(true);
+    await settle(1390);
+    key();
+    expect(env.stage.skips).toBe(1);
+  });
+
+  it('창(1.4초)이 지나면 누르거나 키를 눌러도 알리지 않아요', async () => {
+    const env = await startWithEncounter(true);
+    await settle(1400);
+    press();
+    key();
+    expect(env.stage.skips).toBe(0);
+  });
+
+  it('연출이 없는 인카운터면 눌러도 알리지 않아요', async () => {
+    const env = await startWithEncounter(false);
+    press();
+    key();
+    expect(env.stage.skips).toBe(0);
   });
 });
 
