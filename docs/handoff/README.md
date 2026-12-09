@@ -59,7 +59,7 @@
 | `node scripts/shots-stage.mjs` | 굴림 화면(전체 화면과 여백의 장면)을 창 너비 네 가지(1100, 1280, 1440, 1920)와 테마별로 artifacts/stage/에 찍고 묶음(sheet-*.png)을 만듭니다. |
 | `node scripts/shots-review.mjs <폴더>` | 검토용 화면 열한 장을 찍습니다. |
 
-설치는 chrome://extensions에서 개발자 모드를 켜고 dist 폴더를 불러옵니다. 코드를 고친 뒤에는 빌드하고, 확장 프로그램 페이지에서 새로고침한 다음 제타 탭도 새로고침해야 합니다. 자세한 구조는 [README](../../README.md)에 있습니다.
+설치는 chrome://extensions에서 개발자 모드를 켜고 dist 폴더를 불러옵니다. 코드를 고친 뒤에는 빌드하고, 확장 프로그램 페이지에서 새로고침한 다음 제타 탭도 새로고침해야 합니다. 자세한 구조는 [기능 상세](../기능-상세.md)에 있습니다.
 
 ## 일할 때의 약속
 
@@ -76,7 +76,7 @@
 |---|---|
 | 기획과 지문 시험 기록(답변 68개) | [docs/기획.md](../기획.md), docs/검증-기록/자료/2026-12-08-tier-sentences.json |
 | 첫 버전의 요구사항 | [docs/PRD.md](../PRD.md) |
-| 구조, 사용법, 실제 제타에서 확인할 것, 알려진 한계 | [README.md](../../README.md) |
+| 구조, 사용법, 실제 제타에서 확인할 것, 알려진 한계 | [기능 상세](../기능-상세.md) |
 | 두 적대적 UI/UX 검토와 정리 | [docs/reviews/2026-12-08-stage-ux/](../reviews/2026-12-08-stage-ux/SUMMARY.md) |
 | 3D 판 시안, 패널 배치 시안과 첫 적대적 검토 | prototypes/dice-stage, prototypes/panel-layouts |
 | 컵 시안, 연타 시안과 둘째 적대적 검토 | prototypes/dice-cup, prototypes/dice-click |
