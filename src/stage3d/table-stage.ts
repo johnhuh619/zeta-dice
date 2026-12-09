@@ -1,19 +1,9 @@
 import * as THREE from 'three';
-import {
-  DIE_RADIUS,
-  THEME_CONFIGS,
-  buildBeveledDodecahedronData,
-  createFaceTextures,
-  createProceduralEnvMap,
-} from './die-model.js';
+import { DIE_RADIUS, THEME_CONFIGS, buildBeveledDodecahedronData, createProceduralEnvMap } from './die-model.js';
 import type { DieTheme } from './die-model.js';
 import { prefersReducedMotion } from '../ui/motion';
-import { HALO_OPACITY, SIDE_TINT, fxOf, haloStrength, litOf } from './emphasis';
-import type { TableFx } from './emphasis';
+import { fxOf, litOf } from './emphasis';
 import {
-  FELT_X,
-  FELT_Z,
-  ROLL_MS,
   dieSize,
   hoverSpot as hoverAt,
   normalizeLineup,
@@ -21,13 +11,11 @@ import {
   restSpot as restAt,
   rollDuration,
 } from './roll-path';
-import { DEFAULT_SKIN, SKINS, skinFiles } from './skins';
-import { RAIL_TOP, RAIL_WIDTH, addLights, addTable, setLights } from './table-mesh';
+import { DEFAULT_SKIN } from './skins';
 import type { DieLook, SkinFile, TraySkin } from './skins';
 import type { DieSide } from '../contract/stage-dto';
-import type { ThemeId } from '../core/theme';
-import type { TableCallbacks, TableMark, TableRoll, TableStage, TableView } from './table-contract';
-import { easeOutCubic } from './ease';
+import type { TableCallbacks, TableMark, TableRoll, TableStage } from './table-contract';
+import { addLights, addTable, setLights } from './table-mesh';
 import {
   HOVER_HEIGHT,
   SETTLE_MARK,
@@ -45,9 +33,10 @@ import {
 } from './die-pose';
 import type { DieMotion, RollPlan } from './die-pose';
 import { CRIT_GLOW, RESULT_GLOW, createDieBodies } from './die-body';
+import type { DieBody } from './die-body';
 import { createCameraRig } from './camera-rig';
 import { createTableEffects } from './table-fx';
-import type { DieBody } from './die-body';
+import { createSkinLoader } from './skin-loader';
 
 /**
  * 주사위 판입니다. 당구대처럼 넓은 판 하나에 주사위가 하나에서 넷까지 올라갑니다.
@@ -61,9 +50,16 @@ import type { DieBody } from './die-body';
  *
  * 어느 주사위가 누구의 것인지는 자리(왼쪽 상대, 오른쪽 나)와 함께 편의 색으로 알립니다. 주사위마다 바닥에 편의 색 빛 고리가 깔리고
  * (나는 보라, 상대는 은빛), 깎인 모서리도 그 색을 조금 띱니다. 숫자색은 테마를 따르므로 건드리지 않습니다.
+ *
+ * 이 파일은 판을 조립하고, 주사위의 배치와 굴림 한 번의 흐름, 프레임 루프, 공개 메서드만 맡습니다. 나머지는 맥락마다 따로 있습니다.
+ * - 바깥에 내놓는 계약: table-contract.ts
+ * - 조명, 천, 벽, 선과 점, 판 그림 굽기: table-mesh.ts
+ * - 주사위의 자세, 바닥 높이, 굴림의 길과 떠서 돌기(순수 계산): die-pose.ts. 길의 자리와 칸은 roll-path.ts
+ * - 주사위의 겉면(재질, 흐림, 결과 면의 빛, 편의 빛 고리): die-body.ts
+ * - 카메라 맞춤, 던질 높이, 흔들기: camera-rig.ts
+ * - 대성공과 대실패의 연출, 2~11의 짧은 반응, 테두리 선 칠하기: table-fx.ts
+ * - 테마 그림 읽기와 늦게 온 그림 버리기: skin-loader.ts
  */
-
-/* ---------- 굴림의 높이와 시간 (월드 단위. 주사위의 지름이 1.9쯤입니다). 판의 크기는 table-mesh.ts와 roll-path.ts에 있습니다. ---------- */
 
 /** 테두리 선의 색. 평소 색(none)과 꺼 둔 색(off)은 테마를 따르고, 운과 액운의 색은 모든 테마가 같습니다. */
 const MARK_COLORS: Record<TableMark, number> = {
@@ -78,8 +74,8 @@ const between = (min: number, max: number) => min + Math.random() * (max - min);
 type Die = DieBody & DieMotion;
 
 export function createTableStage(container: HTMLElement, callbacks: TableCallbacks = {}): TableStage {
-  /** 지금 판의 겉모습과 주사위 재질. setTheme이 바꿉니다. */
-  let skin: TraySkin = DEFAULT_SKIN;
+  /** 처음 모습은 기본 테마입니다. 주사위 재질은 setTheme이 바꿉니다. */
+  const skin: TraySkin = DEFAULT_SKIN;
   let look: DieTheme = THEME_CONFIGS[skin.die];
   /** 판마다의 테두리 선 색(평소 색과 꺼 둔 색이 테마를 따릅니다) */
   const markColors: Record<TableMark, number> = { ...MARK_COLORS };
@@ -369,18 +365,8 @@ export function createTableStage(container: HTMLElement, callbacks: TableCallbac
 
   /* ---------- 테마: 판의 재질, 조명, 주사위 숫자색 ---------- */
 
-  /** 마지막으로 고른 테마. 그 테마를 읽지 못했으면 null로 돌려 다음에 다시 고르면 다시 읽습니다. */
-  let wantedTheme: ThemeId | null = 'default';
-  /**
-   * 테마를 고른 순서. 늦게 읽힌 그림이 그 뒤에 고른 테마를 덮지 않게, 지금 보이는 것보다 나중에 고른 테마만 입힙니다.
-   * 뒤에 고른 테마를 읽지 못해도 앞서 고른 테마는 마저 읽혀 입혀집니다.
-   */
-  let themeTicket = 0;
-  let shownTicket = 0;
-
   /** 읽어 둔 그림으로 판의 겉모습을 한꺼번에 바꿉니다. 예전 그림과 환경은 풀어 줍니다. */
   function applySkin(next: TraySkin, images: Map<SkinFile, ImageBitmap>): void {
-    skin = next;
     look = THEME_CONFIGS[next.die];
     renderer.toneMappingExposure = look.exposure;
     if (next.env !== envLook) {
@@ -407,6 +393,8 @@ export function createTableStage(container: HTMLElement, callbacks: TableCallbac
     draw();
   }
 
+  const skins = createSkinLoader(applySkin, () => disposed);
+
   // 메서드가 서로를 부를 때 this 대신 이 이름을 씁니다. 메서드를 떼어 넘겨도 깨지지 않습니다.
   const stage: TableStage = {
     setLineup(sides) {
@@ -421,29 +409,8 @@ export function createTableStage(container: HTMLElement, callbacks: TableCallbac
     },
 
     setTheme(theme, assetUrl) {
-      if (disposed || theme === wantedTheme) return;
-      wantedTheme = theme;
-      const next = SKINS[theme] ?? DEFAULT_SKIN;
-      const ticket = ++themeTicket;
-      const files = skinFiles(next);
-      const done = (images: Map<SkinFile, ImageBitmap>) => {
-        if (disposed || ticket < shownTicket) {
-          images.forEach((image) => image.close());
-          return;
-        }
-        shownTicket = ticket;
-        applySkin(next, images);
-      };
-      if (files.length === 0) {
-        done(new Map());
-        return;
-      }
-      // 그림을 다 읽을 때까지는 지금 모습을 둡니다. 하나라도 읽지 못하면 바꾸지 않고, 다음에 다시 고르면 다시 읽습니다.
-      Promise.all(files.map(async (file) => [file, await loadImage(assetUrl(file))] as const))
-        .then((entries) => done(new Map(entries)))
-        .catch(() => {
-          if (ticket === themeTicket) wantedTheme = null;
-        });
+      if (disposed) return;
+      skins.request(theme, assetUrl);
     },
 
     setView(next, room = 0) {
@@ -574,7 +541,7 @@ export function createTableStage(container: HTMLElement, callbacks: TableCallbac
       rolling?.resolve();
       rolling = null;
       effects.stop();
-      themeTicket += 1;
+      skins.cancel();
       for (const thing of owned) thing.dispose();
       envMap.dispose();
       bodies.dispose();
@@ -584,17 +551,4 @@ export function createTableStage(container: HTMLElement, callbacks: TableCallbac
     },
   };
   return stage;
-}
-
-/**
- * 익스텐션 안의 그림 파일을 읽습니다. 익스텐션의 파일이라 바깥으로 나가는 요청은 생기지 않습니다.
- * 바깥 페이지와 출처가 달라서 crossOrigin을 켜 둡니다. 그래야 그림을 그린 캔버스를 판의 재질로 쓸 수 있습니다.
- */
-async function loadImage(url: string): Promise<ImageBitmap> {
-  const image = new Image();
-  image.crossOrigin = 'anonymous';
-  image.decoding = 'async';
-  image.src = url;
-  await image.decode();
-  return createImageBitmap(image);
 }
