@@ -176,7 +176,9 @@ export function startStage(doc: Document = document, frame: FramePort = new Chro
     },
     rolled(roll) {
       view?.unlockSound();
-      return { accepted: controller?.playFromPanel(roll) ?? false };
+      if (!controller?.playFromPanel(roll)) return { accepted: false };
+      // 판이 맡았으면 연출이 얼마나 걸릴지 함께 알립니다. 프레임은 그만큼은 지문을 붙이지 않고 기다립니다.
+      return { accepted: true, holdMs: controller.holdMs() };
     },
     fxSkip() {
       fx.stop();

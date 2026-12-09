@@ -11,8 +11,11 @@ import { ask, listen, tell } from '../shared/bridge';
 export interface FramePort {
   /** 판을 쓸 수 있게 됐거나(참) 못 쓰게 됐다고(거짓) 알립니다. 프레임은 지금 상태를 다시 보냅니다. */
   hello(ready: boolean): void;
-  /** 유저가 판을 눌러 굴렸습니다. 프레임이 눈을 정해 돌려줍니다. 프레임이 없으면 undefined입니다. */
-  roll(): Promise<RollReply | undefined>;
+  /**
+   * 유저가 판을 눌러 굴렸습니다. 프레임이 눈을 정해 돌려줍니다. 프레임이 없으면 undefined입니다.
+   * holdMs는 판이 예상하는 연출 길이(ms)입니다. 프레임은 그만큼은 연출이 끝났다는 소식을 기다립니다.
+   */
+  roll(holdMs?: number): Promise<RollReply | undefined>;
   /** 그 굴림의 연출이 끝났다고 알립니다. */
   played(rollId: string): void;
   /** 운 걸기를 켜거나 꺼 달라고 합니다. */
@@ -31,7 +34,7 @@ export interface FramePort {
 export interface FrameRequests {
   /** 지금 방의 상태가 왔습니다. null이면 판을 걷습니다. 판이 그릴 준비가 됐는지 돌려줍니다. */
   state(state: StageState | null): StageReady;
-  /** 패널에서 굴렸습니다. 이 눈으로 굴려 보여 줄 수 있으면 accepted가 참입니다. */
+  /** 패널에서 굴렸습니다. 이 눈으로 굴려 보여 줄 수 있으면 accepted가 참이고, 그때 holdMs에 예상하는 연출 길이를 담습니다. */
   rolled(roll: StageRoll): PlayReply;
   /** 유저가 채팅 칸을 누르거나 쓰기 시작했습니다. 지나가던 등장 연출을 바로 끝냅니다. */
   fxSkip(): void;
@@ -45,8 +48,8 @@ export class ChromeFramePort implements FramePort {
     tell({ type: 'stage-hello', ready });
   }
 
-  roll(): Promise<RollReply | undefined> {
-    return ask({ type: 'stage-roll' });
+  roll(holdMs?: number): Promise<RollReply | undefined> {
+    return ask(holdMs === undefined ? { type: 'stage-roll' } : { type: 'stage-roll', holdMs });
   }
 
   played(rollId: string): void {

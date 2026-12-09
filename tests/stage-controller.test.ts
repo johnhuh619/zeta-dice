@@ -14,6 +14,7 @@ import {
   wantsFull,
   type StageView,
 } from '../src/page/stage-controller';
+import { SETTLE_HOLD_MS } from '../src/page/stage-timing';
 
 const READY: StageState = {
   luck: 1,
@@ -621,3 +622,57 @@ describe('인카운터에서 시작한 굴림', () => {
   });
 });
 
+
+describe('연출 길이 약속(holdMs)', () => {
+  /** 프레임에 실어 보낸 holdMs를 적어 두는 통로로 판을 만듭니다. 시계는 tick으로만 흐릅니다. */
+  function withHold(introMs: number) {
+    const fake = fakeView(introMs);
+    const asked: (number | undefined)[] = [];
+    let clock = 10_000;
+    const frame: FramePort = {
+      hello() {},
+      roll: async (holdMs) => (asked.push(holdMs), { ok: true, roll: ROLL }),
+      played() {},
+      toggleBet() {},
+      poke() {},
+      dismissEncounter() {},
+      fullChanged() {},
+      listen: () => true,
+    };
+    const controller = new StageController(fake.view, frame, () => clock, () => false);
+    return { controller, asked, tick: (ms: number) => (clock += ms) };
+  }
+
+  it('판에서 굴리면 남은 도입에 던짐과 결과의 길이를 더해 눈을 물을 때 함께 알려요', async () => {
+    const { controller, asked, tick } = withHold(1500);
+    controller.setState(WIDE);
+    controller.press();
+    tick(SETTLE_AFTER_MS);
+    await vi.advanceTimersByTimeAsync(SETTLE_AFTER_MS);
+    expect(asked).toEqual([1500 - SETTLE_AFTER_MS + SETTLE_HOLD_MS]);
+  });
+
+  it('도입이 없는 여백의 굴림은 던짐과 결과의 길이만 알려요', async () => {
+    const { controller, asked } = withHold(1500);
+    controller.setState(READY);
+    controller.press();
+    await vi.advanceTimersByTimeAsync(SETTLE_AFTER_MS);
+    expect(asked).toEqual([SETTLE_HOLD_MS]);
+  });
+
+  it('패널에서 굴린 눈을 맡으면 먼저 도는 시간과 도입 가운데 긴 것에 던짐과 결과를 더해요', () => {
+    const margin = withHold(1500);
+    margin.controller.setState(READY);
+    expect(margin.controller.playFromPanel(ROLL)).toBe(true);
+    expect(margin.controller.holdMs()).toBe(PANEL_SPIN_MS + SETTLE_HOLD_MS);
+
+    const wide = withHold(1500);
+    wide.controller.setState(WIDE);
+    expect(wide.controller.playFromPanel(ROLL)).toBe(true);
+    expect(wide.controller.holdMs()).toBe(1500 + SETTLE_HOLD_MS);
+    // 도입을 끊으면 남은 도입은 셈하지 않아요.
+    wide.tick(200);
+    wide.controller.dismiss();
+    expect(wide.controller.holdMs()).toBe(PANEL_SPIN_MS - 200 + SETTLE_HOLD_MS);
+  });
+});
