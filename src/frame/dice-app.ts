@@ -28,6 +28,7 @@ import { SceneWatch } from './scene-watch';
 import { watchAnySend, watchSends, type PendingVerdict } from './send-watch';
 import { NO_STAGE, type StageLink } from './stage-link';
 import { loadRoom, loadValue, roomKey, saveRoom, saveValue } from './storage';
+import { prefersReducedMotion } from '../ui/motion';
 import {
   OURS,
   findBottomDock,
@@ -492,7 +493,7 @@ export class DiceApp {
     // 판이 없거나 맡지 못했으면 패널 안에서 숫자를 굴립니다.
     if (!onStage) {
       this.showRolling(pending);
-      await this.panel.playRoll(pending, prefersReducedMotion(this.doc));
+      await this.panel.playRoll(pending, prefersReducedMotion(this.doc.defaultView));
     }
     await this.finishRoll(pending, onStage);
   }
@@ -633,6 +634,3 @@ export class DiceApp {
   }
 }
 
-function prefersReducedMotion(doc: Document): boolean {
-  return doc.defaultView?.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
-}

@@ -2,8 +2,8 @@ import { answerById } from '../core/dice';
 import type { AnswerId } from '../core/dice-table';
 import type { RollRecord } from '../core/room-state';
 import { findVerdicts } from '../core/verdict';
-import { diceIcon } from './icons';
-import { createShadowHost } from './shadow';
+import { diceIcon } from '../ui/icons';
+import { createShadowHost } from '../ui/shadow';
 import {
   OURS,
   isCharacterMessage,

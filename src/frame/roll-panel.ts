@@ -1,7 +1,7 @@
-import { closeIcon } from './icons';
+import { closeIcon } from '../ui/icons';
 import { PANEL_CSS } from './panel-styles';
 import { renderView, type PanelView } from './panel-view';
-import { createShadowHost } from './shadow';
+import { createShadowHost } from '../ui/shadow';
 import { applyTheme } from './theme';
 import { OURS } from '../zeta/selectors';
 

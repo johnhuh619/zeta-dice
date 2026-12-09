@@ -4,8 +4,9 @@ import { ENCOUNTER_COPY, type EncounterKind } from '../core/encounter-kinds';
 import { CAST_MAX, type CanRoll, type CastMember, type DieSide, type JourneyDot, type StageRoll, type StageScene, type StageState } from '../contract/stage-dto';
 import type { ThemeId } from '../core/theme';
 import { stripVerdicts } from '../core/verdict';
-import { closeIcon, luckPip } from '../frame/icons';
-import { createShadowHost } from '../frame/shadow';
+import { closeIcon, luckPip } from '../ui/icons';
+import { retrigger } from '../ui/motion';
+import { createShadowHost } from '../ui/shadow';
 import type { DiceSound, TableMark, TableRoll, TableStage } from '../stage3d/main';
 import type { StageView } from './stage-controller';
 import { fillPlate } from './encounter-plate';
@@ -1036,11 +1037,4 @@ function luckTip(state: StageState): string {
   return state.bet
     ? '운을 걸었어요. 내 주사위를 하나 더 굴려 높은 눈을 써요. 눌러서 취소해요.'
     : '운 하나를 걸면 내 주사위를 하나 더 굴려 높은 눈을 써요.';
-}
-
-/** 같은 애니메이션을 처음부터 다시 틉니다. */
-function retrigger(el: HTMLElement, name: string, value: string): void {
-  delete el.dataset[name];
-  void el.offsetWidth;
-  el.dataset[name] = value;
 }

@@ -1,7 +1,7 @@
 import { ENCOUNTER_COPY, type EncounterKind, type EncounterLevel } from '../core/encounter-kinds';
 import { encounterVars } from '../core/encounter-colors';
-import { diceIcon } from './icons';
-import { createShadowHost } from './shadow';
+import { diceIcon } from '../ui/icons';
+import { createShadowHost } from '../ui/shadow';
 import { applyTheme } from './theme';
 import { OURS, findComposer, findSendButton } from '../zeta/selectors';
 

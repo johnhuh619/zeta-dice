@@ -1,6 +1,7 @@
 import type { EncounterKind } from '../core/encounter-kinds';
 import type { CanRoll, DieSide, FullMode, StageRoll, StageState } from '../contract/stage-dto';
 import type { ExtMessage, RollReply } from '../messages';
+import { prefersReducedMotion } from '../ui/motion';
 
 /**
  * 주사위 판의 동작을 정하는 곳입니다. 그리기는 StageView가, 눈을 뽑는 일은 채팅 프레임이 맡습니다.
@@ -83,10 +84,6 @@ export function wantsFull(mode: FullMode, reducedMotion: boolean): boolean {
   return mode === 'always';
 }
 
-function prefersReducedMotion(): boolean {
-  return typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-}
-
 /**
  * idle: 놓여 있음 · spinning: 떠서 도는 중 · asking: 프레임에 눈을 묻는 중
  * holding: 눈은 정해졌지만 도입이 끝나기를 기다리며 떠서 도는 중 · settling: 눈이 정해져 멎는 중
@@ -120,7 +117,7 @@ export class StageController {
     private readonly view: StageView,
     private readonly send: Send,
     private readonly now: () => number = () => performance.now(),
-    private readonly reducedMotion: () => boolean = prefersReducedMotion,
+    private readonly reducedMotion: () => boolean = () => prefersReducedMotion(),
   ) {}
 
   /** 프레임이 방의 상태를 알려 왔습니다. null이면 판을 걷습니다. */

@@ -7,6 +7,7 @@ import {
   createProceduralEnvMap,
 } from './die-model.js';
 import type { DieTheme } from './die-model.js';
+import { prefersReducedMotion } from '../ui/motion';
 import { HALO_OPACITY, SIDE_TINT, fxOf, haloStrength, litOf } from './emphasis';
 import type { TableFx } from './emphasis';
 import {
@@ -1185,8 +1186,7 @@ export function createTableStage(container: HTMLElement, callbacks: TableCallbac
     },
 
     settle(roll, options = {}) {
-      const reduced =
-        options.reducedMotion ?? Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+      const reduced = options.reducedMotion ?? prefersReducedMotion();
       if (disposed || reduced) {
         this.show(roll);
         callbacks.onSettle?.();

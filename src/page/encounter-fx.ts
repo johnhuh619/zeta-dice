@@ -1,6 +1,7 @@
 import type { EncounterKind } from '../core/encounter-kinds';
 import { encounterVars } from '../core/encounter-colors';
-import { createShadowHost } from '../frame/shadow';
+import { prefersReducedMotion } from '../ui/motion';
+import { createShadowHost } from '../ui/shadow';
 import { fillPlate, plateCss } from './encounter-plate';
 
 /**
@@ -98,7 +99,7 @@ export class EncounterFx {
   play(kind: EncounterKind): void {
     this.stop();
     const win = this.doc.defaultView;
-    if (!win || win.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+    if (!win || prefersReducedMotion(win)) return;
     const host = createShadowHost(this.doc, FX_HOST, FX_CSS);
     host.dataset.kind = kind;
     host.setAttribute('aria-hidden', 'true');

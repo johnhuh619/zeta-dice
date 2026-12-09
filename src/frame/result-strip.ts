@@ -1,9 +1,10 @@
 import { answerById } from '../core/dice';
 import type { AnswerId } from '../core/dice-table';
 import type { PendingRoll } from '../core/room-state';
-import { dieFace } from './icons';
+import { dieFace } from '../ui/icons';
+import { retrigger } from '../ui/motion';
 import type { ResultStatus } from './panel-view';
-import { createShadowHost } from './shadow';
+import { createShadowHost } from '../ui/shadow';
 import { applyTheme } from './theme';
 import { OURS } from '../zeta/selectors';
 
@@ -184,9 +185,7 @@ export class ResultStrip {
 
   /** 한 번 밝아집니다. */
   flash(): void {
-    delete this.strip.dataset.flash;
-    void this.strip.offsetWidth;
-    this.strip.dataset.flash = 'true';
+    retrigger(this.strip, 'flash', 'true');
   }
 
   announce(text: string): void {

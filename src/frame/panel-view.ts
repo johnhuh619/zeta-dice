@@ -1,7 +1,7 @@
 import { answerById, diffRange, oddsFor, pickFor, signedDiff, successChance } from '../core/dice';
 import { MAX_LUCK } from '../core/dice-table';
 import { diceOf, type PendingRoll, type RolledDice } from '../core/room-state';
-import { dieFace, luckPip } from './icons';
+import { dieFace, luckPip } from '../ui/icons';
 
 /** 패널에 보이는 화면과 문구를 모은 파일입니다. 문구는 제타 말투에 맞춰 "~해요"체로 씁니다. */
 
