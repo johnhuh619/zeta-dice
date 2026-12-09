@@ -53,7 +53,7 @@ export interface Protocol {
   'stage-hello': { req: { ready: boolean }; reply: void; from: 'page'; to: 'frame' };
   /**
    * 판 → 프레임: 유저가 판을 눌러 굴렸어요. 눈을 정해 주세요.
-   * holdMs는 판이 예상하는 연출 길이(ms)입니다. 아직 아무도 채우거나 읽지 않습니다. 없으면 프레임은 정해 둔 만큼 기다립니다.
+   * holdMs는 판이 예상하는 연출 길이(ms)입니다. 프레임은 이 값에 여유를 더한 만큼과 정해 둔 8초 가운데 긴 쪽을 기다립니다(frame/stage-link.ts). 없으면 8초입니다.
    */
   'stage-roll': { req: { holdMs?: number }; reply: RollReply; from: 'page'; to: 'frame' };
   /** 판 → 프레임: 운 걸기를 켜거나 꺼 주세요. */
@@ -138,7 +138,7 @@ export type RollReply = { ok: true; roll: StageRoll } | { ok: false; reason: Exc
 
 /**
  * dice-rolled의 답. 판이 연출을 맡았으면 accepted가 참입니다.
- * holdMs는 판이 예상하는 연출 길이(ms)입니다. 아직 아무도 채우거나 읽지 않습니다. 없으면 프레임은 정해 둔 만큼 기다립니다.
+ * holdMs는 판이 예상하는 연출 길이(ms)입니다. 프레임은 이 값에 여유를 더한 만큼과 정해 둔 8초 가운데 긴 쪽을 기다립니다(frame/stage-link.ts). 없으면 8초입니다.
  */
 export interface PlayReply {
   accepted: boolean;
