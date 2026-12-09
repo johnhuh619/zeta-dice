@@ -7,7 +7,7 @@
  * 어느 주사위가 먼저 멈추든 서로 겹치지 않습니다. 상대의 주사위는 왼쪽 칸들, 내 주사위는 오른쪽 칸들을 씁니다.
  */
 
-import type { DieSide } from '../core/stage-state';
+import type { DieSide } from '../contract/stage-dto';
 
 /**
  * 판의 크기를 정하는 값. 작을수록 판이 작아져 같은 주사위가 화면에서 크게 보입니다.

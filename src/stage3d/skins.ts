@@ -1,5 +1,5 @@
 import type { DieTheme } from './die-model.js';
-import type { ThemeId } from '../core/stage-state';
+import type { ThemeId } from '../core/theme';
 
 /**
  * 테마마다의 판의 겉모습입니다. 판의 모양과 굴림의 길은 모든 테마가 같고, 재질, 색, 조명, 주사위 숫자색만 바뀝니다.

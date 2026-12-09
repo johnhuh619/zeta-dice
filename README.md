@@ -167,6 +167,8 @@ src/
     verdict.ts             입력창 글에 지문 붙이기, 글에서 지문 찾기
     scene-text.ts          장면의 말풍선 글 다듬기(상대의 말은 끝 64자, 내 시도는 지문을 걷고 앞부분)
     scene-prefs.ts         장면 설정(방마다의 테마, 내 그림, 굴림 화면)의 키, 이름, 처음 값
+    theme.ts               장면 테마의 목록과 팝업에 보이는 이름
+    stage-map.ts           방 상태를 판과 주고받는 모양(contract/stage-dto.ts)으로 바꾸기. 프레임만 씁니다
     room-state.ts          운, 액운, 대기 중인 판정의 규칙(굴림, 전송 확인, 내려놓기, 기록)
     room-id.ts             바깥 페이지 주소에서 방 id 읽기
     encounter.ts           인카운터의 규칙: 판단 결과를 종류와 세기로 바꾸기, 연출을 얼마나 자주 쓸지
@@ -174,6 +176,8 @@ src/
     encounter-local.ts     인카운터의 기본 규칙: 키가 없을 때 이 기기 안에서 답변의 대사만 보고 작게 알릴지 정하기
     jev.ts                 판단 모델(jev)에 보내는 요청과 돌아온 답의 모양
     jev-questions.json     판단 모델에 묻는 질문 아홉
+  contract/                맥락 사이에 오가는 자료의 모양. core의 타입만 가져오고 값은 가져오지 않습니다
+    stage-dto.ts           프레임과 바깥 페이지의 판이 주고받는 판 상태, 굴림, 장면과 장면의 처음 값
   zeta/
     selectors.ts           제타 화면 선택자와 익스텐션 요소 이름을 모은 곳
   frame/                   채팅 프레임에서 도는 콘텐츠 스크립트

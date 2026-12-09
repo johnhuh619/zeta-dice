@@ -1,5 +1,5 @@
 import type { JudgeScores } from './core/encounter';
-import type { CanRoll, StageRoll, StageState } from './core/stage-state';
+import type { CanRoll, StageRoll, StageState } from './contract/stage-dto';
 
 /**
  * 바깥 페이지, 백그라운드, 채팅 프레임 사이에 오가는 메시지입니다.

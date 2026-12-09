@@ -8,13 +8,12 @@ import {
   ME_PORTRAIT_KEY,
   PORTRAIT_LABELS,
   STAGE_FULL_KEY,
-  THEME_LABELS,
   readScenePrefs,
   scenePrefKeys,
   themeKey,
   type FullChoice,
 } from '../core/scene-prefs';
-import { THEME_IDS, type ThemeId } from '../core/stage-state';
+import { THEME_IDS, THEME_LABELS, type ThemeId } from '../core/theme';
 import type { ExtMessage, RoomReply } from '../messages';
 
 /** 익스텐션 아이콘을 누르면 열리는 팝업입니다. 켜고 끄기와 규칙 요약을 보여 줍니다. */

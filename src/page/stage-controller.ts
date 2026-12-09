@@ -1,5 +1,5 @@
 import type { EncounterKind } from '../core/encounter';
-import type { CanRoll, DieSide, FullMode, StageRoll, StageState } from '../core/stage-state';
+import type { CanRoll, DieSide, FullMode, StageRoll, StageState } from '../contract/stage-dto';
 import type { ExtMessage, RollReply } from '../messages';
 
 /**

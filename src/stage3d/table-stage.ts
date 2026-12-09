@@ -23,7 +23,8 @@ import {
 import { DEFAULT_SKIN, SKINS, skinFiles } from './skins';
 import type { DieLook, SkinFile, TraySkin } from './skins';
 import type { AnswerId } from '../core/dice-table';
-import type { DieSide, ThemeId } from '../core/stage-state';
+import type { DieSide } from '../contract/stage-dto';
+import type { ThemeId } from '../core/theme';
 
 /**
  * 주사위 판입니다. 당구대처럼 넓은 판 하나에 주사위가 하나에서 넷까지 올라갑니다.

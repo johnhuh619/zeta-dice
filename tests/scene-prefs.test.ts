@@ -10,7 +10,8 @@ import {
   scenePrefKeys,
   themeKey,
 } from '../src/core/scene-prefs';
-import { DEFAULT_SCENE, THEME_IDS } from '../src/core/stage-state';
+import { DEFAULT_SCENE } from '../src/contract/stage-dto';
+import { THEME_IDS } from '../src/core/theme';
 
 describe('장면 설정', () => {
   it('저장된 값이 없으면 처음 값(기본 테마, 와이드, 기본 여자)을 써요', () => {

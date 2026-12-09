@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { DEFAULT_SCENE, type FullMode, type StageRoll, type StageState } from '../src/core/stage-state';
+import { DEFAULT_SCENE, type FullMode, type StageRoll, type StageState } from '../src/contract/stage-dto';
 import type { ExtMessage, RollReply } from '../src/messages';
 import {
   AFTER_RESULT_QUIET_MS,

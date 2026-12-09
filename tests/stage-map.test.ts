@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { confirmSent, dropPending, emptyRoom, startRoll, type PendingRoll, type RoomState } from '../src/core/room-state';
-import { JOURNEY_DOTS, toStageRoll, toStageState } from '../src/core/stage-state';
+import { JOURNEY_DOTS, toStageRoll, toStageState } from '../src/core/stage-map';
 
 interface Opts {
   foe?: number[];

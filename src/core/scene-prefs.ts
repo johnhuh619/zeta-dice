@@ -1,4 +1,5 @@
-import { DEFAULT_SCENE, THEME_IDS, type FullMode, type ThemeId } from './stage-state';
+import { DEFAULT_SCENE, type FullMode } from '../contract/stage-dto';
+import { THEME_IDS, type ThemeId } from './theme';
 
 /**
  * 장면의 설정 셋. 팝업에서 고르고 chrome.storage.local에 둡니다.
@@ -22,16 +23,6 @@ export type FullChoice = (typeof FULL_MODES)[number];
 export const DEFAULT_FULL: FullChoice = 'always';
 export const ME_PORTRAITS: readonly MePortrait[] = ['f', 'm'];
 
-/** 팝업에 보이는 이름 */
-export const THEME_LABELS: Record<ThemeId, string> = {
-  default: '기본',
-  romance: '로맨스',
-  academy: '학원',
-  fantasy: '판타지',
-  battle: '판타지 전투',
-  noir: '느와르',
-  east: '동양',
-};
 export const FULL_LABELS: Record<FullChoice, string> = { always: '와이드', off: '우측' };
 export const PORTRAIT_LABELS: Record<MePortrait, string> = { f: '기본 여자', m: '기본 남자' };
 

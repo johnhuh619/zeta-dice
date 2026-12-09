@@ -1,5 +1,5 @@
 import type { TableRoll } from './table-stage';
-import type { DieSide } from '../core/stage-state';
+import type { DieSide } from '../contract/stage-dto';
 
 /**
  * 굴림이 멈춘 뒤 어느 주사위를 밝게 두고 어떤 연출을 할지 정합니다. three.js 없이 굴림의 값만 보므로 단위 테스트로 확인합니다.

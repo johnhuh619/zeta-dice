@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from 'vitest';
-import { DEFAULT_SCENE, type DieSide, type StageRoll, type StageState } from '../src/core/stage-state';
+import { DEFAULT_SCENE, type DieSide, type StageRoll, type StageState } from '../src/contract/stage-dto';
 import type { TableRoll, TableStage } from '../src/stage3d/main';
 import { layoutFor } from '../src/page/stage-layout';
 import type { StageLib } from '../src/page/stage-loader';

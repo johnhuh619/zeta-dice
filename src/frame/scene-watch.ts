@@ -1,6 +1,6 @@
 import { readScenePrefs, isScenePrefKey, scenePrefKeys, type ScenePrefs } from '../core/scene-prefs';
 import { CAST_LINE_CHARS, attemptText, foeLine } from '../core/scene-text';
-import { CAST_MAX, type CastMember, type StageScene } from '../core/stage-state';
+import { CAST_MAX, type CastMember, type StageScene } from '../contract/stage-dto';
 import { isGenerating } from './encounter-watch';
 import {
   avatarUrl,
