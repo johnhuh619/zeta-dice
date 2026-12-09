@@ -62,7 +62,7 @@ html.mode-cover #doc { display: none; }
 .sample .label { font-size: 9pt; color: var(--muted); }
 .sample blockquote { margin: 2.2mm 0 0; padding: 2.8mm 3.8mm; border: 0; border-radius: 1.5mm; background: #1e1a2e; color: #eee9ff; font-size: 9.3pt; }
 .mini { margin: 0 0 1.5mm; font-size: 11pt; font-weight: 800; }
-p.note { margin: -2mm 0 0; font-size: 8.6pt; color: var(--muted); }
+p.note { margin: 1mm 0 0; padding: 3mm 4.5mm; border-left: 1mm solid #d9a530; border-radius: 0 2mm 2mm 0; background: var(--gold-soft); font-size: 9.4pt; line-height: 1.6; }
 .toc { break-before: page; }
 .toc-row { display: flex; align-items: baseline; gap: 2.5mm; }
 .toc-row.l1 { margin-top: 6mm; font-size: 12.5pt; font-weight: 800; }
