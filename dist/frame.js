@@ -19,8 +19,6 @@
       family: "no",
       diffFrom: -MAX_DIFF,
       diffTo: -8,
-      from: 1,
-      to: 1,
       verdict: VERDICT_FAIL,
       formerVerdicts: [
         `${FAILURE}시도한 일이 이루어지지 않았고, 상황이 전보다 나빠져 있다.]`,
@@ -36,8 +34,6 @@
       family: "no",
       diffFrom: -7,
       diffTo: -3,
-      from: 2,
-      to: 3,
       verdict: VERDICT_FAIL,
       formerVerdicts: [
         "[판정: 이 시도는 실패한다. 무엇 때문에 실패하는지는 네가 정해서 장면에 쓴다.]",
@@ -53,8 +49,6 @@
       family: "no",
       diffFrom: -2,
       diffTo: -1,
-      from: 4,
-      to: 5,
       verdict: VERDICT_FAIL,
       formerVerdicts: [
         `${FAILURE}시도한 일이 이루어지지 않았고, 작은 수확이 하나 남아 있다.]`,
@@ -70,8 +64,6 @@
       family: "yes",
       diffFrom: 0,
       diffTo: 2,
-      from: 6,
-      to: 8,
       verdict: VERDICT_OPEN,
       formerVerdicts: [
         `${SUCCESS}시도한 일이 이루어져 있고, 작은 문제가 하나 생겨 있다.]`,
@@ -87,8 +79,6 @@
       family: "yes",
       diffFrom: 3,
       diffTo: 7,
-      from: 9,
-      to: 11,
       verdict: VERDICT_CLEAN,
       formerVerdicts: [
         "[판정: 이 시도는 성공한다. 무엇 덕분에 성공하는지는 네가 정해서 장면에 쓴다.]",
@@ -104,8 +94,6 @@
       family: "yes",
       diffFrom: 8,
       diffTo: MAX_DIFF,
-      from: 12,
-      to: 12,
       verdict: VERDICT_CLEAN,
       formerVerdicts: [
         `${SUCCESS}시도한 일이 이루어져 있고, 뜻밖의 좋은 일이 하나 더 생겨 있다.]`,
@@ -175,7 +163,15 @@
     return oddsFor(pick).filter(({ answer }) => answer.family === "yes").reduce((sum, { chance }) => sum + chance, 0);
   }
 
-  // src/core/encounter.ts
+  // src/core/encounter-kinds.ts
+  var ENCOUNTER_KINDS = ["crisis", "clash", "chance"];
+  var ENCOUNTER_LEVELS = ["strong", "weak"];
+  function isEncounterKind(value) {
+    return ENCOUNTER_KINDS.includes(value);
+  }
+  function isEncounterLevel(value) {
+    return ENCOUNTER_LEVELS.includes(value);
+  }
   var ENCOUNTER_COPY = {
     crisis: {
       word: "위기",
@@ -196,6 +192,8 @@
       prompt: "지금 어떤 말이나 행동을 할지 적어 보세요"
     }
   };
+
+  // src/core/encounter.ts
   var YES_AT = 0.5;
   function judgeReply(s, yes = YES_AT) {
     const on = (id) => s[id] >= yes;
@@ -213,8 +211,6 @@
   function emptyEncounter() {
     return { recentFx: [], recentLocal: [], ignoredFx: 0, active: null, lastTurn: null };
   }
-  var KINDS = ["crisis", "clash", "chance"];
-  var LEVELS = ["strong", "weak"];
   var isCount = (value) => typeof value === "number" && Number.isInteger(value) && value >= 0;
   function normalizeEncounter(value) {
     if (!value || typeof value !== "object") return emptyEncounter();
@@ -224,11 +220,11 @@
     if (Array.isArray(raw.recentLocal)) state.recentLocal = raw.recentLocal.filter((v) => typeof v === "boolean").slice(-RECENT_TURNS);
     if (isCount(raw.ignoredFx)) state.ignoredFx = raw.ignoredFx;
     const active = raw.active;
-    if (active && typeof active.id === "string" && KINDS.includes(active.kind) && typeof active.turnId === "string" && typeof active.tailKey === "string" && typeof active.raisedAt === "number") {
+    if (active && typeof active.id === "string" && isEncounterKind(active.kind) && typeof active.turnId === "string" && typeof active.tailKey === "string" && typeof active.raisedAt === "number") {
       state.active = {
         id: active.id,
         kind: active.kind,
-        level: LEVELS.includes(active.level) ? active.level : "strong",
+        level: isEncounterLevel(active.level) ? active.level : "strong",
         fx: active.fx === true,
         turnId: active.turnId,
         tailKey: active.tailKey,
@@ -412,10 +408,9 @@
   function isFace(v) {
     return typeof v === "number" && Number.isInteger(v) && v >= 1 && v <= DIE_FACES;
   }
-  var ENCOUNTER_KINDS = ["crisis", "clash", "chance"];
   function isRoll(v) {
     return isObject(v) && typeof v.id === "string" && typeof v.face === "number" && typeof v.final === "number" && (v.second === void 0 || isFace(v.second)) && // 상대의 눈은 함께 있어야 합니다. 둘 다 없으면 예전 규칙(혼자 굴림)의 기록입니다.
-    (v.foe === void 0 && v.foeFinal === void 0 || Array.isArray(v.foe) && v.foe.length >= 1 && v.foe.length <= 2 && v.foe.every(isFace) && isFace(v.foeFinal)) && typeof v.luckUsed === "boolean" && (v.cursed === void 0 || typeof v.cursed === "boolean") && (v.encounter === void 0 || typeof v.encounter === "boolean") && (v.encounterKind === void 0 || ENCOUNTER_KINDS.includes(v.encounterKind)) && typeof v.answerId === "string" && typeof v.rolledAt === "number" && v.final >= 1 && v.final <= DIE_FACES;
+    (v.foe === void 0 && v.foeFinal === void 0 || Array.isArray(v.foe) && v.foe.length >= 1 && v.foe.length <= 2 && v.foe.every(isFace) && isFace(v.foeFinal)) && typeof v.luckUsed === "boolean" && (v.cursed === void 0 || typeof v.cursed === "boolean") && (v.encounter === void 0 || typeof v.encounter === "boolean") && (v.encounterKind === void 0 || isEncounterKind(v.encounterKind)) && typeof v.answerId === "string" && typeof v.rolledAt === "number" && v.final >= 1 && v.final <= DIE_FACES;
   }
   function isPending(v) {
     return isRoll(v) && typeof v.afterIndex === "number";
@@ -424,8 +419,7 @@
     return isRoll(v) && (v.outcome === "sent" || v.outcome === "dropped") && typeof v.endedAt === "number";
   }
 
-  // src/core/stage-state.ts
-  var THEME_IDS = ["default", "romance", "academy", "fantasy", "battle", "noir", "east"];
+  // src/contract/stage-dto.ts
   var CAST_MAX = 3;
   var DEFAULT_SCENE = {
     theme: "default",
@@ -433,12 +427,36 @@
     foe: { portrait: null, line: null },
     me: { portrait: "f", attempt: null }
   };
+
+  // src/core/outcome.ts
+  var EDGES = { "yes-and": "crit", "no-and": "fumble" };
+  function tierOf(id) {
+    return EDGES[id] ?? (answerById(id).family === "yes" ? "good" : "bad");
+  }
+  function outcomeFx(tier) {
+    return tier === "crit" || tier === "fumble" ? tier : null;
+  }
+  function summarizeRoll(roll) {
+    const dice = diceOf(roll);
+    const duel = dice.foe.length > 0;
+    const foe = duel ? roll.foeFinal ?? dice.foe[dice.foeChosen ?? 0] : null;
+    const pick = pickFor(roll.luckUsed, roll.cursed === true);
+    const extraDie = dice.me.length + dice.foe.length > (duel ? 2 : 1);
+    const extra = extraDie ? pick === "high" ? "bet" : pick === "low" ? "curse" : null : pick === "one" && roll.luckUsed ? "washed" : null;
+    return { dice, me: roll.final, foe, diff: foe === null ? null : roll.final - foe, extra, tier: tierOf(roll.answerId) };
+  }
+  function eyesText(summary, style) {
+    const { me, foe } = summary;
+    if (style === "short") return foe === null ? String(me) : `${foe} 대 ${me}`;
+    return foe === null ? `주사위 ${me}` : `상대 ${foe} 대 나 ${me}`;
+  }
+
+  // src/core/stage-map.ts
   var JOURNEY_DOTS = 8;
   function toStageRoll(pending) {
-    const dice = diceOf(pending);
+    const summary = summarizeRoll(pending);
+    const { dice } = summary;
     const foeCount = dice.foe.length;
-    const pick = pickFor(pending.luckUsed, pending.cursed === true);
-    const extra = dice.me.length + foeCount > (foeCount > 0 ? 2 : 1);
     return {
       id: pending.id,
       faces: [...dice.foe, ...dice.me],
@@ -446,9 +464,10 @@
       chosen: foeCount + dice.meChosen,
       foeChosen: dice.foeChosen,
       final: pending.final,
-      foeFinal: pending.foe ? pending.foeFinal ?? null : null,
+      foeFinal: summary.foe,
       answerId: pending.answerId,
-      mark: !extra ? "none" : pick === "high" ? "bet" : pick === "low" ? "curse" : "none",
+      // 표식은 실제로 주사위가 하나 더 올라간 굴림에만 붙습니다. 운과 액운이 겹쳐 지워졌으면 표식이 없습니다.
+      mark: summary.extra === "bet" ? "bet" : summary.extra === "curse" ? "curse" : "none",
       big: pending.luckUsed || pending.cursed === true || pending.encounter === true,
       encounter: pending.encounter === true ? pending.encounterKind ?? null : null
     };
@@ -466,12 +485,10 @@
       luck: room.luck,
       bet,
       cursed,
-      // 예전 판이 읽는 값입니다. 맞굴림에서는 늘 둘 이상이라 2입니다. 판은 lineup으로 옮겨 갑니다.
-      dice: lineup.length >= 2 ? 2 : 1,
       lineup,
       can: room.pending ? "pending" : view.can,
       pending: room.pending ? toStageRoll(room.pending) : null,
-      journey: room.history.filter((record) => record.outcome === "sent").slice(-JOURNEY_DOTS).map((record) => ({ final: record.final, foeFinal: record.foe ? record.foeFinal ?? null : null, answerId: record.answerId })),
+      journey: room.history.filter((record) => record.outcome === "sent").slice(-JOURNEY_DOTS).map((record) => ({ final: record.final, foeFinal: summarizeRoll(record).foe, answerId: record.answerId })),
       encounter: encounter ? { id: encounter.id, kind: encounter.kind, level: encounter.level, fx: encounter.fx, raisedAt: encounter.raisedAt } : null,
       scene: view.scene ?? DEFAULT_SCENE
     };
@@ -523,7 +540,7 @@
     return known;
   })();
 
-  // src/frame/icons.ts
+  // src/ui/icons.ts
   function polygon(sides, radius, cx, cy) {
     return Array.from({ length: sides }, (_, i) => {
       const angle = (-90 + 360 / sides * i) * Math.PI / 180;
@@ -552,7 +569,7 @@
     return '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg>';
   }
 
-  // src/frame/shadow.ts
+  // src/ui/shadow.ts
   function createShadowHost(doc, tagName, css) {
     const host = doc.createElement(tagName);
     const root = host.attachShadow({ mode: "open" });
@@ -582,8 +599,11 @@
     /** 가상 목록의 메시지 한 개. 스크롤하면 사라졌다가 새 요소로 다시 생깁니다. */
     messageItem: "[data-index][data-key]",
     /** 메시지 안의 프로필 이미지 버튼 */
-    avatarImage: "button img"
+    avatarImage: "button img",
+    /** 바깥 페이지에서 본 채팅 칸. 이 주소의 iframe이고, 그 오른쪽이 판을 올리는 여백입니다. */
+    chatFrame: 'iframe[src*="frame.pingpong.ai"]'
   };
+  var OBSERVED_ATTRIBUTES = ["data-key", "data-index", "disabled", "readonly"];
   var SAVED_MESSAGE_KEY_PREFIX = "message-";
   var OURS = {
     buttonHost: "zeta-dice-button",
@@ -696,6 +716,10 @@
     if (hasParagraphs) return { name, paragraphs };
     const text = loose.slice(label && name === label ? 1 : 0).map((node) => (node.nodeValue ?? "").trim()).filter(Boolean).join("\n");
     return { name, paragraphs: text ? [{ text, narration: false }] : [] };
+  }
+  function looseParagraphs(item, blocks) {
+    if (blocks.length === 0 && item.querySelector("p") === null) return messageParagraphs(item);
+    return [...item.querySelectorAll("p")].filter((p) => !blocks.some(({ block }) => block.contains(p))).map(readParagraph).filter((paragraph) => paragraph.text !== "");
   }
   var PORTRAIT_WIDTH = 384;
   function avatarUrl(img) {
@@ -811,12 +835,12 @@ b { font-weight: 600; font-variant-numeric: tabular-nums; color: rgba(255, 255, 
     const host = wrap.previousElementSibling;
     if (host?.localName !== OURS.badgeHost) return;
     const name = answerById(record?.answerId ?? answerId).name;
-    const foe = record?.foe && record.foeFinal !== void 0 ? record.foeFinal : null;
-    const eyes = !record ? "" : foe === null ? String(record.final) : `${foe} 대 ${record.final}`;
+    const summary = record ? summarizeRoll(record) : null;
+    const eyes = summary ? eyesText(summary, "short") : "";
     const label = record ? `${name}|${eyes}` : name;
     if (host.getAttribute("data-label") === label) return;
     host.setAttribute("data-label", label);
-    const title = !record ? "주사위" : foe === null ? `주사위 ${record.final}` : `상대 ${foe} 대 나 ${record.final}`;
+    const title = summary ? eyesText(summary, "spoken") : "주사위";
     host.setAttribute("title", `${title} · ${name}`);
     const badge = host.shadowRoot?.querySelector(".badge");
     if (badge) {
@@ -1032,19 +1056,22 @@ button[data-level="weak"]::after { background: #1c1c1e; box-shadow: 0 0 0 2px #1
     return readLocal(input).judged;
   }
 
-  // src/frame/encounter-watch.ts
-  var ENCOUNTER_ENABLED_KEY = "encounter-enabled";
-  var encounterEnabled = (value) => value !== false;
-  var encounterKey = (roomId) => "enc:" + roomId;
-  var SETTLE_MS = 600;
-  function readTail(doc) {
-    const items = listMessageItems(doc).filter((item) => messageIndex(item) >= 0).sort((a, b) => messageIndex(a) - messageIndex(b));
-    const last = items[items.length - 1];
-    if (!last) return { kind: "empty" };
-    if (isUserMessage(last)) return { kind: "user", index: messageIndex(last), text: messageText(last) };
+  // src/zeta/chat-read.ts
+  function sortedMessages(doc) {
+    return listMessageItems(doc).filter((item) => messageIndex(item) >= 0).sort((a, b) => messageIndex(a) - messageIndex(b));
+  }
+  function readLastCharacterTurn(doc, options) {
+    const items = sortedMessages(doc);
+    let end = items.length - 1;
+    if (end < 0) return { kind: "empty" };
+    if (!options.skipTrailingUser && isUserMessage(items[end])) {
+      return { kind: "user", item: items[end] };
+    }
+    while (end >= 0 && isUserMessage(items[end])) end--;
+    if (end < 0) return { kind: "empty" };
     const group = [];
     let asked = null;
-    for (let i = items.length - 1; i >= 0; i--) {
+    for (let i = end; i >= 0; i--) {
       const item = items[i];
       const next = group[0];
       if (isUserMessage(item)) {
@@ -1054,7 +1081,48 @@ button[data-level="weak"]::after { background: #1c1c1e; box-shadow: 0 0 0 2px #1
       if (next && messageIndex(next) - messageIndex(item) !== 1) break;
       group.unshift(item);
     }
+    const trailingUser = end !== items.length - 1;
+    return { kind: "character", items: group, asked, trailingUser, generating: !trailingUser && isGenerating(doc, asked) };
+  }
+  function isGenerating(doc, asked) {
+    if (findSendButton(doc)?.disabled) return true;
+    return asked !== null && !isSavedMessageKey(messageKey(asked));
+  }
+  function readTurnLines(doc, turnId) {
+    const items = listMessageItems(doc).filter((item) => messageIndex(item) >= Number(turnId)).sort((a, b) => messageIndex(a) - messageIndex(b));
+    return items.flatMap(messageParagraphs);
+  }
+  function readSpeakers(items) {
+    const people = /* @__PURE__ */ new Map();
+    const narration = [];
+    for (const item of items) {
+      const blocks = speakerBlocks(item);
+      if (!blocks) return null;
+      narration.push(...looseParagraphs(item, blocks));
+      for (const { avatar, name, paragraphs } of blocks) {
+        if (paragraphs.length === 0) continue;
+        const portrait = avatarUrl(avatar);
+        const key = (name ?? "") + "\0" + (portrait ?? "");
+        const known = people.get(key);
+        people.delete(key);
+        people.set(key, { name, portrait, paragraphs: [...known?.paragraphs ?? [], ...paragraphs] });
+      }
+    }
+    return { people: [...people.values()], narration };
+  }
+
+  // src/frame/encounter-watch.ts
+  var ENCOUNTER_ENABLED_KEY = "encounter-enabled";
+  var encounterEnabled = (value) => value !== false;
+  var encounterKey = (roomId) => "enc:" + roomId;
+  var SETTLE_MS = 600;
+  function readTail(doc) {
+    const read = readLastCharacterTurn(doc, { skipTrailingUser: false });
+    if (read.kind === "empty") return { kind: "empty" };
+    if (read.kind === "user") return { kind: "user", index: messageIndex(read.item), text: messageText(read.item) };
+    const group = read.items;
     const first = group[0];
+    const last = group[group.length - 1];
     const text = group.map(messageText).filter(Boolean).join("\n");
     return {
       kind: "character",
@@ -1063,17 +1131,9 @@ button[data-level="weak"]::after { background: #1c1c1e; box-shadow: 0 0 0 2px #1
         id: String(messageIndex(first)),
         tailKey: signature(messageIndex(last), text),
         text,
-        generating: isGenerating(doc, asked)
+        generating: read.generating
       }
     };
-  }
-  function readTurnLines(doc, turnId) {
-    const items = listMessageItems(doc).filter((item) => messageIndex(item) >= Number(turnId)).sort((a, b) => messageIndex(a) - messageIndex(b));
-    return items.flatMap(messageParagraphs);
-  }
-  function isGenerating(doc, asked) {
-    if (findSendButton(doc)?.disabled) return true;
-    return asked !== null && !isSavedMessageKey(messageKey(asked));
   }
   function signature(index, text) {
     let hash = 2166136261;
@@ -1445,24 +1505,25 @@ button[data-level="weak"]::after { background: #1c1c1e; box-shadow: 0 0 0 2px #1
       full: "아까운 실패나 대성공이 나온 메시지를 보내면 운을 하나 얻어요. 날마다 하나는 채워져요."
     } : { short: "걸면 내 주사위가 하나 더 올라와요.", full: "운을 걸면 내 쪽에 주사위를 하나 더 굴려 높은 눈을 써요." };
   }
-  function critOf(pending) {
-    return pending.answerId === "yes-and" ? "high" : pending.answerId === "no-and" ? "low" : "";
+  function critOf(summary) {
+    const fx = outcomeFx(summary.tier);
+    return fx === "crit" ? "high" : fx === "fumble" ? "low" : "";
   }
   function resultMain(pending, luck) {
     const answer = answerById(pending.answerId);
-    const crit = critOf(pending);
-    const dice = diceOf(pending);
+    const summary = summarizeRoll(pending);
+    const crit = critOf(summary);
+    const dice = summary.dice;
     const gain = answer.curse ? `<p class="gain">이 메시지를 보내면 다음 굴림에 액운이 붙어요. 상대 주사위가 하나 더 올라와요.</p>` : answer.luck > 0 ? `<p class="gain">${luck < MAX_LUCK ? "이 메시지를 보내면 운을 하나 얻어요." : "운은 이미 가득 찼어요."}</p>` : "";
     const picture = dice.foe.length > 0 ? duelMarkup(dice, crit) : soloMarkup(pending, dice, crit);
-    return `<div class="result">${picture}<div class="result-text"><p class="answer">${answer.name}</p><p class="detail">${rollDetail(pending, dice)}</p><p class="note">${answer.note}</p>${gain}</div></div>`;
+    return `<div class="result">${picture}<div class="result-text"><p class="answer">${answer.name}</p><p class="detail">${rollDetail(pending, summary)}</p><p class="note">${answer.note}</p>${gain}</div></div>`;
   }
-  function rollDetail(pending, dice) {
-    if (dice.foe.length > 0) {
-      const foeFinal = dice.foe[dice.foeChosen ?? 0];
-      const line = `${foeFinal} 대 ${pending.final} · 차이 ${signedDiff(pending.final - foeFinal)}`;
-      if (dice.foe.length > 1) return `${line} · 액운으로 상대 주사위가 둘`;
-      if (dice.me.length > 1) return `${line} · 운으로 내 주사위가 둘`;
-      if (pending.cursed && pending.luckUsed) return `${line} · 운으로 액운을 씻었어요`;
+  function rollDetail(pending, summary) {
+    if (summary.diff !== null) {
+      const line = `${eyesText(summary, "short")} · 차이 ${signedDiff(summary.diff)}`;
+      if (summary.extra === "curse") return `${line} · 액운으로 상대 주사위가 둘`;
+      if (summary.extra === "bet") return `${line} · 운으로 내 주사위가 둘`;
+      if (summary.extra === "washed") return `${line} · 운으로 액운을 씻었어요`;
       return line;
     }
     if (pending.second !== void 0) {
@@ -1510,14 +1571,24 @@ button[data-level="weak"]::after { background: #1c1c1e; box-shadow: 0 0 0 2px #1
   }
   function announceText(pending) {
     const answer = answerById(pending.answerId);
-    const dice = diceOf(pending);
-    if (dice.foe.length > 0) {
-      const foeFinal = dice.foe[dice.foeChosen ?? 0];
+    const summary = summarizeRoll(pending);
+    const { dice } = summary;
+    if (summary.diff !== null) {
       const pair2 = dice.foe.length > 1 ? ` (상대 주사위 둘: ${dice.foe.join(", ")})` : dice.me.length > 1 ? ` (내 주사위 둘: ${dice.me.join(", ")})` : "";
-      return `주사위 결과 상대 ${foeFinal} 대 나 ${pending.final}${pair2}, 차이 ${signedDiff(pending.final - foeFinal)}, ${answer.name}. ${answer.note}`;
+      return `주사위 결과 ${eyesText(summary, "spoken")}${pair2}, 차이 ${signedDiff(summary.diff)}, ${answer.name}. ${answer.note}`;
     }
     const pair = pending.second === void 0 ? "" : ` (주사위 둘: ${pending.face}, ${pending.second})`;
     return `주사위 결과 ${pending.final}${pair}, ${answer.name}. ${answer.note}`;
+  }
+
+  // src/ui/motion.ts
+  function prefersReducedMotion(win = typeof window === "undefined" ? void 0 : window) {
+    return win?.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+  }
+  function retrigger(el, name, value) {
+    delete el.dataset[name];
+    void el.offsetWidth;
+    el.dataset[name] = value;
   }
 
   // src/frame/result-strip.ts
@@ -1533,8 +1604,8 @@ button[data-level="weak"]::after { background: #1c1c1e; box-shadow: 0 0 0 2px #1
   function stripParts(pending, status) {
     const answer = answerById(pending.answerId);
     const action = status === "inserted" || status === "present" ? { id: "ask-drop", label: "내려놓기" } : status === "missing" || status === "copied" || status === "manual" ? { id: "reinsert", label: "다시 붙이기" } : null;
-    const foeEyes = pending.foe && pending.foeFinal !== void 0 ? String(pending.foeFinal) : null;
-    return { eyes: String(pending.final), foeEyes, name: answer.name, tier: answer.id, text: TEXT[status], action };
+    const { me, foe } = summarizeRoll(pending);
+    return { eyes: String(me), foeEyes: foe === null ? null : String(foe), name: answer.name, tier: answer.id, text: TEXT[status], action };
   }
   var STRIP_CSS = `
 :host {
@@ -1644,14 +1715,12 @@ button:focus-visible { outline: 2px solid var(--zd-accent, #5B33F0); outline-off
       this.strip.dataset.tier = parts.tier;
       const die = (side, eyes) => `<span class="die" data-side="${side}">${dieFace()}<b>${eyes}</b></span>`;
       const dice = parts.foeEyes === null ? die("me", parts.eyes) : `<span class="pair">${die("foe", parts.foeEyes)}<span class="vs">대</span>${die("me", parts.eyes)}</span>`;
-      const said = parts.foeEyes === null ? `주사위 ${parts.eyes}` : `상대 ${parts.foeEyes} 대 나 ${parts.eyes}`;
+      const said = eyesText(summarizeRoll(pending), "spoken");
       this.strip.innerHTML = `<button type="button" class="body" data-action="details" title="판정 자세히 보기" aria-label="${said}, ${parts.name}. ${parts.text}. 눌러서 자세히 보기">` + dice + `<span class="name">${parts.name}</span><span class="text">${parts.text}</span></button>` + (parts.action ? `<button type="button" class="act" data-action="${parts.action.id}">${parts.action.label}</button>` : "");
     }
     /** 한 번 밝아집니다. */
     flash() {
-      delete this.strip.dataset.flash;
-      void this.strip.offsetWidth;
-      this.strip.dataset.flash = "true";
+      retrigger(this.strip, "flash", "true");
     }
     announce(text) {
       this.live.textContent = text;
@@ -1914,6 +1983,9 @@ button:disabled { cursor: default; opacity: 0.4; }
     }
   };
 
+  // src/core/theme.ts
+  var THEME_IDS = ["default", "romance", "academy", "fantasy", "battle", "noir", "east"];
+
   // src/core/scene-prefs.ts
   var ME_PORTRAIT_KEY = "me-portrait";
   var STAGE_FULL_KEY = "stage-full";
@@ -1998,24 +2070,11 @@ button:disabled { cursor: default; opacity: 0.4; }
     return (spoken.length > 0 ? spoken : paragraphs).map((paragraph) => paragraph.text).join("\n");
   }
   function readFoe(doc) {
-    const items = listMessageItems(doc).filter((item) => messageIndex(item) >= 0).sort((a, b) => messageIndex(a) - messageIndex(b));
-    let end = items.length - 1;
-    while (end >= 0 && isUserMessage(items[end])) end--;
-    if (end < 0) return null;
-    const group = [];
-    let asked = null;
-    for (let i = end; i >= 0; i--) {
-      const item = items[i];
-      const next = group[0];
-      if (isUserMessage(item)) {
-        asked = item;
-        break;
-      }
-      if (next && messageIndex(next) - messageIndex(item) !== 1) break;
-      group.unshift(item);
-    }
-    const generating = end === items.length - 1 && isGenerating(doc, asked);
-    const read = readCast(group);
+    const turn = readLastCharacterTurn(doc, { skipTrailingUser: true });
+    if (turn.kind !== "character") return null;
+    const group = turn.items;
+    const generating = turn.generating;
+    const read = readSpeakers(group);
     if (read) {
       const lead = read.people[read.people.length - 1];
       const line = foeLine(spokenText(lead ? lead.paragraphs : read.narration));
@@ -2033,26 +2092,6 @@ button:disabled { cursor: default; opacity: 0.4; }
       line: foeLine(spokenText(group.flatMap((item) => messageParagraphs(item)))),
       generating
     };
-  }
-  function readCast(group) {
-    const people = /* @__PURE__ */ new Map();
-    const narration = [];
-    for (const item of group) {
-      const blocks = speakerBlocks(item);
-      if (!blocks) return null;
-      const inBlock = (node) => blocks.some(({ block }) => block.contains(node));
-      const loose = [...item.querySelectorAll("p")].filter((p) => !inBlock(p)).map(readParagraph).filter((p) => p.text !== "");
-      narration.push(...blocks.length === 0 && item.querySelector("p") === null ? messageParagraphs(item) : loose);
-      for (const { avatar, name, paragraphs } of blocks) {
-        if (paragraphs.length === 0) continue;
-        const portrait = avatarUrl(avatar);
-        const key = (name ?? "") + "\0" + (portrait ?? "");
-        const known = people.get(key);
-        people.delete(key);
-        people.set(key, { name, portrait, paragraphs: [...known?.paragraphs ?? [], ...paragraphs] });
-      }
-    }
-    return { people: [...people.values()], narration };
   }
   var SceneWatch = class {
     constructor(host) {
@@ -2765,7 +2804,7 @@ button:disabled { cursor: default; opacity: 0.4; }
       }
       if (!onStage) {
         this.showRolling(pending);
-        await this.panel.playRoll(pending, prefersReducedMotion(this.doc));
+        await this.panel.playRoll(pending, prefersReducedMotion(this.doc.defaultView));
       }
       await this.finishRoll(pending, onStage);
     }
@@ -2889,9 +2928,6 @@ button:disabled { cursor: default; opacity: 0.4; }
       removeBadges(this.doc);
     }
   };
-  function prefersReducedMotion(doc) {
-    return doc.defaultView?.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
-  }
 
   // src/frame/room-link.ts
   function watchRoomId(onRoom) {
@@ -2945,7 +2981,7 @@ button:disabled { cursor: default; opacity: 0.4; }
       subtree: true,
       childList: true,
       attributes: true,
-      attributeFilter: ["data-key", "data-index", "disabled", "readonly"]
+      attributeFilter: [...OBSERVED_ATTRIBUTES]
     });
     watchStorage((key, value) => {
       if (key === ENABLED_KEY) app.setEnabled(value !== false);

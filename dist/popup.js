@@ -16,8 +16,6 @@
       family: "no",
       diffFrom: -MAX_DIFF,
       diffTo: -8,
-      from: 1,
-      to: 1,
       verdict: VERDICT_FAIL,
       formerVerdicts: [
         `${FAILURE}시도한 일이 이루어지지 않았고, 상황이 전보다 나빠져 있다.]`,
@@ -33,8 +31,6 @@
       family: "no",
       diffFrom: -7,
       diffTo: -3,
-      from: 2,
-      to: 3,
       verdict: VERDICT_FAIL,
       formerVerdicts: [
         "[판정: 이 시도는 실패한다. 무엇 때문에 실패하는지는 네가 정해서 장면에 쓴다.]",
@@ -50,8 +46,6 @@
       family: "no",
       diffFrom: -2,
       diffTo: -1,
-      from: 4,
-      to: 5,
       verdict: VERDICT_FAIL,
       formerVerdicts: [
         `${FAILURE}시도한 일이 이루어지지 않았고, 작은 수확이 하나 남아 있다.]`,
@@ -67,8 +61,6 @@
       family: "yes",
       diffFrom: 0,
       diffTo: 2,
-      from: 6,
-      to: 8,
       verdict: VERDICT_OPEN,
       formerVerdicts: [
         `${SUCCESS}시도한 일이 이루어져 있고, 작은 문제가 하나 생겨 있다.]`,
@@ -84,8 +76,6 @@
       family: "yes",
       diffFrom: 3,
       diffTo: 7,
-      from: 9,
-      to: 11,
       verdict: VERDICT_CLEAN,
       formerVerdicts: [
         "[판정: 이 시도는 성공한다. 무엇 덕분에 성공하는지는 네가 정해서 장면에 쓴다.]",
@@ -101,8 +91,6 @@
       family: "yes",
       diffFrom: 8,
       diffTo: MAX_DIFF,
-      from: 12,
-      to: 12,
       verdict: VERDICT_CLEAN,
       formerVerdicts: [
         `${SUCCESS}시도한 일이 이루어져 있고, 뜻밖의 좋은 일이 하나 더 생겨 있다.]`,
@@ -150,7 +138,15 @@
     return oddsFor(pick).filter(({ answer }) => answer.family === "yes").reduce((sum, { chance }) => sum + chance, 0);
   }
 
-  // src/core/encounter.ts
+  // src/core/encounter-kinds.ts
+  var ENCOUNTER_KINDS = ["crisis", "clash", "chance"];
+  var ENCOUNTER_LEVELS = ["strong", "weak"];
+  function isEncounterKind(value) {
+    return ENCOUNTER_KINDS.includes(value);
+  }
+  function isEncounterLevel(value) {
+    return ENCOUNTER_LEVELS.includes(value);
+  }
   var ENCOUNTER_COPY = {
     crisis: {
       word: "위기",
@@ -171,16 +167,16 @@
       prompt: "지금 어떤 말이나 행동을 할지 적어 보세요"
     }
   };
-  var KINDS = ["crisis", "clash", "chance"];
-  var LEVELS = ["strong", "weak"];
+
+  // src/core/encounter.ts
   var ENCOUNTER_STATUS_KEY = "encounter-status";
   var MODEL_ERRORS = ["key", "timeout", "error"];
   function normalizeStatus(value) {
     if (!value || typeof value !== "object") return void 0;
     const raw = value;
     if (typeof raw.at !== "number") return void 0;
-    const level = LEVELS.includes(raw.level) ? raw.level : void 0;
-    const verdict = KINDS.includes(raw.verdict) ? raw.verdict : "none";
+    const level = isEncounterLevel(raw.level) ? raw.level : void 0;
+    const verdict = isEncounterKind(raw.verdict) ? raw.verdict : "none";
     if (raw.by === "model" || raw.by === "local") {
       const status = { at: raw.at, by: raw.by, verdict };
       if (verdict !== "none" && level) status.level = level;
@@ -193,13 +189,24 @@
     return void 0;
   }
 
-  // src/core/stage-state.ts
-  var THEME_IDS = ["default", "romance", "academy", "fantasy", "battle", "noir", "east"];
+  // src/contract/stage-dto.ts
   var DEFAULT_SCENE = {
     theme: "default",
     full: "always",
     foe: { portrait: null, line: null },
     me: { portrait: "f", attempt: null }
+  };
+
+  // src/core/theme.ts
+  var THEME_IDS = ["default", "romance", "academy", "fantasy", "battle", "noir", "east"];
+  var THEME_LABELS = {
+    default: "기본",
+    romance: "로맨스",
+    academy: "학원",
+    fantasy: "판타지",
+    battle: "판타지 전투",
+    noir: "느와르",
+    east: "동양"
   };
 
   // src/core/scene-prefs.ts
@@ -210,15 +217,6 @@
   var FULL_MODES = ["always", "off"];
   var DEFAULT_FULL = "always";
   var ME_PORTRAITS = ["f", "m"];
-  var THEME_LABELS = {
-    default: "기본",
-    romance: "로맨스",
-    academy: "학원",
-    fantasy: "판타지",
-    battle: "판타지 전투",
-    noir: "느와르",
-    east: "동양"
-  };
   var FULL_LABELS = { always: "와이드", off: "우측" };
   var PORTRAIT_LABELS = { f: "기본 여자", m: "기본 남자" };
   function normalizeTheme(value) {

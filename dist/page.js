@@ -17,6 +17,23 @@
     }
   }
 
+  // src/zeta/selectors.ts
+  var ZETA = {
+    /** 입력 영역 전체. 굴림 패널을 이 요소 위쪽에 띄웁니다. */
+    bottomDock: '[data-testid="chat-bottom-dock"]',
+    /** 둥근 입력 상자. 안에 textarea와 버튼 묶음이 있습니다. */
+    composer: '[data-testid="composer-input-box"]',
+    /** 입력 상자 안에서 찾지 못할 때 쓰는 입력창 선택자 */
+    textareaFallback: 'textarea[name="message"], textarea[placeholder="내용 입력하기"]',
+    sendButton: '[data-testid="chat-send-button"]',
+    /** 가상 목록의 메시지 한 개. 스크롤하면 사라졌다가 새 요소로 다시 생깁니다. */
+    messageItem: "[data-index][data-key]",
+    /** 메시지 안의 프로필 이미지 버튼 */
+    avatarImage: "button img",
+    /** 바깥 페이지에서 본 채팅 칸. 이 주소의 iframe이고, 그 오른쪽이 판을 올리는 여백입니다. */
+    chatFrame: 'iframe[src*="frame.pingpong.ai"]'
+  };
+
   // src/core/encounter-colors.ts
   var ENCOUNTER_RGB = {
     crisis: [224, 82, 104],
@@ -30,7 +47,17 @@
     return Object.keys(ENCOUNTER_RGB).map((kind) => selector(kind) + " { " + name + ": " + encounterRgb(kind) + "; }").join("\n");
   }
 
-  // src/frame/shadow.ts
+  // src/ui/motion.ts
+  function prefersReducedMotion(win = typeof window === "undefined" ? void 0 : window) {
+    return win?.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+  }
+  function retrigger(el, name, value) {
+    delete el.dataset[name];
+    void el.offsetWidth;
+    el.dataset[name] = value;
+  }
+
+  // src/ui/shadow.ts
   function createShadowHost(doc, tagName, css) {
     const host = doc.createElement(tagName);
     const root = host.attachShadow({ mode: "open" });
@@ -48,7 +75,7 @@
     return host;
   }
 
-  // src/core/encounter.ts
+  // src/core/encounter-kinds.ts
   var ENCOUNTER_COPY = {
     crisis: {
       word: "위기",
@@ -178,7 +205,7 @@ ${plateCss(".plate")}
     play(kind) {
       this.stop();
       const win = this.doc.defaultView;
-      if (!win || win.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+      if (!win || prefersReducedMotion(win)) return;
       const host = createShadowHost(this.doc, FX_HOST, FX_CSS);
       host.dataset.kind = kind;
       host.setAttribute("aria-hidden", "true");
@@ -211,18 +238,12 @@ ${plateCss(".plate")}
   var MASH_GRACE_MS = 800;
   var PANEL_SPIN_MS = 460;
   var BECKON_QUIET_MS = 1200;
-  function wantsFull(mode, big, reducedMotion) {
+  function wantsFull(mode, reducedMotion) {
     if (reducedMotion) return false;
-    return mode === "always" || mode === "big" && big;
-  }
-  function likelyBig(state) {
-    return state.bet || state.cursed || state.encounter !== null;
-  }
-  function prefersReducedMotion() {
-    return typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+    return mode === "always";
   }
   var StageController = class {
-    constructor(view, send, now = () => performance.now(), reducedMotion = prefersReducedMotion) {
+    constructor(view, send, now = () => performance.now(), reducedMotion = () => prefersReducedMotion()) {
       this.view = view;
       this.send = send;
       this.now = now;
@@ -305,7 +326,7 @@ ${plateCss(".plate")}
         this.view.setLineup(state.lineup);
         this.openWith(state.encounter?.kind ?? null);
         this.view.setGrown(true);
-        this.openFull(wantsFull(state.scene.full, likelyBig(state), this.reducedMotion()));
+        this.openFull(wantsFull(state.scene.full, this.reducedMotion()));
       }
       this.phase = "spinning";
       this.presses += 1;
@@ -346,7 +367,7 @@ ${plateCss(".plate")}
       this.view.setLineup(roll.sides);
       if (!spinning) this.openWith(roll.encounter ?? null);
       this.view.setGrown(true);
-      this.openFull(wantsFull(this.state.scene.full, roll.big, this.reducedMotion()));
+      this.openFull(wantsFull(this.state.scene.full, this.reducedMotion()));
       if (spinning) {
         void this.play(roll);
       } else {
@@ -395,7 +416,7 @@ ${plateCss(".plate")}
       if (this.state && !this.full) {
         const kind = roll.encounter ?? null;
         if (kind !== null && kind !== this.rollKind) this.openWith(kind);
-        this.openFull(wantsFull(this.state.scene.full, roll.big, this.reducedMotion()));
+        this.openFull(wantsFull(this.state.scene.full, this.reducedMotion()));
       }
       if (this.introEnd) {
         await this.introDone;
@@ -626,8 +647,6 @@ ${plateCss(".plate")}
       family: "no",
       diffFrom: -MAX_DIFF,
       diffTo: -8,
-      from: 1,
-      to: 1,
       verdict: VERDICT_FAIL,
       formerVerdicts: [
         `${FAILURE}시도한 일이 이루어지지 않았고, 상황이 전보다 나빠져 있다.]`,
@@ -643,8 +662,6 @@ ${plateCss(".plate")}
       family: "no",
       diffFrom: -7,
       diffTo: -3,
-      from: 2,
-      to: 3,
       verdict: VERDICT_FAIL,
       formerVerdicts: [
         "[판정: 이 시도는 실패한다. 무엇 때문에 실패하는지는 네가 정해서 장면에 쓴다.]",
@@ -660,8 +677,6 @@ ${plateCss(".plate")}
       family: "no",
       diffFrom: -2,
       diffTo: -1,
-      from: 4,
-      to: 5,
       verdict: VERDICT_FAIL,
       formerVerdicts: [
         `${FAILURE}시도한 일이 이루어지지 않았고, 작은 수확이 하나 남아 있다.]`,
@@ -677,8 +692,6 @@ ${plateCss(".plate")}
       family: "yes",
       diffFrom: 0,
       diffTo: 2,
-      from: 6,
-      to: 8,
       verdict: VERDICT_OPEN,
       formerVerdicts: [
         `${SUCCESS}시도한 일이 이루어져 있고, 작은 문제가 하나 생겨 있다.]`,
@@ -694,8 +707,6 @@ ${plateCss(".plate")}
       family: "yes",
       diffFrom: 3,
       diffTo: 7,
-      from: 9,
-      to: 11,
       verdict: VERDICT_CLEAN,
       formerVerdicts: [
         "[판정: 이 시도는 성공한다. 무엇 덕분에 성공하는지는 네가 정해서 장면에 쓴다.]",
@@ -711,8 +722,6 @@ ${plateCss(".plate")}
       family: "yes",
       diffFrom: 8,
       diffTo: MAX_DIFF,
-      from: 12,
-      to: 12,
       verdict: VERDICT_CLEAN,
       formerVerdicts: [
         `${SUCCESS}시도한 일이 이루어져 있고, 뜻밖의 좋은 일이 하나 더 생겨 있다.]`,
@@ -731,7 +740,19 @@ ${plateCss(".plate")}
     return answer;
   }
 
-  // src/core/stage-state.ts
+  // src/core/outcome.ts
+  var EDGES = { "yes-and": "crit", "no-and": "fumble" };
+  function tierOf(id) {
+    return EDGES[id] ?? (answerById(id).family === "yes" ? "good" : "bad");
+  }
+  function toneOf(tier) {
+    return tier === "crit" || tier === "good" ? "good" : "bad";
+  }
+  function outcomeFx(tier) {
+    return tier === "crit" || tier === "fumble" ? tier : null;
+  }
+
+  // src/contract/stage-dto.ts
   var CAST_MAX = 3;
 
   // src/core/verdict.ts
@@ -774,7 +795,7 @@ ${plateCss(".plate")}
     return known;
   })();
 
-  // src/frame/icons.ts
+  // src/ui/icons.ts
   function polygon(sides, radius, cx, cy) {
     return Array.from({ length: sides }, (_, i) => {
       const angle = (-90 + 360 / sides * i) * Math.PI / 180;
@@ -2095,14 +2116,15 @@ ${plateCss(".enc-stamp")}
       }
       retrigger(this.caption, "fresh", "true");
       this.live.textContent = said;
-      const kind = roll.answerId === "yes-and" ? "crit" : roll.answerId === "no-and" ? "fumble" : roll.answerId.startsWith("yes") ? "good" : "bad";
+      const tier = tierOf(roll.answerId);
       if (this.full) {
-        retrigger(this.root, "vfx", kind);
-        this.sound.accent(kind === "crit" || kind === "good" ? "good" : "bad");
+        retrigger(this.root, "vfx", tier);
+        this.sound.accent(toneOf(tier));
       }
-      this.sound.settle(roll.answerId === "yes-and" ? 12 : roll.answerId === "no-and" ? 1 : Math.min(11, Math.max(2, roll.final)));
-      if (roll.answerId === "yes-and") retrigger(this.flash, "kind", "crit");
-      if (roll.answerId === "no-and") {
+      const fx = outcomeFx(tier);
+      this.sound.settle(fx);
+      if (fx === "crit") retrigger(this.flash, "kind", "crit");
+      if (fx === "fumble") {
         retrigger(this.flash, "kind", "fumble");
         if (!this.full) retrigger(this.board, "nudge", "true");
       }
@@ -2115,7 +2137,7 @@ ${plateCss(".enc-stamp")}
       sides: roll.sides,
       foeChosen: roll.foeChosen,
       grade: roll.answerId,
-      ...withTone ? { tone: roll.answerId.startsWith("yes") ? "good" : "bad" } : {}
+      ...withTone ? { tone: toneOf(tierOf(roll.answerId)) } : {}
     };
   }
   function resultText(roll) {
@@ -2249,17 +2271,11 @@ ${plateCss(".enc-stamp")}
     if (state.cursed) return state.bet ? "운으로 액운을 씻어요. 눌러서 취소해요." : "운 하나로 액운을 씻어요.";
     return state.bet ? "운을 걸었어요. 내 주사위를 하나 더 굴려 높은 눈을 써요. 눌러서 취소해요." : "운 하나를 걸면 내 주사위를 하나 더 굴려 높은 눈을 써요.";
   }
-  function retrigger(el, name, value) {
-    delete el.dataset[name];
-    void el.offsetWidth;
-    el.dataset[name] = value;
-  }
 
   // src/page/stage-main.ts
   var SOUND_KEY = "stage-sound";
   var ROLLED_KEY = "stage-rolled";
   var STAGE_KEY = "stage-enabled";
-  var CHAT_FRAME = 'iframe[src*="frame.pingpong.ai"]';
   var themeUrl = (file) => chrome.runtime.getURL("themes/" + file);
   function startStage(doc = document) {
     const win = doc.defaultView;
@@ -2292,7 +2308,7 @@ ${plateCss(".enc-stamp")}
     }
     function measure() {
       if (!settingsLoaded || !stageOn) return null;
-      const rect = doc.querySelector(CHAT_FRAME)?.getBoundingClientRect();
+      const rect = doc.querySelector(ZETA.chatFrame)?.getBoundingClientRect();
       const chatRight = rect && rect.width > 0 ? rect.right : null;
       return layoutFor({ width: win.innerWidth, height: win.innerHeight }, chatRight);
     }
