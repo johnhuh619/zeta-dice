@@ -1,5 +1,5 @@
 import type { EncounterKind } from '../core/encounter-kinds';
-import type { CanRoll, DieSide, FullMode, StageRoll, StageState } from '../contract/stage-dto';
+import type { CanRoll, DieSide, FullMode, StageRoll, StageScene, StageState } from '../contract/stage-dto';
 import { prefersReducedMotion } from '../ui/motion';
 import type { FramePort } from './frame-port';
 import { SETTLE_HOLD_MS } from './stage-timing';
@@ -29,8 +29,8 @@ export interface StageView {
   setLineup(sides: DieSide[]): void;
   /** 굴리는 동안 판을 키우고 여백에 장면(배경, 상대 그림)을 띄웁니다. 끝나면 줄입니다. */
   setGrown(grown: boolean): void;
-  /** 굴림을 창 전체로 띄우거나 닫습니다. */
-  setFull(full: boolean): void;
+  /** 굴림을 창 전체로 띄우거나 닫습니다. 열 때 말풍선을 채울 장면을 넘길 수 있고, 넘기지 않으면 마지막 render의 장면을 씁니다. */
+  setFull(full: boolean, scene?: StageScene | null): void;
   /**
    * 이번 굴림이 인카운터에서 시작했으면 그 종류를 알립니다(아니면 null). 판을 키우거나 전체 화면을 열기 전에 부릅니다.
    * 와이드에서는 전환 띠를 그 색으로 칠하고 종류 명판을 한 번 찍으며, 도입을 그만큼 늦춥니다. 우측에서는 판 모서리의 장식이 한 번 빛납니다.
