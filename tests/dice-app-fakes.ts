@@ -1,4 +1,4 @@
-import type { StageRoll, StageState } from '../src/core/stage-state';
+import type { StageRoll, StageState } from '../src/contract/stage-dto';
 import type { StageLink } from '../src/frame/stage-link';
 
 /**
