@@ -529,6 +529,10 @@
     return known;
   })();
 
+  // src/contract/timing.ts
+  var ENCOUNTER_FX_MS = 1250;
+  var ENCOUNTER_FX_SKIP_WINDOW_MS = ENCOUNTER_FX_MS + 150;
+
   // src/ui/icons.ts
   function polygon(sides, radius, cx, cy) {
     return Array.from({ length: sides }, (_, i) => {
@@ -2314,6 +2318,12 @@ button:disabled { cursor: default; opacity: 0.4; }
     }
   };
   var PLAYED_TIMEOUT_MS = 8e3;
+  var PLAYED_GRACE_MS = 3e3;
+  var PLAYED_MAX_MS = 6e4;
+  function playedWaitMs(holdMs) {
+    if (typeof holdMs !== "number" || !Number.isFinite(holdMs) || holdMs <= 0) return PLAYED_TIMEOUT_MS;
+    return Math.min(PLAYED_MAX_MS, Math.max(PLAYED_TIMEOUT_MS, holdMs + PLAYED_GRACE_MS));
+  }
   function connectStage(requests, republish, readyChanged = () => {
   }) {
     let ready = false;
@@ -2326,13 +2336,23 @@ button:disabled { cursor: default; opacity: 0.4; }
       readyChanged();
     };
     const played = (rollId) => new Promise((resolve) => {
+      const startedAt = Date.now();
+      let timer;
       const done = () => {
         clearTimeout(timer);
         waiting.delete(rollId);
         resolve();
       };
-      const timer = setTimeout(done, PLAYED_TIMEOUT_MS);
-      waiting.set(rollId, done);
+      timer = setTimeout(done, PLAYED_TIMEOUT_MS);
+      waiting.set(rollId, {
+        done,
+        hold(holdMs) {
+          const wait = playedWaitMs(holdMs);
+          if (wait <= PLAYED_TIMEOUT_MS) return;
+          clearTimeout(timer);
+          timer = setTimeout(done, Math.max(0, startedAt + wait - Date.now()));
+        }
+      });
     });
     const listening = listen({
       "stage-hello"(message2) {
@@ -2340,8 +2360,13 @@ button:disabled { cursor: default; opacity: 0.4; }
         lastSent = void 0;
         republish();
       },
-      // 눈을 뽑아 저장한 뒤에 답합니다.
-      "stage-roll": () => requests.roll(),
+      // 눈을 뽑아 저장한 뒤에 답합니다. 그사이에 프레임은 이 굴림의 연출이 끝나기를 기다리기 시작하므로(played),
+      // 판이 알려 온 연출 길이로 그 기다림을 늘립니다.
+      async "stage-roll"(message2) {
+        const reply = await requests.roll();
+        if (reply.ok) waiting.get(reply.roll.id)?.hold(message2.holdMs);
+        return reply;
+      },
       "stage-bet"() {
         requests.toggleBet();
       },
@@ -2355,7 +2380,7 @@ button:disabled { cursor: default; opacity: 0.4; }
         fullOpen = message2.on;
       },
       "stage-played"(message2) {
-        waiting.get(message2.rollId)?.();
+        waiting.get(message2.rollId)?.done();
       }
     });
     if (!listening) return NO_STAGE;
@@ -2374,9 +2399,10 @@ button:disabled { cursor: default; opacity: 0.4; }
         const done = played(roll.id);
         const reply = await ask({ type: "dice-rolled", roll });
         if (!reply?.accepted) {
-          waiting.get(roll.id)?.();
+          waiting.get(roll.id)?.done();
           return false;
         }
+        waiting.get(roll.id)?.hold(reply.holdMs);
         await done;
         return true;
       },
@@ -2442,7 +2468,7 @@ button:disabled { cursor: default; opacity: 0.4; }
 
   // src/frame/dice-app.ts
   var HINT_CLOSE_MS = 2400;
-  var FX_WINDOW_MS = 1400;
+  var FX_WINDOW_MS = ENCOUNTER_FX_SKIP_WINDOW_MS;
   var DiceApp = class {
     constructor(doc, random = cryptoRandomUint32) {
       this.doc = doc;

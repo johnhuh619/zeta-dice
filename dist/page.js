@@ -185,10 +185,81 @@ ${sel} .lt:first-child { scale: 1.14; rotate: -5deg; }
     );
   }
 
+  // src/contract/timing.ts
+  var ENCOUNTER_FX_MS = 1250;
+  var ENCOUNTER_FX_SKIP_WINDOW_MS = ENCOUNTER_FX_MS + 150;
+
+  // src/page/stage-timing.ts
+  var WIPE_BANDS = 7;
+  var WIPE_STAGGER = 8;
+  var WIPE_OUT_STAGGER = 6;
+  var WIPE_IN_MS = 380;
+  var WIPE_COVER_MS = 180;
+  var WIPE_OUT_MS = 240;
+  var WIPE_CLEAR_GRACE_MS = 40;
+  var BARS_AT_MS = WIPE_COVER_MS - 30;
+  var FRAME_AT_MS = WIPE_COVER_MS + 40;
+  var FOE_PANEL_AT_MS = WIPE_COVER_MS;
+  var ME_PANEL_AT_MS = WIPE_COVER_MS + 60;
+  var PANEL_IN_MS = 360;
+  var ENC_STAMP_AT_MS = WIPE_COVER_MS + 20;
+  var ENC_STAMP_MS = 450;
+  var ENC_STAMP_END_MS = ENC_STAMP_AT_MS + ENC_STAMP_MS;
+  var ENC_GLOW_MS = 900;
+  var ROLL_ENC_CLEAR_MS = Math.max(ENC_GLOW_MS, ENC_STAMP_END_MS) + 60;
+  var SAY_OPEN_MS = 360;
+  var TYPE_START_MS = 100;
+  var TYPE_STEP_MS = 42;
+  var TYPE_MIN_MS = 300;
+  var TYPE_MAX_MS = 580;
+  var TYPE_BEAT_MS = 100;
+  var ME_ALONE_MS = 420;
+  var ME_TYPE_START_MS = 80;
+  var ME_TYPE_STEP_MS = 24;
+  var ME_TYPE_MIN_MS = 240;
+  var ME_TYPE_MAX_MS = 480;
+  var ME_FLASH_MS = 280;
+  var THROW_REST_MS = 200;
+  var ENC_SAY_OPEN_MS = ENC_STAMP_END_MS - 30;
+  var ENC_TYPE_MAX_MS = 480;
+  var ENC_TYPE_BEAT_MS = 80;
+  var ENC_ME_TYPE_MAX_MS = 420;
+  var ENC_THROW_REST_MS = 120;
+  var NORMAL_INTRO = {
+    sayOpen: SAY_OPEN_MS,
+    meAlone: ME_ALONE_MS,
+    typeMax: TYPE_MAX_MS,
+    beat: TYPE_BEAT_MS,
+    meTypeMax: ME_TYPE_MAX_MS,
+    rest: THROW_REST_MS,
+    silent: 0
+  };
+  var ENCOUNTER_INTRO = {
+    sayOpen: ENC_SAY_OPEN_MS,
+    meAlone: ENC_SAY_OPEN_MS,
+    typeMax: ENC_TYPE_MAX_MS,
+    beat: ENC_TYPE_BEAT_MS,
+    meTypeMax: ENC_ME_TYPE_MAX_MS,
+    rest: ENC_THROW_REST_MS,
+    silent: ENC_STAMP_END_MS
+  };
+  var CUE_AT_MS = WIPE_COVER_MS + 120;
+  var ENC_CUE_AT_MS = ENC_STAMP_AT_MS + 260;
+  var CUE_STEP_MS = 70;
+  var FX_MS = ENCOUNTER_FX_MS;
+  var FX_COVER_MS = 550;
+  var ENC_CHIP_SLAM_AT_MS = FX_COVER_MS + 70;
+  var ENC_CHIP_NOTE_AT_MS = ENC_CHIP_SLAM_AT_MS + 200;
+  var ENCOUNTER_FRESH_MS = 3e3;
+  function isFreshEncounter(encounter, now) {
+    return now - encounter.raisedAt <= ENCOUNTER_FRESH_MS;
+  }
+  var THROW_MS = 1550;
+  var RESULT_FX_MS = 850;
+  var SETTLE_HOLD_MS = THROW_MS + RESULT_FX_MS;
+
   // src/page/encounter-fx.ts
   var FX_HOST = "zeta-dice-fx";
-  var FX_MS = 1250;
-  var FX_COVER_MS = 550;
   var at = (ms) => Math.round(ms / FX_MS * 1e3) / 10 + "%";
   var FX_CSS = `
 :host {
@@ -295,8 +366,8 @@ ${plateCss(".plate")}
     hello(ready) {
       tell({ type: "stage-hello", ready });
     }
-    roll() {
-      return ask({ type: "stage-roll" });
+    roll(holdMs) {
+      return ask(holdMs === void 0 ? { type: "stage-roll" } : { type: "stage-roll", holdMs });
     }
     played(rollId) {
       tell({ type: "stage-played", rollId });
@@ -371,6 +442,10 @@ ${plateCss(".plate")}
     /** 도입이 끝나면 부를 것. 도입 중이 아니면 null입니다. */
     introEnd = null;
     introDone = Promise.resolve();
+    /** 도입이 끝나는 때(now 기준). 도입 중이 아니면 음의 무한대입니다. */
+    introUntil = Number.NEGATIVE_INFINITY;
+    /** 패널에서 굴린 눈을 받아 판이 먼저 도는 것이 끝나는 때(now 기준) */
+    spinUntil = Number.NEGATIVE_INFINITY;
     /** 프레임이 방의 상태를 알려 왔습니다. null이면 판을 걷습니다. */
     setState(state) {
       const was = this.state;
@@ -391,6 +466,14 @@ ${plateCss(".plate")}
     /** 지금 전체 화면인지 */
     isFull() {
       return this.full;
+    }
+    /**
+     * 지금 굴림의 연출이 끝나기까지 판이 예상하는 길이(ms). 던질 수 있게 되기까지(남은 도입, 패널 굴림의 첫 돌기)에
+     * 던짐과 결과 연출(SETTLE_HOLD_MS)을 더합니다. 프레임은 이 값에 여유를 더해 연출이 끝났다는 소식을 기다립니다.
+     */
+    holdMs() {
+      const now = this.now();
+      return Math.max(0, this.introUntil - now, this.spinUntil - now) + SETTLE_HOLD_MS;
     }
     /** 유저가 판을 눌렀습니다. 전체 화면에서는 화면 어디를 눌러도 여기로 옵니다. */
     press() {
@@ -471,6 +554,7 @@ ${plateCss(".plate")}
         const turn = this.turn;
         this.view.kick(1);
         this.presses = 1;
+        this.spinUntil = this.now() + PANEL_SPIN_MS;
         setTimeout(() => {
           if (turn !== this.turn || this.phase !== "holding") return;
           this.presses += 1;
@@ -484,6 +568,7 @@ ${plateCss(".plate")}
     begin() {
       this.turn += 1;
       this.closeWhenDone = false;
+      this.spinUntil = Number.NEGATIVE_INFINITY;
       clearTimeout(this.shrinkTimer);
       clearTimeout(this.fullTimer);
       this.finishIntro();
@@ -495,7 +580,7 @@ ${plateCss(".plate")}
     async ask() {
       this.phase = "asking";
       const turn = this.turn;
-      const reply = await this.frame.roll();
+      const reply = await this.frame.roll(this.holdMs());
       if (this.phase !== "asking" || turn !== this.turn) return;
       if (!reply?.ok) {
         this.view.putDown();
@@ -551,6 +636,7 @@ ${plateCss(".plate")}
       this.view.setFull(true);
       const ms = this.view.intro();
       if (ms <= 0) return;
+      this.introUntil = this.now() + ms;
       this.introDone = new Promise((resolve) => {
         this.introEnd = resolve;
       });
@@ -559,6 +645,7 @@ ${plateCss(".plate")}
     /** 도입을 끝냅니다. 기다리던 굴림이 있으면 이제 던집니다. */
     finishIntro() {
       clearTimeout(this.introTimer);
+      this.introUntil = Number.NEGATIVE_INFINITY;
       const end = this.introEnd;
       this.introEnd = null;
       end?.();
@@ -590,6 +677,7 @@ ${plateCss(".plate")}
       this.phase = "idle";
       this.presses = 0;
       this.turn += 1;
+      this.spinUntil = Number.NEGATIVE_INFINITY;
       this.finishIntro();
       this.closeWhenDone = false;
       if (this.full) {
@@ -940,19 +1028,41 @@ ${plateCss(".plate")}
     '<path d="M3.5 8h2.6l3.4-3v10l-3.4-3H3.5z" fill="currentColor"/>' + (on ? '<path d="M12.4 7.4a3.6 3.6 0 0 1 0 5.2M14.6 5.4a6.4 6.4 0 0 1 0 9.2" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>' : '<path d="M12.6 8l4 4M16.6 8l-4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>')
   );
 
+  // src/page/intro-plan.ts
+  function typeMs(count, max = TYPE_MAX_MS) {
+    return Math.min(max, Math.max(TYPE_MIN_MS, count * TYPE_STEP_MS));
+  }
+  function meTypeMs(count, max = ME_TYPE_MAX_MS) {
+    return Math.min(max, Math.max(ME_TYPE_MIN_MS, count * ME_TYPE_STEP_MS));
+  }
+  function planIntro(input) {
+    const { foeChars, meChars, timing } = input;
+    const steps = [];
+    const typeOut = (act, count, start, total) => {
+      const step = total / count;
+      for (let index = 0; index < count; index++) steps.push({ at: start + Math.round(index * step), act, index });
+    };
+    let at2 = timing.meAlone;
+    if (foeChars > 0) {
+      steps.push({ at: timing.sayOpen, act: "foe-open" });
+      const total = typeMs(foeChars, timing.typeMax);
+      typeOut("foe-char", foeChars, timing.sayOpen + TYPE_START_MS, total);
+      at2 = timing.sayOpen + TYPE_START_MS + total + timing.beat;
+    }
+    if (meChars > 0) {
+      steps.push({ at: at2, act: "me-open" });
+      const total = meTypeMs(meChars, timing.meTypeMax);
+      typeOut("me-char", meChars, at2 + ME_TYPE_START_MS, total);
+      at2 += ME_TYPE_START_MS + total;
+      steps.push({ at: at2, act: "me-flash" });
+      at2 += ME_FLASH_MS;
+    } else if (foeChars === 0) {
+      return { steps, total: timing.silent };
+    }
+    return { steps, total: at2 + timing.rest };
+  }
+
   // src/page/stage-styles.ts
-  var WIPE_BANDS = 7;
-  var WIPE_STAGGER = 8;
-  var WIPE_OUT_STAGGER = 6;
-  var WIPE_IN_MS = 380;
-  var WIPE_COVER_MS = 180;
-  var WIPE_OUT_MS = 240;
-  var ENC_STAMP_AT_MS = WIPE_COVER_MS + 20;
-  var ENC_STAMP_MS = 450;
-  var ENC_GLOW_MS = 900;
-  var CUE_AT_MS = WIPE_COVER_MS + 120;
-  var ENC_CUE_AT_MS = ENC_STAMP_AT_MS + 260;
-  var CUE_STEP_MS = 70;
   var STAGE_CSS = `
 :host {
   all: initial;
@@ -1167,8 +1277,8 @@ ${plateCss(".enc .tag")}
  */
 .enc[data-fresh="true"] .tag { animation: tag-in 260ms var(--ease) backwards; }
 .enc[data-fresh="true"] .note, .enc[data-fresh="true"] .enc-skip { animation: caption-in 220ms var(--ease) 120ms backwards; }
-.enc[data-fresh="true"][data-fx="true"] .tag { animation: tag-slam 360ms cubic-bezier(0.2, 0.8, 0.2, 1) 620ms backwards; }
-.enc[data-fresh="true"][data-fx="true"] .note, .enc[data-fresh="true"][data-fx="true"] .enc-skip { animation-delay: 820ms; }
+.enc[data-fresh="true"][data-fx="true"] .tag { animation: tag-slam 360ms cubic-bezier(0.2, 0.8, 0.2, 1) ${ENC_CHIP_SLAM_AT_MS}ms backwards; }
+.enc[data-fresh="true"][data-fx="true"] .note, .enc[data-fresh="true"][data-fx="true"] .enc-skip { animation-delay: ${ENC_CHIP_NOTE_AT_MS}ms; }
 @keyframes tag-in { from { opacity: 0; translate: -10px 0; } }
 @keyframes tag-slam { 0% { opacity: 0; scale: 1.8; rotate: -9deg; } 50% { opacity: 1; scale: 0.94; rotate: -2deg; } 100% { scale: 1; rotate: -3deg; } }
 /* 넘기기: 명판 옆의 작은 사선 단추. 누르는 자리는 보이는 단추보다 사방 6px 넓습니다. */
@@ -1280,7 +1390,7 @@ ${bandRules('.root[data-wipe="out"] .wipe i', WIPE_OUT_STAGGER, false)}
   border: 1px solid color-mix(in srgb, var(--frame) 62%, transparent); border-radius: 6px;
   background: radial-gradient(60% 70% at 50% 55%, color-mix(in srgb, var(--accent) 12%, transparent), transparent 75%);
   box-shadow: 0 0 0 5px rgba(5, 5, 8, 0.32), 0 30px 60px -30px rgba(0, 0, 0, 0.9);
-  animation: frame-in 320ms var(--ease) ${WIPE_COVER_MS + 40}ms both;
+  animation: frame-in 320ms var(--ease) ${FRAME_AT_MS}ms both;
 }
 .frame::before { content: ""; position: absolute; inset: 5px; border: 1px solid color-mix(in srgb, var(--frame) 26%, transparent); border-radius: 3px; }
 .frame::after { content: ""; position: absolute; left: 50%; top: -6px; width: 11px; height: 11px; margin-left: -5.5px; rotate: 45deg; background: var(--frame); }
@@ -1293,8 +1403,8 @@ ${bandRules('.root[data-wipe="out"] .wipe i', WIPE_OUT_STAGGER, false)}
 
 /* 위아래 필름 띠. 띠가 들어오면서 화면이 영화의 한 장면처럼 좁아집니다. */
 .bar { position: absolute; left: 0; right: 0; height: var(--bar); background: #040405; }
-.bar.top { top: 0; box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06); animation: bar-top 300ms var(--ease) ${WIPE_COVER_MS - 30}ms both; }
-.bar.bottom { bottom: 0; box-shadow: 0 -1px 0 rgba(255, 255, 255, 0.06); animation: bar-bottom 300ms var(--ease) ${WIPE_COVER_MS - 30}ms both; }
+.bar.top { top: 0; box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06); animation: bar-top 300ms var(--ease) ${BARS_AT_MS}ms both; }
+.bar.bottom { bottom: 0; box-shadow: 0 -1px 0 rgba(255, 255, 255, 0.06); animation: bar-bottom 300ms var(--ease) ${BARS_AT_MS}ms both; }
 @keyframes bar-top { from { transform: translateY(-100%); } }
 @keyframes bar-bottom { from { transform: translateY(100%); } }
 
@@ -1307,9 +1417,9 @@ ${bandRules('.root[data-wipe="out"] .wipe i', WIPE_OUT_STAGGER, false)}
   position: absolute; width: var(--pw); height: var(--ph); --tint: var(--foe-tint);
   filter: drop-shadow(0 0 18px rgba(var(--tint), 0.32)) drop-shadow(0 24px 30px rgba(0, 0, 0, 0.75));
 }
-.foe-p { left: var(--px); top: var(--pt); animation: panel-foe 360ms var(--ease) ${WIPE_COVER_MS}ms both; }
+.foe-p { left: var(--px); top: var(--pt); animation: panel-foe ${PANEL_IN_MS}ms var(--ease) ${FOE_PANEL_AT_MS}ms both; }
 .me-p {
-  right: var(--px); bottom: var(--pt); --tint: var(--me-tint); animation: panel-me 360ms var(--ease) ${WIPE_COVER_MS + 60}ms both;
+  right: var(--px); bottom: var(--pt); --tint: var(--me-tint); animation: panel-me ${PANEL_IN_MS}ms var(--ease) ${ME_PANEL_AT_MS}ms both;
   filter: drop-shadow(0 0 22px rgba(var(--tint), 0.5)) drop-shadow(0 24px 30px rgba(0, 0, 0, 0.75));
 }
 @keyframes panel-foe { from { opacity: 0; transform: translate(-28px, -36px); } }
@@ -1366,7 +1476,7 @@ ${bandRules('.root[data-wipe="out"] .wipe i', WIPE_OUT_STAGGER, false)}
   background: rgba(196, 182, 255, 0.12);
   box-shadow: 0 0 0 2px rgba(222, 214, 255, 0.95), 0 0 28px 6px rgba(152, 125, 255, 0.85);
 }
-.me-say[data-flash="true"]::after { animation: me-glow 280ms ease-out both; }
+.me-say[data-flash="true"]::after { animation: me-glow ${ME_FLASH_MS}ms ease-out both; }
 @keyframes me-glow { 0% { opacity: 0; } 28% { opacity: 1; } 100% { opacity: 0; } }
 
 /*
@@ -1517,7 +1627,7 @@ ${bandRules('.root[data-wipe="out"] .wipe i', WIPE_OUT_STAGGER, false)}
 
 /*
  * 인카운터에서 시작한 와이드 굴림의 종류 명판. 전환 띠가 걷히기 시작할 때 판 가운데에 결과 명판보다 조금 크게 찍히고,
- * 잠깐 머문 뒤 오른쪽으로 비켜나며 사라집니다. 그 뒤에 상대의 말풍선이 열립니다(stage-view.ts의 ENC_SAY_OPEN_MS).
+ * 잠깐 머문 뒤 오른쪽으로 비켜나며 사라집니다. 그 뒤에 상대의 말풍선이 열립니다(stage-timing.ts의 ENC_SAY_OPEN_MS).
  */
 ${plateCss(".enc-stamp")}
 .enc-stamp {
@@ -1583,7 +1693,6 @@ ${plateCss(".enc-stamp")}
     blocked: "지금은 입력할 수 없어요"
   };
   var HINT_MS = 2400;
-  var ENCOUNTER_FRESH_MS = 3e3;
   var SILHOUETTE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="8.5" r="3.6"/><path d="M4.5 20c.9-3.6 3.9-5.6 7.5-5.6s6.6 2 7.5 5.6"/></svg>';
   var card = (name, alt) => '<figure class="card ' + name + '" data-empty="true"><img alt="' + alt + '" decoding="async">' + SILHOUETTE + "</figure>";
   var panel = (side) => '<div class="panel ' + side + '-p"><div class="edge"></div>' + card(side + "-f", "") + "</div>";
@@ -1592,33 +1701,9 @@ ${plateCss(".enc-stamp")}
   var FRAME = '<div class="frame">' + corners(1.4) + "</div>";
   var AURA = '<div class="aura" aria-hidden="true">' + corners(2.6) + "</div>";
   var MODIFIERS = /* @__PURE__ */ new Set(["Shift", "Control", "Alt", "Meta", "CapsLock"]);
-  var SAY_OPEN_MS = 360;
-  var TYPE_START_MS = 100;
-  var TYPE_STEP_MS = 42;
-  var TYPE_MIN_MS = 300;
-  var TYPE_MAX_MS = 580;
-  var TYPE_BEAT_MS = 100;
-  var ME_ALONE_MS = 420;
-  var ME_TYPE_START_MS = 80;
-  var ME_TYPE_STEP_MS = 24;
-  var ME_TYPE_MIN_MS = 240;
-  var ME_TYPE_MAX_MS = 480;
-  var ME_FLASH_MS = 280;
-  var THROW_REST_MS = 200;
-  var ENC_SAY_OPEN_MS = 620;
-  var ENC_TYPE_MAX_MS = 480;
-  var ENC_TYPE_BEAT_MS = 80;
-  var ENC_ME_TYPE_MAX_MS = 420;
-  var ENC_THROW_REST_MS = 120;
   var CUE_CLEAR = 12;
   var CUE_MIN_WIDTH = 150;
   var CUE_PROBE_STEP = 8;
-  function typeMs(count, max = TYPE_MAX_MS) {
-    return Math.min(max, Math.max(TYPE_MIN_MS, count * TYPE_STEP_MS));
-  }
-  function meTypeMs(count, max = ME_TYPE_MAX_MS) {
-    return Math.min(max, Math.max(ME_TYPE_MIN_MS, count * ME_TYPE_STEP_MS));
-  }
   var MarginStageView = class {
     host;
     doc;
@@ -1821,7 +1906,7 @@ ${plateCss(".enc-stamp")}
       if (!full) this.encounterRoll(null);
       clearTimeout(this.wipeTimer);
       retrigger(this.root, "wipe", full ? "in" : "out");
-      this.wipeTimer = setTimeout(() => delete this.root.dataset.wipe, (full ? WIPE_IN_MS : WIPE_OUT_MS) + 40);
+      this.wipeTimer = setTimeout(() => delete this.root.dataset.wipe, (full ? WIPE_IN_MS : WIPE_OUT_MS) + WIPE_CLEAR_GRACE_MS);
       if (full) {
         this.fillSays(this.state?.scene ?? null);
       } else {
@@ -1857,40 +1942,35 @@ ${plateCss(".enc-stamp")}
       }
       fillPlate(this.stamp, kind);
       retrigger(this.root, "rollEnc", kind);
-      this.rollKindTimer = setTimeout(() => delete this.root.dataset.rollEnc, Math.max(ENC_GLOW_MS, ENC_STAMP_AT_MS + ENC_STAMP_MS) + 60);
+      this.rollKindTimer = setTimeout(() => delete this.root.dataset.rollEnc, ROLL_ENC_CLEAR_MS);
     }
     intro() {
       if (!this.full) return 0;
-      const enc = this.rollKind !== null;
-      const sayOpen = enc ? ENC_SAY_OPEN_MS : SAY_OPEN_MS;
-      const later = (ms, fn) => this.introTimers.push(setTimeout(fn, ms));
-      const typeOut = (chars2, start, total) => {
-        const step = total / chars2.length;
-        chars2.forEach((ch, i) => later(start + Math.round(i * step), () => ch.dataset.on = "true"));
-      };
-      const chars = this.typing;
-      let at2 = enc ? ENC_SAY_OPEN_MS : ME_ALONE_MS;
-      if (chars.length > 0) {
-        later(sayOpen, () => {
-          this.foeSay.dataset.stage = "open";
-          this.live.textContent = this.foeSpoken;
-        });
-        const total = typeMs(chars.length, enc ? ENC_TYPE_MAX_MS : TYPE_MAX_MS);
-        typeOut(chars, sayOpen + TYPE_START_MS, total);
-        at2 = sayOpen + TYPE_START_MS + total + (enc ? ENC_TYPE_BEAT_MS : TYPE_BEAT_MS);
-      }
+      const foe = this.typing;
       const mine = this.meTyping;
-      if (mine.length > 0) {
-        later(at2, () => this.meSay.dataset.stage = "open");
-        const total = meTypeMs(mine.length, enc ? ENC_ME_TYPE_MAX_MS : ME_TYPE_MAX_MS);
-        typeOut(mine, at2 + ME_TYPE_START_MS, total);
-        at2 += ME_TYPE_START_MS + total;
-        later(at2, () => retrigger(this.meSay, "flash", "true"));
-        at2 += ME_FLASH_MS;
-      } else if (chars.length === 0) {
-        return enc ? ENC_STAMP_AT_MS + ENC_STAMP_MS : 0;
-      }
-      return at2 + (enc ? ENC_THROW_REST_MS : THROW_REST_MS);
+      const plan = planIntro({ foeChars: foe.length, meChars: mine.length, timing: this.rollKind !== null ? ENCOUNTER_INTRO : NORMAL_INTRO });
+      const act = (step) => {
+        switch (step.act) {
+          case "foe-open":
+            this.foeSay.dataset.stage = "open";
+            this.live.textContent = this.foeSpoken;
+            break;
+          case "foe-char":
+            foe[step.index].dataset.on = "true";
+            break;
+          case "me-open":
+            this.meSay.dataset.stage = "open";
+            break;
+          case "me-char":
+            mine[step.index].dataset.on = "true";
+            break;
+          case "me-flash":
+            retrigger(this.meSay, "flash", "true");
+            break;
+        }
+      };
+      for (const step of plan.steps) this.introTimers.push(setTimeout(() => act(step), step.at));
+      return plan.total;
     }
     endIntro() {
       this.stopIntro();
@@ -2124,7 +2204,7 @@ ${plateCss(".enc-stamp")}
       fillPlate(this.encounterTag, encounter.kind);
       this.encounterChip.title = copy.title + " " + copy.invite;
       this.syncCoach();
-      if (Date.now() - encounter.raisedAt > ENCOUNTER_FRESH_MS) return;
+      if (!isFreshEncounter(encounter, Date.now())) return;
       retrigger(this.encounterChip, "fresh", "true");
       this.live.textContent = copy.word + ". " + copy.title + " " + copy.invite;
     }
@@ -2394,7 +2474,7 @@ ${plateCss(".enc-stamp")}
       if (!encounter) return fx.stop();
       if (encounter.id === playedEncounter) return;
       playedEncounter = encounter.id;
-      if (encounter.fx && Date.now() - encounter.raisedAt <= ENCOUNTER_FRESH_MS) fx.play(encounter.kind);
+      if (encounter.fx && isFreshEncounter(encounter, Date.now())) fx.play(encounter.kind);
     }
     function measure() {
       if (!settingsLoaded || !stageOn) return null;
@@ -2497,7 +2577,8 @@ ${plateCss(".enc-stamp")}
       },
       rolled(roll) {
         view?.unlockSound();
-        return { accepted: controller?.playFromPanel(roll) ?? false };
+        if (!controller?.playFromPanel(roll)) return { accepted: false };
+        return { accepted: true, holdMs: controller.holdMs() };
       },
       fxSkip() {
         fx.stop();
