@@ -8,7 +8,20 @@
 import { mkdtempSync, readFileSync, rmSync, mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { build } from 'esbuild';
 import { chromium } from './browser.mjs';
+
+// 도입의 시간은 판의 원본(src/page/stage-timing.ts, src/page/intro-plan.ts)을 묶어 읽습니다. 값을 바꾸면 찍는 순간도 따라갑니다.
+const timingBundle = await build({
+  stdin: { contents: "export * from './src/page/intro-plan'; export * from './src/page/stage-timing';", resolveDir: '.', loader: 'ts' },
+  bundle: true,
+  format: 'esm',
+  write: false,
+  logLevel: 'error',
+});
+const { ENCOUNTER_INTRO, ME_FLASH_MS, ME_TYPE_START_MS, NORMAL_INTRO, THROW_REST_MS, meTypeMs, typeMs } = await import(
+  'data:text/javascript;base64,' + Buffer.from(timingBundle.outputFiles[0].text).toString('base64')
+);
 
 // DIST로 다른 빌드를 찍을 수 있습니다(고치기 전 모습과 견줄 때).
 const extensionPath = resolve(process.env.DIST || 'dist');
@@ -212,11 +225,14 @@ try {
       await page.waitForTimeout(900);
       await cdp.send('Page.stopScreencast');
       const m = await page.evaluate(() => window.__introMarks);
-      // 쓰는 시간은 stage-view.ts의 typeMs, meTypeMs와 같은 셈입니다. 인카운터에서 시작한 굴림은 가장 긴 시간이 짧습니다.
-      const [typing, meTyping] = await page.evaluate((enc) => {
+      // 쓰는 시간은 판의 typeMs, meTypeMs로 셈합니다. 인카운터에서 시작한 굴림은 가장 긴 시간이 짧습니다(ENCOUNTER_INTRO).
+      const [foeCount, meCount] = await page.evaluate(() => {
         const count = (sel) => [...document.querySelector('zeta-dice-stage').shadowRoot.querySelectorAll(sel + ' .ch')].filter((c) => c.textContent.trim()).length;
-        return [Math.min(enc ? 480 : 580, Math.max(300, count('.foe-say') * 42)), Math.min(enc ? 420 : 480, Math.max(240, count('.me-say') * 24))];
-      }, Boolean(ENC));
+        return [count('.foe-say'), count('.me-say')];
+      });
+      const introTiming = ENC ? ENCOUNTER_INTRO : NORMAL_INTRO;
+      const typing = typeMs(foeCount, introTiming.typeMax);
+      const meTyping = meTypeMs(meCount, introTiming.meTypeMax);
       // 프레임은 속성이 바뀐 때보다 0.1~0.2초 늦게 그려집니다(이 환경의 소프트웨어 렌더링). 그만큼 늦춰 고릅니다.
       const LAG = 150;
       const pickAt = (at) => frames.reduce((best, f) => (Math.abs(f.at - at) < Math.abs(best.at - at) ? f : best), frames[0]);
@@ -227,9 +243,9 @@ try {
         // 대치: 띠가 다 걷히고 상대의 말풍선이 막 열리는 때. 처음 그리는 큰 캔버스 때문에 화면이 0.2~0.3초 늦게 그려지므로 그만큼 늦춰 고릅니다.
         ['1-faceoff', m.open + 240],
         ['2-typing', m.open + 120 + typing * 0.45 + LAG],
-        ['3-me-typing', m.meOpen + 80 + meTyping * 0.5 + LAG],
+        ['3-me-typing', m.meOpen + ME_TYPE_START_MS + meTyping * 0.5 + LAG],
         ['4-flash', m.flash + 60 + LAG],
-        ['5-throw', m.flash + 280 + 200 + 260 + LAG],
+        ['5-throw', m.flash + ME_FLASH_MS + THROW_REST_MS + 260 + LAG],
         ['6-landed', m.vfx - 200],
       ];
       console.log(theme + ' 도입: 프레임 ' + frames.length + '장, ' + JSON.stringify(Object.fromEntries(Object.entries(m).map(([k, v]) => [k, Math.round(v - m.full)]))));
