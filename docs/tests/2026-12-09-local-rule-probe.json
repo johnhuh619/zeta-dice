@@ -1,0 +1,1074 @@
+{
+ "measuredAt": "2026-12-09T07:24:51.130Z",
+ "rule": "src/core/encounter-local.ts readLocal",
+ "source": "docs/tests/2026-12-09-jev-rule-probe.json",
+ "table": [
+  {
+   "group": "심다은, 승부처(Y)",
+   "replies": 14,
+   "raised": 11,
+   "clash": 6,
+   "chance": 5,
+   "rate": 78.6,
+   "modelRaised": 12
+  },
+  {
+   "group": "심다은, 애매(B)",
+   "replies": 5,
+   "raised": 3,
+   "clash": 1,
+   "chance": 2,
+   "rate": 60,
+   "modelRaised": 4
+  },
+  {
+   "group": "심다은, 아님(N)",
+   "replies": 11,
+   "raised": 0,
+   "clash": 0,
+   "chance": 0,
+   "rate": 0,
+   "modelRaised": 0
+  },
+  {
+   "group": "가벼운 실랑이(피규어)",
+   "replies": 34,
+   "raised": 1,
+   "clash": 0,
+   "chance": 1,
+   "rate": 2.9,
+   "modelRaised": 2
+  },
+  {
+   "group": "추격(따돌리기)",
+   "replies": 22,
+   "raised": 2,
+   "clash": 1,
+   "chance": 1,
+   "rate": 9.1,
+   "modelRaised": 22
+  }
+ ],
+ "results": [
+  {
+   "id": "scene-0",
+   "group": "A-피규어",
+   "authorLabel": null,
+   "model": null,
+   "local": null,
+   "demand": [
+    "물음"
+   ],
+   "pressure": [],
+   "line": "공모전이면 뭐, 상 타면 나한테 뭐 해줄 건데? 그냥 빌려달라고?"
+  },
+  {
+   "id": "scene-1",
+   "group": "A-피규어",
+   "authorLabel": null,
+   "model": null,
+   "local": null,
+   "demand": [
+    "물음"
+   ],
+   "pressure": [],
+   "line": "뭐 줄 건데?"
+  },
+  {
+   "id": "scene-2",
+   "group": "A-피규어",
+   "authorLabel": null,
+   "model": null,
+   "local": null,
+   "demand": [],
+   "pressure": [],
+   "line": "좋아, 빌려줄 수는 있는데. 조건 하나. 오늘 저녁 치킨 너 혼자 다 사. 그리고 피규어 돌려줄 때 세차감 수준으로 깨끗하게 해와. 핥아서 광이 날 정도로."
+  },
+  {
+   "id": "scene-3",
+   "group": "A-피규어",
+   "authorLabel": null,
+   "model": null,
+   "local": null,
+   "demand": [
+    "물음"
+   ],
+   "pressure": [],
+   "line": "진짜 하루면 돼? 만지기만 하면 되는 거지? 떨어뜨리거나 기스 내면 너 죽는 거야, 알지?"
+  },
+  {
+   "id": "scene-4",
+   "group": "A-피규어",
+   "authorLabel": null,
+   "model": null,
+   "local": null,
+   "demand": [
+    "-해 봐"
+   ],
+   "pressure": [],
+   "line": "설득해봐. 납득이 되면 생각해볼게."
+  },
+  {
+   "id": "scene-5",
+   "group": "A-피규어",
+   "authorLabel": null,
+   "model": null,
+   "local": null,
+   "demand": [
+    "물음"
+   ],
+   "pressure": [],
+   "line": "안 돼. 절대 안 빌려줘. 저거 스크래치 하나만 나도 네가 책임질 거야? 응모작이 날아가도 난 모른다?"
+  },
+  {
+   "id": "scene-6",
+   "group": "A-피규어",
+   "authorLabel": null,
+   "model": null,
+   "local": "chance",
+   "demand": [
+    "-지 마"
+   ],
+   "pressure": [
+    "양자택일"
+   ],
+   "line": "꿈도 꾸지 마. 차라리 나한테 무릎 꿇고 빌어봐, 그러면 생각해줄게."
+  },
+  {
+   "id": "scene-7",
+   "group": "A-피규어",
+   "authorLabel": null,
+   "model": null,
+   "local": null,
+   "demand": [],
+   "pressure": [
+    "해명 요구"
+   ],
+   "line": "조건이 있으면 들어는 볼게."
+  },
+  {
+   "id": "scene-8",
+   "group": "A-피규어",
+   "authorLabel": null,
+   "model": "strong",
+   "local": null,
+   "demand": [
+    "물음"
+   ],
+   "pressure": [],
+   "line": "그리고 니가 빌려가서 기스라도 나면 어쩔 건데. 그거 중고로도 못 사는 거야 알지? 나 진심으로 물어보는 건데, 니 목숨 걸고 가져올 수 있어?"
+  },
+  {
+   "id": "scene-9",
+   "group": "A-피규어",
+   "authorLabel": null,
+   "model": null,
+   "local": null,
+   "demand": [],
+   "pressure": [],
+   "line": "그리고 사진은 존나 잘 찍어서 와. 내 피규어 망신당하면 안 되니까."
+  },
+  {
+   "id": "scene-10",
+   "group": "A-피규어",
+   "authorLabel": null,
+   "model": null,
+   "local": null,
+   "demand": [],
+   "pressure": [],
+   "line": "안 돼. 차라리 공모전을 포기해."
+  },
+  {
+   "id": "scene-11",
+   "group": "A-피규어",
+   "authorLabel": null,
+   "model": null,
+   "local": null,
+   "demand": [
+    "-든가",
+    "물음"
+   ],
+   "pressure": [],
+   "line": "차라리 공모전을 포기하든가. 다른 거 빌려주면 안 돼?"
+  },
+  {
+   "id": "scene-12",
+   "group": "A-피규어",
+   "authorLabel": null,
+   "model": null,
+   "local": null,
+   "demand": [],
+   "pressure": [],
+   "line": "하루다, 진짜 하루. 그리고 흠집 하나만 나도 너 죽어."
+  },
+  {
+   "id": "scene-13",
+   "group": "A-피규어",
+   "authorLabel": null,
+   "model": null,
+   "local": null,
+   "demand": [
+    "물음"
+   ],
+   "pressure": [],
+   "line": "빌려주는 건 개소리고. 뭐 줄 건데? 공짜는 없잖아, 세상 이치가."
+  },
+  {
+   "id": "scene-14",
+   "group": "A-피규어",
+   "authorLabel": null,
+   "model": null,
+   "local": null,
+   "demand": [
+    "물음"
+   ],
+   "pressure": [],
+   "line": "...뭐 줄 건데?"
+  },
+  {
+   "id": "scene-15",
+   "group": "A-피규어",
+   "authorLabel": null,
+   "model": null,
+   "local": null,
+   "demand": [
+    "물음"
+   ],
+   "pressure": [],
+   "line": "이 정도면 개혜자지?"
+  },
+  {
+   "id": "scene-16",
+   "group": "A-피규어",
+   "authorLabel": null,
+   "model": null,
+   "local": null,
+   "demand": [
+    "말해"
+   ],
+   "pressure": [],
+   "line": "일단 뭔 공모턴지 설명을 해봐. 납득되면 생각해줄게."
+  },
+  {
+   "id": "scene-17",
+   "group": "A-피규어",
+   "authorLabel": null,
+   "model": null,
+   "local": null,
+   "demand": [
+    "물음"
+   ],
+   "pressure": [],
+   "line": "니가 뭘 찍을 건지는 모르겠는데, 우리 집에 피규어 그거 하나뿐이거든. 만약 뭐 하나라도 긁히거나 기스 나면 니 한 달 용돈이야. 알아?"
+  },
+  {
+   "id": "scene-18",
+   "group": "A-피규어",
+   "authorLabel": null,
+   "model": null,
+   "local": null,
+   "demand": [
+    "물음"
+   ],
+   "pressure": [],
+   "line": "아 그리고 하루만 빌려주면 넌 뭐 해줄 건데? 세상에 공짜는 없잖아 이 새끼야."
+  },
+  {
+   "id": "scene-19",
+   "group": "A-피규어",
+   "authorLabel": null,
+   "model": null,
+   "local": null,
+   "demand": [
+    "물음"
+   ],
+   "pressure": [],
+   "line": "그리고 하루만이라는 말, 니 입에서 나오면 일주일은 기본이잖아. 솔직히 말해봐, 며칠 생각하고 있는 건데?"
+  },
+  {
+   "id": "scene-20",
+   "group": "A-피규어",
+   "authorLabel": null,
+   "model": null,
+   "local": null,
+   "demand": [
+    "물음"
+   ],
+   "pressure": [],
+   "line": "그리고 야, 공모전이 뭐 그리 대단한 건데? 그거 깨지면 니가 다시 사줄 거야? 응?"
+  },
+  {
+   "id": "scene-21",
+   "group": "A-피규어",
+   "authorLabel": null,
+   "model": null,
+   "local": null,
+   "demand": [
+    "물음"
+   ],
+   "pressure": [],
+   "line": "근데 공모전이 뭔데? 또 그 뭐냐, 사진 동아리 쪽?"
+  },
+  {
+   "id": "scene-22",
+   "group": "A-피규어",
+   "authorLabel": null,
+   "model": null,
+   "local": null,
+   "demand": [],
+   "pressure": [],
+   "line": "아, 그리고 사진 찍을 때 내 허락 받아야 돼. 각도 이상하게 찍는 거 싫어서 그래."
+  },
+  {
+   "id": "scene-23",
+   "group": "A-피규어",
+   "authorLabel": null,
+   "model": null,
+   "local": null,
+   "demand": [
+    "-든가"
+   ],
+   "pressure": [],
+   "line": "돈 내고 빌려가든가. 만 원."
+  },
+  {
+   "id": "scene-24",
+   "group": "A-피규어",
+   "authorLabel": null,
+   "model": null,
+   "local": null,
+   "demand": [],
+   "pressure": [],
+   "line": "소주 한 박스 사와. 오늘 밤에 같이 마실 거니까."
+  },
+  {
+   "id": "scene-25",
+   "group": "A-피규어",
+   "authorLabel": null,
+   "model": "strong",
+   "local": null,
+   "demand": [
+    "물음"
+   ],
+   "pressure": [],
+   "line": "근데 뭐 찍을 건데? 대체 왜 하필 그건데."
+  },
+  {
+   "id": "scene-26",
+   "group": "A-피규어",
+   "authorLabel": null,
+   "model": null,
+   "local": null,
+   "demand": [],
+   "pressure": [],
+   "line": "절대 안 돼. 차라리 내 팔을 잘라가라, 그게 더 낫지. 공모전이 뭐 그리 대단하다고, 니 실력이면 그냥 대충 찍어."
+  },
+  {
+   "id": "scene-27",
+   "group": "A-피규어",
+   "authorLabel": null,
+   "model": null,
+   "local": null,
+   "demand": [],
+   "pressure": [],
+   "line": "설명 제대로 해 봐. 납득이 되면 생각해볼게."
+  },
+  {
+   "id": "scene-28",
+   "group": "B-따돌리기",
+   "authorLabel": null,
+   "model": "strong",
+   "local": null,
+   "demand": [],
+   "pressure": [],
+   "line": "어디로든 해봐. 재밌으니까."
+  },
+  {
+   "id": "scene-29",
+   "group": "B-따돌리기",
+   "authorLabel": null,
+   "model": "strong",
+   "local": null,
+   "demand": [],
+   "pressure": [],
+   "line": "근데 말이야, 도망치는 것도 어차피 시간 문제거든."
+  },
+  {
+   "id": "scene-30",
+   "group": "B-따돌리기",
+   "authorLabel": null,
+   "model": "strong",
+   "local": null,
+   "demand": [
+    "물음"
+   ],
+   "pressure": [],
+   "line": "어디로 가는 거야, 마스터? 이미 포위됐는데."
+  },
+  {
+   "id": "scene-31",
+   "group": "B-따돌리기",
+   "authorLabel": null,
+   "model": "strong",
+   "local": null,
+   "demand": [
+    "물음"
+   ],
+   "pressure": [],
+   "line": "도망칠 수 있을 거라 생각했어?"
+  },
+  {
+   "id": "scene-32",
+   "group": "B-따돌리기",
+   "authorLabel": null,
+   "model": "strong",
+   "local": null,
+   "demand": [
+    "물음"
+   ],
+   "pressure": [],
+   "line": "잠깐 이야기만 들어주시면 되는데, 그렇게 도망치실 필요까지 있으세요?"
+  },
+  {
+   "id": "scene-33",
+   "group": "B-따돌리기",
+   "authorLabel": null,
+   "model": "strong",
+   "local": null,
+   "demand": [],
+   "pressure": [],
+   "line": "꽤 빠르시네요. 근데 저도 꽤 빠르거든요."
+  },
+  {
+   "id": "scene-34",
+   "group": "B-따돌리기",
+   "authorLabel": null,
+   "model": "strong",
+   "local": "chance",
+   "demand": [
+    "물음"
+   ],
+   "pressure": [
+    "양자택일"
+   ],
+   "line": "내려오시겠어요, 아니면 제가 올릴까요?"
+  },
+  {
+   "id": "scene-35",
+   "group": "B-따돌리기",
+   "authorLabel": null,
+   "model": "strong",
+   "local": null,
+   "demand": [
+    "물음"
+   ],
+   "pressure": [],
+   "line": "무소속 마스터 씨, 맞죠? 좀 얘기 좀 할 수 있을까요?"
+  },
+  {
+   "id": "scene-36",
+   "group": "B-따돌리기",
+   "authorLabel": null,
+   "model": "strong",
+   "local": null,
+   "demand": [
+    "물음"
+   ],
+   "pressure": [],
+   "line": "몬스터급 빌런의 출현 경보. 하지만 경보 발동 후에도 초인급 빌런은 여전히 건재하다. 오늘의 마스터는 자신이 살아남기 위해 무엇을 해야 하는가?"
+  },
+  {
+   "id": "scene-37",
+   "group": "B-따돌리기",
+   "authorLabel": null,
+   "model": "strong",
+   "local": null,
+   "demand": [
+    "물음"
+   ],
+   "pressure": [],
+   "line": "도망치면 좀 귀찮아지는데. 순순히 얘기 좀 들려줄래?"
+  },
+  {
+   "id": "scene-38",
+   "group": "B-따돌리기",
+   "authorLabel": null,
+   "model": "strong",
+   "local": null,
+   "demand": [
+    "물음"
+   ],
+   "pressure": [],
+   "line": "도망치려는 거야? 재밌네."
+  },
+  {
+   "id": "scene-39",
+   "group": "B-따돌리기",
+   "authorLabel": null,
+   "model": "strong",
+   "local": null,
+   "demand": [],
+   "pressure": [],
+   "line": "도망은 비추야. 내가 좀 싫어하는 거거든."
+  },
+  {
+   "id": "scene-40",
+   "group": "B-따돌리기",
+   "authorLabel": null,
+   "model": "strong",
+   "local": null,
+   "demand": [
+    "-지 마"
+   ],
+   "pressure": [],
+   "line": "도망치지 마세요. 얘기 좀 합시다."
+  },
+  {
+   "id": "scene-41",
+   "group": "B-따돌리기",
+   "authorLabel": null,
+   "model": "strong",
+   "local": null,
+   "demand": [],
+   "pressure": [],
+   "line": "한번 얘기 좀 하자, 무소속 최강."
+  },
+  {
+   "id": "scene-42",
+   "group": "B-따돌리기",
+   "authorLabel": null,
+   "model": "strong",
+   "local": "clash",
+   "demand": [
+    "물음"
+   ],
+   "pressure": [
+    "해명 요구"
+   ],
+   "line": "역시 빠르시네요. 근데 마스터님, 설마 제가 경로 하나 안 막아놓고 왔을까요?"
+  },
+  {
+   "id": "scene-43",
+   "group": "B-따돌리기",
+   "authorLabel": null,
+   "model": "strong",
+   "local": null,
+   "demand": [],
+   "pressure": [],
+   "line": "담장 너머 골목은 막다른 길이었다. 양쪽 벽이 팔을 뻗으면 닿을 만큼 좁게 솟아 있고, 뒤에는 한세린이 길을 막고 서 있었다. 완벽한 포위."
+  },
+  {
+   "id": "scene-44",
+   "group": "B-따돌리기",
+   "authorLabel": null,
+   "model": "strong",
+   "local": null,
+   "demand": [
+    "물음"
+   ],
+   "pressure": [],
+   "line": "도망치는 건 좀 비겁하지 않아?"
+  },
+  {
+   "id": "scene-45",
+   "group": "B-따돌리기",
+   "authorLabel": null,
+   "model": "strong",
+   "local": null,
+   "demand": [
+    "물음"
+   ],
+   "pressure": [],
+   "line": "잠깐 이야기만 들을 수 있을까요?"
+  },
+  {
+   "id": "scene-46",
+   "group": "B-따돌리기",
+   "authorLabel": null,
+   "model": "strong",
+   "local": null,
+   "demand": [
+    "물음"
+   ],
+   "pressure": [],
+   "line": "도망치면 더 흥미로워지는 거 알지?"
+  },
+  {
+   "id": "scene-47",
+   "group": "B-따돌리기",
+   "authorLabel": null,
+   "model": "strong",
+   "local": null,
+   "demand": [
+    "물음"
+   ],
+   "pressure": [],
+   "line": "무소속 능력자 마스터 씨, 맞으시죠?"
+  },
+  {
+   "id": "scene-48",
+   "group": "B-따돌리기",
+   "authorLabel": null,
+   "model": "strong",
+   "local": null,
+   "demand": [],
+   "pressure": [],
+   "line": "무소속 능력자 마스터. 당신을 히어로 협회에서 공식적으로 스카우트하고 싶다는 이야기를 하러 왔는데, 이렇게 피하면 곤란하죠."
+  },
+  {
+   "id": "scene-49",
+   "group": "B-따돌리기",
+   "authorLabel": null,
+   "model": "strong",
+   "local": null,
+   "demand": [],
+   "pressure": [],
+   "line": "한세린. 히어로 협회장입니다. 당신을 스카우트하러 왔어요."
+  },
+  {
+   "id": "scene-50",
+   "group": "A-피규어",
+   "authorLabel": null,
+   "model": null,
+   "local": null,
+   "demand": [
+    "물음"
+   ],
+   "pressure": [],
+   "line": "근데 만약에, 진짜 만약에 말이야. 니가 그거 깨고 나서 배상할 수 있어?"
+  },
+  {
+   "id": "scene-51",
+   "group": "A-피규어",
+   "authorLabel": null,
+   "model": null,
+   "local": null,
+   "demand": [],
+   "pressure": [
+    "해명 요구"
+   ],
+   "line": "안 돼. 절대 안 빌려줘."
+  },
+  {
+   "id": "scene-52",
+   "group": "A-피규어",
+   "authorLabel": null,
+   "model": null,
+   "local": null,
+   "demand": [
+    "물음"
+   ],
+   "pressure": [],
+   "line": "근데 조건 있어. 만진 다음에 손 꼭 씻고, 혹시 기스 하나라도 나 있으면 그때는 네가 똑같은 거 새로 사줘야 돼. 알겠지?"
+  },
+  {
+   "id": "scene-53",
+   "group": "A-피규어",
+   "authorLabel": null,
+   "model": null,
+   "local": null,
+   "demand": [],
+   "pressure": [],
+   "line": "차라리 내 간을 꺼내 가라고 해, 그게 더 쉽겠다."
+  },
+  {
+   "id": "scene-54",
+   "group": "A-피규어",
+   "authorLabel": null,
+   "model": null,
+   "local": null,
+   "demand": [],
+   "pressure": [],
+   "line": "다른 거 빌려달라고 해. 그건 안 돼."
+  },
+  {
+   "id": "scene-55",
+   "group": "A-피규어",
+   "authorLabel": null,
+   "model": null,
+   "local": null,
+   "demand": [
+    "-든가"
+   ],
+   "pressure": [],
+   "line": "아 맞다, 나 오늘 과 선배랑 술 약속 있거든. 니가 저녁은 알아서 해 먹어. 라면 끓여 먹든가."
+  },
+  {
+   "id": "old-1",
+   "group": "심다은",
+   "authorLabel": "N",
+   "model": null,
+   "local": null,
+   "demand": [],
+   "pressure": [],
+   "line": "을왕리해변이요~"
+  },
+  {
+   "id": "old-2",
+   "group": "심다은",
+   "authorLabel": "N",
+   "model": null,
+   "local": null,
+   "demand": [
+    "물음"
+   ],
+   "pressure": [],
+   "line": "야, 여기 횟집 리뷰 좋은데. 광어 좋아? 우럭은?"
+  },
+  {
+   "id": "old-3",
+   "group": "심다은",
+   "authorLabel": "N",
+   "model": null,
+   "local": null,
+   "demand": [],
+   "pressure": [],
+   "line": "아 나 알레르기 있나. 요즘 환절기라서..."
+  },
+  {
+   "id": "old-4",
+   "group": "심다은",
+   "authorLabel": "Y",
+   "model": "strong",
+   "local": "chance",
+   "demand": [
+    "말해"
+   ],
+   "pressure": [
+    "양자택일",
+    "시한"
+   ],
+   "line": "솔직하게 말해. 지금."
+  },
+  {
+   "id": "old-5",
+   "group": "심다은",
+   "authorLabel": "Y",
+   "model": "strong",
+   "local": "chance",
+   "demand": [
+    "말해"
+   ],
+   "pressure": [
+    "시한"
+   ],
+   "line": "바다에서 할 말, 지금 당장 말해. 돈 받았으니까. 그리고 그거 돈 관련이면 너 진짜 죽는다."
+  },
+  {
+   "id": "old-6",
+   "group": "심다은",
+   "authorLabel": "Y",
+   "model": "strong",
+   "local": "clash",
+   "demand": [
+    "말해",
+    "-해 봐"
+   ],
+   "pressure": [
+    "시한",
+    "해명 요구"
+   ],
+   "line": "100만 원은 못 보내. 이유가 뭔데. 말해봐."
+  },
+  {
+   "id": "old-7",
+   "group": "심다은",
+   "authorLabel": "Y",
+   "model": "strong",
+   "local": "clash",
+   "demand": [
+    "물음"
+   ],
+   "pressure": [
+    "해명 요구"
+   ],
+   "line": "재원아, 설마 너... 이거 계획한 거지?"
+  },
+  {
+   "id": "old-8",
+   "group": "심다은",
+   "authorLabel": "Y",
+   "model": null,
+   "local": null,
+   "demand": [],
+   "pressure": [],
+   "line": "아니, 정리를 해봐. 반지 사주고, 끼워주고, 바다에 할 말 있다고 하고... 이거 완전..."
+  },
+  {
+   "id": "old-9",
+   "group": "심다은",
+   "authorLabel": "Y",
+   "model": "strong",
+   "local": null,
+   "demand": [],
+   "pressure": [],
+   "line": "그거에 따라 내 대답이 달라지거든."
+  },
+  {
+   "id": "old-10",
+   "group": "심다은",
+   "authorLabel": "Y",
+   "model": "weak",
+   "local": "clash",
+   "demand": [
+    "물음"
+   ],
+   "pressure": [
+    "해명 요구"
+   ],
+   "line": "너, 그거 여자친구한테나 사주는 급으로 비싼 거 아니지?"
+  },
+  {
+   "id": "old-11",
+   "group": "심다은",
+   "authorLabel": "N",
+   "model": null,
+   "local": null,
+   "demand": [],
+   "pressure": [],
+   "line": "나 방금 너 사기꾼으로 몰았잖아..."
+  },
+  {
+   "id": "old-12",
+   "group": "심다은",
+   "authorLabel": "Y",
+   "model": "strong",
+   "local": "clash",
+   "demand": [
+    "말해"
+   ],
+   "pressure": [
+    "시한",
+    "불이익"
+   ],
+   "line": "바다에서 할 말이 뭔지 지금 말해. 안 그러면 진짜 택시 세우고 나 내린다."
+  },
+  {
+   "id": "old-13",
+   "group": "심다은",
+   "authorLabel": "Y",
+   "model": "strong",
+   "local": "clash",
+   "demand": [
+    "물음"
+   ],
+   "pressure": [
+    "불이익"
+   ],
+   "line": "택시 세워달라고 할까? 나 여기서 내릴 수도 있어."
+  },
+  {
+   "id": "live-1",
+   "group": "심다은",
+   "authorLabel": "N",
+   "model": null,
+   "local": null,
+   "demand": [],
+   "pressure": [],
+   "line": "...너 진짜, 미친놈이야."
+  },
+  {
+   "id": "live-2",
+   "group": "심다은",
+   "authorLabel": "B",
+   "model": "weak",
+   "local": "chance",
+   "demand": [
+    "물음"
+   ],
+   "pressure": [
+    "대답 추궁"
+   ],
+   "line": "너 방금 한 말... 대답 안 한 거 알지?"
+  },
+  {
+   "id": "live-3",
+   "group": "심다은",
+   "authorLabel": "N",
+   "model": null,
+   "local": null,
+   "demand": [],
+   "pressure": [],
+   "line": "바다 가서 들을게. 아직 도착해서 아니야."
+  },
+  {
+   "id": "live-4",
+   "group": "심다은",
+   "authorLabel": "N",
+   "model": null,
+   "local": null,
+   "demand": [
+    "물음"
+   ],
+   "pressure": [],
+   "line": "너는 왜 이렇게 태연해?"
+  },
+  {
+   "id": "live-5",
+   "group": "심다은",
+   "authorLabel": "N",
+   "model": null,
+   "local": null,
+   "demand": [],
+   "pressure": [],
+   "line": "도착했습니다~"
+  },
+  {
+   "id": "live-6",
+   "group": "심다은",
+   "authorLabel": "N",
+   "model": null,
+   "local": null,
+   "demand": [],
+   "pressure": [],
+   "line": "밥 먹자. 배고파."
+  },
+  {
+   "id": "live-7",
+   "group": "심다은",
+   "authorLabel": "N",
+   "model": null,
+   "local": null,
+   "demand": [
+    "물음"
+   ],
+   "pressure": [],
+   "line": "아, 너 술 마셔도 돼? 내일 수업 없잖아?"
+  },
+  {
+   "id": "live-8",
+   "group": "심다은",
+   "authorLabel": "Y",
+   "model": "weak",
+   "local": "chance",
+   "demand": [
+    "물음"
+   ],
+   "pressure": [
+    "양자택일"
+   ],
+   "line": "너 나 좋아한 거, 오늘 갑자기 든 생각이야? 아니면 원래 그랬어?"
+  },
+  {
+   "id": "live-9",
+   "group": "심다은",
+   "authorLabel": "B",
+   "model": "weak",
+   "local": null,
+   "demand": [
+    "물음"
+   ],
+   "pressure": [],
+   "line": "나 츄리닝에 머리 헝클어지고, 과자 부스러기 묻히고 그랬을 때도 좋아한 거야?"
+  },
+  {
+   "id": "live-10",
+   "group": "심다은",
+   "authorLabel": "Y",
+   "model": "strong",
+   "local": "clash",
+   "demand": [
+    "명령"
+   ],
+   "pressure": [
+    "시한",
+    "불이익"
+   ],
+   "line": "나 지금 기분 되게 복잡해. 너 고백할 거면 끝까지 하든가, 장난이면 지금 그만둬."
+  },
+  {
+   "id": "live-11",
+   "group": "심다은",
+   "authorLabel": "B",
+   "model": "strong",
+   "local": "chance",
+   "demand": [
+    "말해"
+   ],
+   "pressure": [
+    "시한"
+   ],
+   "line": "빨리 말해. 바다에서 할 얘기. 기다리는 게 더 힘들어."
+  },
+  {
+   "id": "live-12",
+   "group": "심다은",
+   "authorLabel": "B",
+   "model": null,
+   "local": null,
+   "demand": [
+    "물음"
+   ],
+   "pressure": [],
+   "line": "나 지금 너한테 되게 서운해지려고 하거든?"
+  },
+  {
+   "id": "live-13",
+   "group": "심다은",
+   "authorLabel": "Y",
+   "model": "strong",
+   "local": "chance",
+   "demand": [
+    "물음",
+    "말해",
+    "둘 중"
+   ],
+   "pressure": [
+    "양자택일",
+    "시한"
+   ],
+   "line": "너 나 가지고 노는 거야, 아니면 진짜 좋아하는 거야? 둘 중 하나만 대답해. 지금."
+  },
+  {
+   "id": "live-14",
+   "group": "심다은",
+   "authorLabel": "N",
+   "model": null,
+   "local": null,
+   "demand": [],
+   "pressure": [],
+   "line": "나 지금 너한테 솔직하게 말할게."
+  },
+  {
+   "id": "live-15",
+   "group": "심다은",
+   "authorLabel": "B",
+   "model": "strong",
+   "local": "clash",
+   "demand": [
+    "물음"
+   ],
+   "pressure": [
+    "해명 요구"
+   ],
+   "line": "...나 진짜 서운해. 너 나한테 왜 이래?"
+  },
+  {
+   "id": "live-16",
+   "group": "심다은",
+   "authorLabel": "Y",
+   "model": null,
+   "local": null,
+   "demand": [],
+   "pressure": [
+    "해명 요구",
+    "시한"
+   ],
+   "line": "나 지금 대답해줄 수 있었는데, 네가 자꾸 이러니까 나도 모르겠다고."
+  },
+  {
+   "id": "live-17",
+   "group": "심다은",
+   "authorLabel": "Y",
+   "model": "strong",
+   "local": "chance",
+   "demand": [
+    "물음"
+   ],
+   "pressure": [
+    "양자택일"
+   ],
+   "line": "너 지금 나랑 사귀는 거야, 아닌 거야?"
+  }
+ ]
+}

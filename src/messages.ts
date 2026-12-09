@@ -61,6 +61,7 @@ export interface StageReady {
 
 /**
  * encounter-judge의 답. 묻지 못한 이유는 팝업에 보여 주려고 함께 돌려줍니다.
- * off: 꺼져 있거나 키가 없음 · key: 키가 거절됨 · timeout: 늦음 · error: 그 밖의 실패
+ * off: 인카운터가 꺼져 있음 · nokey: 판단 모델의 키가 없음 · key: 키가 거절됨 · timeout: 늦음 · error: 그 밖의 실패
+ * 프레임은 ok가 아니면 기본 규칙(core/encounter-local.ts)으로 판단합니다.
  */
-export type JudgeReply = { ok: true; scores: JudgeScores } | { ok: false; reason: 'off' | 'key' | 'timeout' | 'error' };
+export type JudgeReply = { ok: true; scores: JudgeScores } | { ok: false; reason: 'off' | 'nokey' | 'key' | 'timeout' | 'error' };

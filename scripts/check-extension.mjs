@@ -123,24 +123,35 @@ try {
   await popup.locator('#toggle[aria-checked="true"]').waitFor({ timeout: 3000 }).catch(() => {});
   check((await popup.locator('#rules li').count()) === 6, '팝업에 규칙 여섯 줄이 보여요');
   check((await popup.locator('#stage-toggle[aria-checked="true"]').count()) === 1, '팝업에 여백의 주사위 판만 접는 스위치가 있어요');
-  // 인카운터는 기본이 꺼짐입니다. 켜야 키를 넣는 칸이 보이고, 넣은 키는 저장소에만 남습니다.
-  check((await popup.locator('#encounter-toggle[aria-checked="false"]').count()) === 1, '팝업의 인카운터 스위치는 기본이 꺼짐이에요');
-  check(await popup.locator('#encounter-key-row').isHidden(), '꺼져 있으면 키를 넣는 칸이 보이지 않아요');
-  await popup.locator('#encounter-toggle').click();
-  check(/키를 넣으면/.test((await popup.locator('#encounter-state').textContent()) ?? ''), '켜면 키를 넣으라고 알려 줘요', await popup.locator('#encounter-state').textContent());
+  // 인카운터는 처음에 켜져 있고, 키는 선택입니다. 키가 없으면 이 기기 안의 기본 규칙으로 판단해 작게만 알립니다.
+  const encounterText = async () => (await popup.locator('#encounter-state').textContent()) ?? '';
+  check((await popup.locator('#encounter-toggle[aria-checked="true"]').count()) === 1, '팝업의 인카운터 스위치는 처음에 켜져 있어요');
+  check(await popup.locator('#encounter-key-row').isVisible(), '켜져 있으면 키(선택)를 넣는 칸이 보여요');
+  check(/기본 규칙/.test(await encounterText()) && /바깥으로 보내지 않아요/.test(await encounterText()), '키가 없으면 기기 안에서 판단하고 바깥으로 보내지 않는다고 알려 줘요', await encounterText());
+  const keyHint = (await popup.locator('#encounter-key-hint').textContent()) ?? '';
+  check(/더 정확하게/.test(keyHint) && /작게만/.test(keyHint), '키 칸 아래에 키가 있을 때와 없을 때의 차이를 알려 줘요', keyHint);
+  await worker.evaluate(() => chrome.storage.local.set({ 'encounter-status': { at: Date.now(), by: 'local', verdict: 'clash', level: 'weak' } }));
+  await popup.locator('#encounter-last').waitFor({ state: 'visible', timeout: 2000 }).catch(() => {});
+  const lastLine = (await popup.locator('#encounter-last').textContent()) ?? '';
+  check(/마지막 판단\(기본 규칙\)/.test(lastLine) && /대립으로 봤어요\(작게 알림\)/.test(lastLine), '마지막 판단 줄에 누가 판단했는지 보여요', lastLine);
   await popup.locator('#encounter-key').fill('popup-test-key');
   await popup.waitForTimeout(200);
   const encounterSettings = await worker.evaluate(() => chrome.storage.local.get(['encounter-enabled', 'encounter-key']));
-  check(encounterSettings['encounter-enabled'] === true && encounterSettings['encounter-key'] === 'popup-test-key', '스위치와 키가 저장돼요');
-  check(/켜져 있어요/.test((await popup.locator('#encounter-state').textContent()) ?? ''), '키를 넣으면 켜졌다고 알려 줘요');
+  check(encounterSettings['encounter-enabled'] === undefined && encounterSettings['encounter-key'] === 'popup-test-key', '키는 저장하고, 스위치의 처음 값은 저장하지 않아요', JSON.stringify(encounterSettings));
+  check(/판단 모델\(jev\)에 보내/.test(await encounterText()), '키를 넣으면 판단 모델에 묻는다고 알려 줘요', await encounterText());
   await popup.screenshot({ path: 'artifacts/popup-encounter.png' });
   await popup.locator('#encounter-toggle').click();
+  await popup.waitForTimeout(200);
+  check((await worker.evaluate(() => chrome.storage.local.get('encounter-enabled')))['encounter-enabled'] === false, '끄면 꺼짐을 저장해요');
+  check((await popup.locator('#encounter-key-row').isHidden()) && /꺼져 있어요/.test(await encounterText()), '끄면 키 칸을 숨기고 꺼졌다고 알려 줘요');
   await popup.locator('#encounter-key').evaluate((input) => {
     input.value = '';
     input.dispatchEvent(new Event('input', { bubbles: true }));
   });
   await popup.waitForTimeout(200);
   await popup.screenshot({ path: 'artifacts/popup.png' });
+  // 뒤의 확인은 설치한 그대로의 상태(켜짐, 키 없음)에서 시작합니다.
+  await worker.evaluate(() => chrome.storage.local.remove(['encounter-enabled', 'encounter-status']));
 
   // 굴릴 때의 장면: 내 그림과 전체 화면은 어디서나, 테마는 제타 대화방이 활성 탭일 때만 고릅니다.
   // 팝업을 탭으로 열었으므로 지금 활성 탭은 팝업 자신이고, 테마 줄은 비활성이어야 합니다.
@@ -446,16 +457,17 @@ try {
   await worker.evaluate(() => chrome.storage.local.remove(['stage-full', 'theme:wide-room']));
   await wide.waitForTimeout(300);
 
-  // ── 인카운터: 켜고 키를 넣으면 도착한 답변 하나를 판단 모델에 묻고, 승부처면 등장 연출과 함께 판에 알립니다 ──
+  // ── 인카운터: 처음에는 켜져 있되 키가 없어 기기 안에서만 판단합니다. 키를 넣으면 도착한 답변 하나를 판단 모델에 묻고, 승부처면 등장 연출과 함께 판에 알립니다 ──
   const encounterOf = async (room) => (await worker.evaluate((key) => chrome.storage.local.get(key), 'enc:' + room))['enc:' + room];
   // 가짜 제타는 보낸 지 0.5초 뒤에 답변을 쓰기 시작해 0.6초 뒤에 저장합니다. 그 뒤 0.6초 그대로면 묻습니다.
   await wide.waitForTimeout(1900);
-  check(jevCalls.length === 0, '인카운터가 꺼져 있으면 바깥으로 아무것도 보내지 않아요');
-  await worker.evaluate(() => chrome.storage.local.set({ 'encounter-enabled': true }));
+  check(jevCalls.length === 0, '설치한 그대로(켜짐, 키 없음)에서는 바깥으로 아무것도 보내지 않아요');
   await wideText.fill('말을 건다');
   await wideFrame.locator('[data-testid="chat-send-button"]').click();
   await wide.waitForTimeout(2400);
-  check(jevCalls.length === 0, '켜도 키가 없으면 보내지 않아요');
+  check(jevCalls.length === 0, '키가 없으면 답변을 더 받아도 보내지 않아요');
+  const localStatus = (await worker.evaluate(() => chrome.storage.local.get('encounter-status')))['encounter-status'];
+  check(localStatus?.by === 'local' && localStatus?.verdict === 'none', '키가 없으면 프레임 안의 기본 규칙이 판단해요', JSON.stringify(localStatus));
   await worker.evaluate(() => chrome.storage.local.set({ 'encounter-key': 'test-key' }));
   await wideText.fill('택시에서 내리자고 한다');
   await wideFrame.locator('[data-testid="chat-send-button"]').click();

@@ -1,8 +1,9 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { emptyEncounter, type EncounterState, type JudgeScores } from '../src/core/encounter';
+import { emptyEncounter, type EncounterState, type EncounterStatus, type JudgeScores } from '../src/core/encounter';
 import { VERDICT_FAIL } from '../src/core/dice-table';
-import { EncounterWatch, SETTLE_MS, readTail } from '../src/frame/encounter-watch';
+import { EncounterWatch, SETTLE_MS, judgeTurn, readTail, readTurnLines } from '../src/frame/encounter-watch';
+import type { JudgeReply } from '../src/messages';
 import { isUserMessage } from '../src/zeta/selectors';
 import { loadSnapshot } from './dom-fixture';
 
@@ -36,25 +37,36 @@ const tailKey = () => {
 const CLASH: JudgeScores = { closed: 0.05, demand: 0.95, force: 0.9, account: 0.8, sanction: 0.2, stakes: 0.7, inner: 0.9, threat: 0.1, danger: 0.05 };
 const CALM: JudgeScores = { closed: 0.4, demand: 0.2, force: 0.1, account: 0.1, sanction: 0.05, stakes: 0.3, inner: 0.3, threat: 0.05, danger: 0.03 };
 
-function setup(options: { scores?: JudgeScores | null; stored?: EncounterState } = {}) {
+function setup(options: { scores?: JudgeScores; reply?: JudgeReply; stored?: EncounterState } = {}) {
   const store = new Map<string, unknown>();
   if (options.stored) store.set('room-1', options.stored);
   let quiet = true;
   const asked: string[] = [];
+  const reports: EncounterStatus[] = [];
   const changed = vi.fn();
+  let reply: JudgeReply = options.reply ?? { ok: true, scores: options.scores ?? CLASH };
   const watch = new EncounterWatch({
     doc: document,
     judge: async (text) => {
       asked.push(text);
-      return options.scores === undefined ? CLASH : options.scores;
+      return reply;
     },
     quiet: () => quiet,
     changed,
     load: async (roomId) => store.get(roomId),
     save: async (roomId, state) => void store.set(roomId, JSON.parse(JSON.stringify(state))),
+    report: (status) => void reports.push(status),
     now: () => 5000,
   });
-  return { watch, asked, changed, saved: () => store.get('room-1') as EncounterState | undefined, setQuiet: (v: boolean) => (quiet = v) };
+  return {
+    watch,
+    asked,
+    changed,
+    reports,
+    saved: () => store.get('room-1') as EncounterState | undefined,
+    setQuiet: (v: boolean) => (quiet = v),
+    setReply: (next: JudgeReply) => (reply = next),
+  };
 }
 
 /** 켜고 방에 들어갑니다. */
@@ -247,10 +259,11 @@ describe('답변이 도착했을 때', () => {
     expect(asked).toEqual([]);
   });
 
-  it('승부처가 아니거나 답을 얻지 못하면 띄우지 않아요', async () => {
-    for (const scores of [CALM, null]) {
+  it('승부처가 아니거나, 답을 얻지 못해도 기본 규칙에 걸리지 않으면 띄우지 않아요', async () => {
+    const replies: JudgeReply[] = [{ ok: true, scores: CALM }, { ok: false, reason: 'error' }];
+    for (const reply of replies) {
       document.body.innerHTML = PAGE;
-      const { watch, asked } = setup({ scores });
+      const { watch, asked } = setup({ reply });
       await enter(watch);
       add(userItem(12, '저녁 뭐 먹을래'));
       await replyArrives(watch, 13, '하품을 한다.', '치킨 어때.');
@@ -260,10 +273,10 @@ describe('답변이 도착했을 때', () => {
   });
 
   it('답을 기다리는 사이에 유저가 쓰기 시작하면 띄우지 않아요', async () => {
-    let release: (scores: JudgeScores) => void = () => {};
+    let release: (reply: JudgeReply) => void = () => {};
     const watch = new EncounterWatch({
       doc: document,
-      judge: () => new Promise<JudgeScores>((resolve) => (release = resolve)),
+      judge: () => new Promise<JudgeReply>((resolve) => (release = resolve)),
       quiet: () => quiet,
       changed: () => {},
       load: async () => undefined,
@@ -274,9 +287,110 @@ describe('답변이 도착했을 때', () => {
     add(userItem(12, '문을 연다'));
     await replyArrives(watch, 13, '문 너머는 캄캄했다.', '거기 누구야.');
     quiet = false;
-    release(CLASH);
+    release({ ok: true, scores: CLASH });
     await vi.advanceTimersByTimeAsync(10);
     expect(watch.current()).toBeNull();
+  });
+});
+
+describe('판단 경로: 키가 없으면 기본 규칙, 있으면 판단 모델', () => {
+  const NO_KEY: JudgeReply = { ok: false, reason: 'nokey' };
+  /** 시한과 양자택일로 몰아붙이는 대사 */
+  const PRESSING = '너 나 가지고 노는 거야, 아니면 진짜 좋아하는 거야? 둘 중 하나만 대답해. 지금.';
+
+  it('키가 없으면 이 기기 안의 기본 규칙으로 판단하고, 몰아붙이는 답변에 작게 알려요', async () => {
+    const { watch, asked, reports } = setup({ reply: NO_KEY });
+    await enter(watch);
+    add(userItem(12, '말을 돌린다'));
+    await replyArrives(watch, 13, '다은이 잔을 내려놓는다.', PRESSING);
+    expect(asked).toHaveLength(1);
+    expect(watch.current()).toMatchObject({ kind: 'chance', level: 'weak', fx: false });
+    expect(reports).toEqual([{ at: 5000, by: 'local', verdict: 'chance', level: 'weak' }]);
+  });
+
+  it('키가 없어도 가벼운 물음에는 띄우지 않아요', async () => {
+    const { watch, reports } = setup({ reply: NO_KEY });
+    await enter(watch);
+    add(userItem(12, '저녁 뭐 먹을래'));
+    await replyArrives(watch, 13, '메뉴판을 집어 든다.', '광어 좋아? 우럭은?');
+    expect(watch.current()).toBeNull();
+    expect(reports).toEqual([{ at: 5000, by: 'local', verdict: 'none' }]);
+  });
+
+  it('기본 규칙은 서술에 든 말은 보지 않아요', async () => {
+    const { watch } = setup({ reply: NO_KEY });
+    await enter(watch);
+    add(userItem(12, '창밖을 본다'));
+    // 기울여 쓴 서술(em) 안의 말은 대사가 아닙니다.
+    await replyArrives(watch, 13, '"둘 중 하나만 대답해. 지금." 그런 말이 떠올랐지만 다은은 입을 다물었다.', '...바다 보러 가자.');
+    expect(watch.current()).toBeNull();
+  });
+
+  it('키가 있으면 판단 모델의 답을 따르고, 승부처가 아니라고 하면 기본 규칙으로 다시 보지 않아요', async () => {
+    const { watch, reports, setReply } = setup({ scores: CLASH });
+    await enter(watch);
+    add(userItem(12, '말을 돌린다'));
+    await replyArrives(watch, 13, '다은이 잔을 내려놓는다.', PRESSING);
+    expect(watch.current()).toMatchObject({ kind: 'clash', level: 'strong', fx: true });
+    expect(reports.at(-1)).toEqual({ at: 5000, by: 'model', verdict: 'clash', level: 'strong' });
+
+    setReply({ ok: true, scores: CALM });
+    add(userItem(14, '또 말을 돌린다'));
+    await replyArrives(watch, 15, '다은이 잔을 내려놓는다.', PRESSING + ' 진짜로.');
+    expect(watch.current()).toBeNull();
+    expect(reports.at(-1)).toEqual({ at: 5000, by: 'model', verdict: 'none' });
+  });
+
+  it('판단 모델이 늦거나 실패하면 그 턴은 기본 규칙이 대신하고, 그 까닭을 적어 둬요', async () => {
+    const { watch, reports } = setup({ reply: { ok: false, reason: 'timeout' } });
+    await enter(watch);
+    add(userItem(12, '모른 척한다'));
+    await replyArrives(watch, 13, '다은이 젓가락을 탁 내려놓는다.', '...나 진짜 서운해. 너 나한테 왜 이래?');
+    expect(watch.current()).toMatchObject({ kind: 'clash', level: 'weak', fx: false });
+    expect(reports).toEqual([{ at: 5000, by: 'local', verdict: 'clash', level: 'weak', modelError: 'timeout' }]);
+  });
+
+  it('기본 규칙은 연달아 두 턴 알리지 않고, 굴리면 다시 알려요', async () => {
+    const { watch, reports, saved } = setup({ reply: NO_KEY });
+    await enter(watch);
+    add(userItem(12, '말을 돌린다'));
+    await replyArrives(watch, 13, '다은이 잔을 내려놓는다.', PRESSING);
+    expect(watch.current()).not.toBeNull();
+
+    add(userItem(14, '또 말을 돌린다'));
+    watch.userSent('또 말을 돌린다');
+    await replyArrives(watch, 15, '다은이 잔을 내려놓는다.', '빨리 말해. 기다리는 게 더 힘들어.');
+    expect(watch.current()).toBeNull();
+    expect(reports.at(-1)).toMatchObject({ by: 'local', verdict: 'chance', held: true });
+    expect(saved()?.recentLocal).toEqual([true, false]);
+
+    // 그다음 턴은 다시 알립니다.
+    add(userItem(16, '대답하지 않는다'));
+    await replyArrives(watch, 17, '다은이 잔을 내려놓는다.', PRESSING);
+    expect(watch.current()).toMatchObject({ level: 'weak' });
+
+    // 굴리면 기록을 지우므로 바로 다음 턴에도 알립니다.
+    watch.rolled();
+    expect(saved()?.recentLocal).toEqual([false, false, false]);
+    add(userItem(18, '고백한다 ' + VERDICT_FAIL));
+    await replyArrives(watch, 19, '다은이 숨을 고른다.', '그래서 할 거야, 말 거야? 지금 정해.');
+    expect(watch.current()).toMatchObject({ kind: 'chance', level: 'weak' });
+  });
+
+  it('judgeTurn: 판단 모델의 답이 있으면 그것을, 없으면 기본 규칙을 써요', () => {
+    const lines = [{ text: '다은이 잔을 내려놓는다.', narration: true }, { text: PRESSING, narration: false }];
+    expect(judgeTurn({ ok: true, scores: CALM }, lines)).toEqual({ judged: null, by: 'model' });
+    expect(judgeTurn({ ok: false, reason: 'nokey' }, lines)).toEqual({ judged: { kind: 'chance', level: 'weak' }, by: 'local' });
+    expect(judgeTurn({ ok: false, reason: 'key' }, lines)).toEqual({ judged: { kind: 'chance', level: 'weak' }, by: 'local', modelError: 'key' });
+  });
+
+  it('턴의 문단마다 서술인지 함께 읽어요', () => {
+    add(userItem(12, '문을 연다'));
+    add(replyItem(13, 'message-r13', '문 너머는 캄캄했다.', '거기 누구야.'));
+    expect(readTurnLines(document, '13')).toEqual([
+      { text: '문 너머는 캄캄했다.', narration: true },
+      { text: '거기 누구야.', narration: false },
+    ]);
   });
 });
 

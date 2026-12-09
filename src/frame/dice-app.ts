@@ -1,4 +1,5 @@
 import { answerById, cryptoRandomUint32, diceCount, pickFor, rollFace, type RandomUint32 } from '../core/dice';
+import { ENCOUNTER_STATUS_KEY } from '../core/encounter';
 import {
   attachMessageKey,
   confirmSent,
@@ -68,7 +69,7 @@ export class DiceApp {
   private readonly strip: ResultStrip;
   /** 바깥 페이지 여백의 주사위 판. 없으면 패널 안에서 굴립니다. */
   private stage: StageLink = NO_STAGE;
-  /** 팝업의 인카운터 스위치. 기본은 꺼짐입니다. */
+  /** 팝업의 인카운터 스위치. 저장소를 읽기 전에는 꺼 두고, 저장된 값이 없으면 켭니다(main.ts). */
   private encounterOn = false;
   /** 캐릭터의 답변이 승부처인지 물어보고 인카운터를 띄우는 곳 */
   private readonly encounter: EncounterWatch;
@@ -91,6 +92,7 @@ export class DiceApp {
       changed: () => this.onEncounterChanged(),
       load: (roomId) => loadValue(encounterKey(roomId)),
       save: (roomId, state) => saveValue(encounterKey(roomId), state),
+      report: (status) => void saveValue(ENCOUNTER_STATUS_KEY, status),
     });
     this.scene = new SceneWatch({
       doc,

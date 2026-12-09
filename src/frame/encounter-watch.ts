@@ -2,27 +2,46 @@ import {
   beginTurn,
   emptyEncounter,
   endEncounter,
+  localAllowed,
   normalizeEncounter,
   judgeReply,
   raiseEncounter,
   type ActiveEncounter,
+  type EncounterStatus,
   type EncounterState,
-  type JudgeScores,
+  type JudgeSource,
+  type Judgement,
+  type ModelError,
 } from '../core/encounter';
+import { judgeLocal, type ReplyLine } from '../core/encounter-local';
 import { findVerdicts } from '../core/verdict';
 import type { ExtMessage, JudgeReply } from '../messages';
-import { findSendButton, isSavedMessageKey, isUserMessage, listMessageItems, messageIndex, messageKey, messageText } from '../zeta/selectors';
+import {
+  findSendButton,
+  isSavedMessageKey,
+  isUserMessage,
+  listMessageItems,
+  messageIndex,
+  messageKey,
+  messageParagraphs,
+  messageText,
+} from '../zeta/selectors';
 
 /**
- * 캐릭터의 답변이 도착할 때마다 승부처인지 물어보고, 인카운터를 띄우거나 거두는 일을 맡습니다.
+ * 캐릭터의 답변이 도착할 때마다 승부처인지 판단하고, 인카운터를 띄우거나 거두는 일을 맡습니다.
  * 규칙은 core/encounter.ts에 있고, 여기서는 화면에서 답변을 읽고 그 결과를 저장소에 옮깁니다.
  *
- * 꺼져 있으면(기본값) 아무것도 읽지 않고 아무것도 보내지 않습니다.
- * 켜져 있어도 보내는 것은 방금 도착한 캐릭터의 답변 글 하나뿐입니다. 유저의 글과 지난 대화는 보내지 않습니다.
+ * 기본은 켜짐이고, 팝업에서 끄면 아무것도 읽지 않습니다.
+ * 판단은 먼저 백그라운드에 부탁합니다. 백그라운드는 유저가 판단 모델의 키를 넣었을 때만 방금 도착한 캐릭터의 답변 글 하나를
+ * 판단 모델에 보냅니다. 유저의 글과 지난 대화는 보내지 않습니다.
+ * 키가 없거나 판단 모델이 답하지 않으면, 이 프레임 안에서 기본 규칙(core/encounter-local.ts)으로 판단하고 작게만 알립니다.
+ * 기본 규칙은 바깥으로 아무것도 보내지 않습니다.
  */
 
-/** 팝업의 인카운터 스위치. 기본은 꺼짐입니다. */
+/** 팝업의 인카운터 스위치. 저장된 값이 없으면 켜짐입니다. 유저가 끈 적이 있을 때만 false가 저장되어 있습니다. */
 export const ENCOUNTER_ENABLED_KEY = 'encounter-enabled';
+/** 저장된 스위치 값을 읽습니다. false일 때만 꺼짐입니다. */
+export const encounterEnabled = (value: unknown): boolean => value !== false;
 export const encounterKey = (roomId: string) => 'enc:' + roomId;
 /** 답변이 다 나온 뒤 이만큼 그대로면 끝난 것으로 봅니다. 덜 나온 문장으로 묻지 않으려는 것입니다. */
 export const SETTLE_MS = 600;
@@ -83,6 +102,17 @@ export function readTail(doc: ParentNode): Tail {
 }
 
 /**
+ * 마지막 캐릭터 턴의 문단마다 글과 서술인지를 읽습니다. 기본 규칙이 대사만 골라 볼 때 씁니다.
+ * readTail은 화면이 바뀔 때마다 불리므로, 문단을 하나하나 살피는 이 일은 판단할 때만 따로 합니다.
+ */
+export function readTurnLines(doc: ParentNode, turnId: string): ReplyLine[] {
+  const items = listMessageItems(doc)
+    .filter((item) => messageIndex(item) >= Number(turnId))
+    .sort((a, b) => messageIndex(a) - messageIndex(b));
+  return items.flatMap(messageParagraphs);
+}
+
+/**
  * 답변을 받는 중인지 봅니다. 실제 제타에서 본 신호 둘을 씁니다(2026-12-09).
  *   - 받는 동안에는 전송 버튼이 비활성입니다. 다 받으면 입력창이 비어 있어도 다시 활성이 됩니다.
  *   - 받는 동안에는 방금 보낸 내 메시지의 data-key가 pending-...이고, 다 받으면 message-...로 바뀝니다.
@@ -106,15 +136,39 @@ function signature(index: number, text: string): string {
 
 export interface EncounterHost {
   doc: Document;
-  /** 판단 모델에 묻습니다. 답을 얻지 못했으면 null입니다. */
-  judge(text: string): Promise<JudgeScores | null>;
+  /** 백그라운드에 판단을 부탁합니다. 키가 없거나 답을 얻지 못했으면 그 까닭을 돌려줍니다. */
+  judge(text: string): Promise<JudgeReply>;
   /** 지금 권해도 되는지. 유저가 이미 쓰기 시작했거나 보내지 않은 판정이 있으면 방해하지 않습니다. */
   quiet(): boolean;
   /** 보여 줄 인카운터가 바뀌었습니다. 화면을 맞춰 주세요. */
   changed(): void;
   load(roomId: string): Promise<unknown>;
   save(roomId: string, state: EncounterState): Promise<void>;
+  /** 마지막 판단을 팝업이 볼 수 있게 적어 둡니다. 판단한 글은 넘기지 않습니다. */
+  report?(status: EncounterStatus): void;
   now?: () => number;
+}
+
+/** 한 턴의 판단 결과 */
+export interface TurnJudgement {
+  judged: Judgement | null;
+  by: JudgeSource;
+  /** 판단 모델이 답하지 않아 기본 규칙이 대신했으면 그 까닭 */
+  modelError?: ModelError;
+}
+
+/**
+ * 백그라운드의 답과 답변의 문단으로 이 턴을 판단합니다.
+ *   - 판단 모델이 답했으면 그 답을 따릅니다. 승부처가 아니라고 했으면 기본 규칙으로 다시 보지 않습니다.
+ *   - 키가 없으면(nokey, off) 기본 규칙으로 판단합니다.
+ *   - 키가 거절됐거나, 늦었거나, 실패했으면 그 턴은 기본 규칙이 대신합니다. 판단 모델을 쓰던 유저에게도 아무것도 뜨지 않는 것보다
+ *     작은 알림이 낫고, 기본 규칙은 작게만 알리므로 틀려도 대화를 크게 끊지 않습니다.
+ */
+export function judgeTurn(reply: JudgeReply, lines: readonly ReplyLine[]): TurnJudgement {
+  if (reply.ok) return { judged: judgeReply(reply.scores), by: 'model' };
+  const judged = judgeLocal(lines);
+  if (reply.reason === 'off' || reply.reason === 'nokey') return { judged, by: 'local' };
+  return { judged, by: 'local', modelError: reply.reason };
 }
 
 export class EncounterWatch {
@@ -262,16 +316,28 @@ export class EncounterWatch {
     if (!begun.ask || turn.text === '' || !this.host.quiet()) return;
 
     this.asking = turn.tailKey;
-    const scores = await this.host.judge(turn.text);
+    // 문단은 답을 기다리기 전에 읽어 둡니다. 기다리는 사이에 화면이 바뀔 수 있습니다.
+    const lines = readTurnLines(this.host.doc, turn.id);
+    const reply = await this.host.judge(turn.text);
     if (this.asking !== turn.tailKey || this.roomId !== roomId) return;
     this.asking = null;
-    const judged = scores ? judgeReply(scores) : null;
-    if (!judged || !this.enabled) return;
+    const { judged, by, modelError } = judgeTurn(reply, lines);
+    // 기본 규칙은 연달아 두 턴 알리지 않습니다(core/encounter.ts의 localAllowed).
+    const held = judged !== null && by === 'local' && !localAllowed(this.state);
+    const at = (this.host.now ?? Date.now)();
+    this.host.report?.({
+      at,
+      by,
+      verdict: judged?.kind ?? 'none',
+      ...(judged ? { level: judged.level } : {}),
+      ...(modelError ? { modelError } : {}),
+      ...(held ? { held } : {}),
+    });
+    if (!judged || held || !this.enabled) return;
     // 답을 기다리는 사이에 유저가 쓰기 시작했거나 답변이 바뀌었으면 띄우지 않습니다.
     const now = readTail(this.host.doc);
     if (now.kind !== 'character' || now.turn.tailKey !== turn.tailKey || !this.host.quiet()) return;
-    const at = (this.host.now ?? Date.now)();
-    this.state = raiseEncounter(this.state, { id: at.toString(36) + '-' + turn.id, ...judged, raisedAt: at });
+    this.state = raiseEncounter(this.state, { id: at.toString(36) + '-' + turn.id, ...judged, raisedAt: at, by });
     this.onScreen = this.state.active !== null;
     void this.save();
     this.host.changed();
@@ -301,13 +367,13 @@ export class EncounterWatch {
   }
 }
 
-/** 백그라운드에 판단을 부탁합니다. 키가 없거나, 늦거나, 실패하면 null입니다. */
-export async function askBackground(text: string): Promise<JudgeScores | null> {
+/** 백그라운드에 판단을 부탁합니다. 백그라운드에 닿지 못하면 실패(error)로 돌려줍니다. */
+export async function askBackground(text: string): Promise<JudgeReply> {
   try {
     const message: ExtMessage = { type: 'encounter-judge', text };
     const reply = (await chrome.runtime.sendMessage(message)) as JudgeReply | undefined;
-    return reply?.ok ? reply.scores : null;
+    return reply && typeof reply === 'object' && 'ok' in reply ? reply : { ok: false, reason: 'error' };
   } catch {
-    return null;
+    return { ok: false, reason: 'error' };
   }
 }
