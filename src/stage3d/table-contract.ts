@@ -7,6 +7,15 @@ import type { ThemeId } from '../core/theme';
  * main.ts가 이 타입들을 다시 내보내고, page는 그것만 봅니다. 판의 안쪽을 나눠도 이 파일은 바뀌지 않아야 합니다.
  */
 
+/** 판을 만들 때 고를 수 있는 것 */
+export interface TableOptions {
+  /**
+   * 판이 쓰는 난수(0 이상 1 미만). 굴림의 길, 내려놓을 자리, 누를 때와 새로 올라온 주사위의 회전에 씁니다.
+   * 없으면 부를 때마다 Math.random을 씁니다. 같은 씨앗의 난수를 넣으면 같은 굴림을 다시 그릴 수 있습니다.
+   */
+  random?: () => number;
+}
+
 export interface TableCallbacks {
   /** 판이나 벽에 닿을 때마다 불립니다. strength는 0~1입니다. */
   onBounce?(strength: number): void;

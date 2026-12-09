@@ -14,7 +14,7 @@ import {
 import { DEFAULT_SKIN } from './skins';
 import type { DieLook, SkinFile, TraySkin } from './skins';
 import type { DieSide } from '../contract/stage-dto';
-import type { TableCallbacks, TableMark, TableRoll, TableStage } from './table-contract';
+import type { TableCallbacks, TableMark, TableOptions, TableRoll, TableStage } from './table-contract';
 import { addLights, addTable, setLights } from './table-mesh';
 import {
   HOVER_HEIGHT,
@@ -68,12 +68,14 @@ const MARK_COLORS: Record<TableMark, number> = {
   curse: 0xe05268,
   off: DEFAULT_SKIN.inlayOff,
 };
-const between = (min: number, max: number) => min + Math.random() * (max - min);
 
 /** 판 위의 주사위 하나. 겉면(die-body.ts)과 움직임(die-pose.ts)을 함께 들고 있습니다. */
 type Die = DieBody & DieMotion;
 
-export function createTableStage(container: HTMLElement, callbacks: TableCallbacks = {}): TableStage {
+export function createTableStage(container: HTMLElement, callbacks: TableCallbacks = {}, options: TableOptions = {}): TableStage {
+  /** 판이 쓰는 난수. 넣지 않으면 부를 때마다 Math.random을 읽습니다(예전과 같은 순서로 씁니다). */
+  const random = options.random ?? (() => Math.random());
+  const between = (min: number, max: number) => min + random() * (max - min);
   /** 처음 모습은 기본 테마입니다. 주사위 재질은 setTheme이 바꿉니다. */
   const skin: TraySkin = DEFAULT_SKIN;
   let look: DieTheme = THEME_CONFIGS[skin.die];
@@ -340,7 +342,7 @@ export function createTableStage(container: HTMLElement, callbacks: TableCallbac
         die.beckonAt = null;
         die.mesh.position.copy(hoverSpot(i)).setY(model.restY * scale + HOVER_HEIGHT);
         die.velocity.set(0, 0, 0);
-        die.spin.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize().multiplyScalar(SPIN_IDLE);
+        die.spin.set(random() - 0.5, random() - 0.5, random() - 0.5).normalize().multiplyScalar(SPIN_IDLE);
         bodies.setDim(die, false);
         bodies.glow(die, die.face, 0);
         bodies.dull(die);
@@ -439,7 +441,7 @@ export function createTableStage(container: HTMLElement, callbacks: TableCallbac
         }
         die.pop = 1;
         die.spin
-          .set(Math.random() - 0.5, (Math.random() - 0.5) * 0.6, Math.random() - 0.5)
+          .set(random() - 0.5, (random() - 0.5) * 0.6, random() - 0.5)
           .normalize()
           .multiplyScalar(between(17, 22));
       }
@@ -467,7 +469,7 @@ export function createTableStage(container: HTMLElement, callbacks: TableCallbac
       return new Promise<void>((resolve) => {
         rolling = { roll, announced: false, resolve };
         active().forEach((die, i) => {
-          die.plan = planRoll(die, planPath(i, lineup), roll.faces[i] ?? die.face, shape, {
+          die.plan = planRoll(die, planPath(i, lineup, random), roll.faces[i] ?? die.face, shape, {
             now,
             duration: rollDuration(i, lineup),
             throwHeight: rig.throwHeight,
@@ -525,7 +527,7 @@ export function createTableStage(container: HTMLElement, callbacks: TableCallbac
       const now = performance.now();
       for (const die of active()) {
         if (die.mode !== 'hover') continue;
-        die.plan = planPutDown(die, shape, now, Math.random);
+        die.plan = planPutDown(die, shape, now, random);
         die.mode = 'roll';
         die.mesh.scale.setScalar(die.size);
       }

@@ -7,5 +7,5 @@ import { createTableStage } from './table-stage';
  * (src/page/stage-loader.ts).
  */
 export { createTableStage, createDiceSound };
-export type { TableCallbacks, TableMark, TableRoll, TableStage } from './table-contract';
+export type { TableCallbacks, TableMark, TableOptions, TableRoll, TableStage } from './table-contract';
 export type { DiceSound } from './sound';
