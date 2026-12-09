@@ -117,6 +117,15 @@ export const ENC_TYPE_BEAT_MS = 80;
 export const ENC_ME_TYPE_MAX_MS = 420;
 export const ENC_THROW_REST_MS = 120;
 
+/**
+ * 위 필름 띠의 조연 줄이 제타의 광고나 안내 창에 가리지 않게 하는 값(fitCues).
+ * 줄은 가린 것보다 CUE_CLEAR만큼 앞에서 끝나고, 남는 폭이 CUE_MIN_WIDTH보다 좁으면 줄을 두지 않습니다
+ * (작은 얼굴, 이름표, 말 몇 글자가 드는 폭). 가린 곳은 줄의 높이에서 CUE_PROBE_STEP 간격으로 짚어 찾습니다.
+ */
+export const CUE_CLEAR = 12;
+export const CUE_MIN_WIDTH = 150;
+const CUE_PROBE_STEP = 8;
+
 /** 상대의 말을 글자 수에 맞춰 쓰는 시간 */
 export function typeMs(count: number, max = TYPE_MAX_MS): number {
   return Math.min(max, Math.max(TYPE_MIN_MS, count * TYPE_STEP_MS));
@@ -318,6 +327,7 @@ export class MarginStageView implements StageView {
     this.layout = layout;
     this.applySize();
     if (resized) this.table.resize();
+    this.fitCues();
   }
 
   remove(): void {
@@ -389,6 +399,7 @@ export class MarginStageView implements StageView {
     this.applySize();
     this.table.setView(full ? 'full' : 'margin', full ? FULL_HEADROOM : 0);
     this.table.resize();
+    this.fitCues();
     this.listenKeys(full);
     this.syncCoach();
     this.handlers.fullChanged?.(full);
@@ -638,6 +649,43 @@ export class MarginStageView implements StageView {
     this.meTyping = this.meSay.hidden ? [] : splitChars(meLine);
     if (this.meTyping.length > 0) this.meSay.dataset.stage = 'wait';
     else delete this.meSay.dataset.stage;
+  }
+
+  /**
+   * 제타의 광고나 안내 창은 판보다 위에 있어서(판의 z-index를 올리지 않습니다) 위 필름 띠의 가운데를 덮을 수 있습니다.
+   * 조연 줄이 그 밑으로 들어가 읽히지 않는 일이 없게, 줄마다 그 높이에서 왼쪽부터 짚어 판이 아닌 것이 처음 나오는 자리를 찾고
+   * 줄들을 그 앞에서 끝냅니다(넘치는 말은 말줄임표). 전체 화면에서는 판의 누르는 자리가 창 전체를 덮으므로,
+   * 짚은 자리의 맨 위가 판이 아니면 무언가 판을 가린 것입니다. 남는 폭이 좁으면 줄을 두지 않고, 주인공 말풍선의 이름표는 그대로 둡니다.
+   * 실제 제타에서 맨 위의 광고 띠가 필름 띠 가운데를 덮는 것을 보고 넣었습니다(2026-12-09).
+   */
+  private fitCues(): void {
+    const box = this.cues;
+    box.style.removeProperty('right');
+    delete box.dataset.cramped;
+    const rows = [...box.children] as HTMLElement[];
+    if (!this.full || rows.length === 0) return;
+    const area = box.getBoundingClientRect();
+    // 위 띠는 화면 위에서 내려오며 들어옵니다(bar-top). 열린 순간에는 아직 화면 밖에 있으므로, 띠가 다 내려온 자리에서 짚습니다.
+    const bar = box.parentElement as HTMLElement;
+    const lift = bar.getBoundingClientRect().top - this.root.getBoundingClientRect().top;
+    let limit = area.right;
+    for (const row of rows) {
+      const rect = row.getBoundingClientRect();
+      const y = rect.top - lift + rect.height / 2;
+      for (let x = area.left + 1; x < limit; x += CUE_PROBE_STEP) {
+        const hit = this.doc.elementFromPoint(x, y);
+        if (hit && hit !== this.host) {
+          limit = x;
+          break;
+        }
+      }
+    }
+    if (limit >= area.right) return;
+    if (limit - CUE_CLEAR - area.left < CUE_MIN_WIDTH) {
+      box.dataset.cramped = 'true';
+      return;
+    }
+    box.style.right = 'calc(var(--px) + ' + Math.ceil(area.right - limit + CUE_CLEAR) + 'px)';
   }
 
   private stopIntro(): void {

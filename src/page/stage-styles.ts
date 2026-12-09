@@ -470,6 +470,8 @@ ${bandRules('.root[data-wipe="out"] .wipe i', WIPE_OUT_STAGGER, false)}
   position: absolute; left: calc(var(--px) + var(--pw) + 16px); right: var(--px); top: 0; bottom: 0;
   display: flex; flex-direction: column; justify-content: center; gap: ${CUE_GAP}px; font-style: normal;
 }
+/* 제타의 광고나 안내 창이 띠를 덮어 줄을 둘 폭이 남지 않으면 줄을 두지 않습니다(stage-view.ts의 fitCues). */
+.cues[data-cramped] { display: none; }
 .cue {
   margin: 0; height: ${CUE_ROW}px; min-width: 0; display: flex; align-items: center; gap: 8px; white-space: nowrap;
   font-size: clamp(13px, 0.98vw, 15.5px); line-height: 1.3; color: rgba(255, 255, 255, 0.84);

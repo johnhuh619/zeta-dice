@@ -443,6 +443,9 @@ try {
       portrait: root.querySelector('.foe-f img')?.getAttribute('alt') ?? '',
       empty: root.querySelector('.foe-f').dataset.empty,
       live: root.querySelector('.sr').textContent,
+      cuesBox: (({ left, right }) => ({ left, right }))(root.querySelector('.cues').getBoundingClientRect()),
+      cuesShown: getComputedStyle(root.querySelector('.cues')).display !== 'none',
+      cramped: root.querySelector('.cues').dataset.cramped ?? null,
     }));
     await stripDone();
     await wide.waitForTimeout(480);
@@ -460,6 +463,32 @@ try {
   );
   check(three.lead === '이든' && three.letters === '마지막으로 묻는다. 길을 열 거야, 말 거야?', '주인공(마지막에 말한 인물)의 말만 이름표를 붙여 말풍선에 써요', JSON.stringify([three.lead, three.letters]));
   check(three.live.startsWith('상대의 말. 이시아: ') && three.live.endsWith('이든: 마지막으로 묻는다. 길을 열 거야, 말 거야?'), '화면 낭독기에는 이름을 붙여 말한 순서대로 읽어 줘요', three.live);
+  check(three.cuesShown && three.cramped === null && three.cuesBox.right > viewport.width - 200, '가린 것이 없으면 조연 줄은 띠의 오른쪽 끝까지 써요', JSON.stringify(three.cuesBox));
+  // 제타의 광고나 안내 창은 판보다 위에 있습니다. 그런 것이 위 필름 띠를 덮으면 조연 줄은 그 앞에서 끝나고, 남는 폭이 좁으면 줄을 두지 않습니다.
+  const fakeAd = (left, width) =>
+    wide.evaluate(([l, w]) => {
+      let ad = document.getElementById('fake-ad');
+      if (!ad) {
+        ad = document.createElement('div');
+        ad.id = 'fake-ad';
+        document.body.append(ad);
+      }
+      ad.style.cssText = 'position:fixed;top:0;height:200px;z-index:10;background:#ff0;left:' + l + 'px;width:' + w + 'px';
+    }, [left, width]);
+  const adLeft = Math.round(three.cuesBox.left + 320);
+  await fakeAd(adLeft, 360);
+  await castTurn('three');
+  const adCut = await castRoll();
+  check(
+    adCut.cuesShown && adCut.cues.length === 2 && adCut.cuesBox.right <= adLeft && adCut.cuesBox.right >= adLeft - 24,
+    '광고가 위 필름 띠를 덮으면 조연 줄이 광고 앞에서 끝나요',
+    JSON.stringify({ adLeft, box: adCut.cuesBox }),
+  );
+  await fakeAd(Math.round(three.cuesBox.left + 80), 600);
+  await castTurn('three');
+  const adTight = await castRoll();
+  check(!adTight.cuesShown && adTight.cramped === 'true' && adTight.lead === '이든', '광고 앞에 남는 폭이 좁으면 조연 줄을 두지 않고 주인공의 이름표는 남겨요', JSON.stringify(adTight));
+  await wide.evaluate(() => document.getElementById('fake-ad')?.remove());
   await castTurn('narration');
   const told = await castRoll();
   check(told.kind === 'narration' && told.cues.length === 0 && told.lead === null && told.empty === 'true', '서술만 있는 턴이면 사람 윤곽과 기울인 서술 말풍선이에요', JSON.stringify(told));
