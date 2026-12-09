@@ -426,6 +426,7 @@
 
   // src/core/stage-state.ts
   var THEME_IDS = ["default", "romance", "academy", "fantasy", "battle", "noir", "east"];
+  var CAST_MAX = 3;
   var DEFAULT_SCENE = {
     theme: "default",
     full: "always",
@@ -652,13 +653,49 @@
       const text = messageText(item);
       return text ? [{ text, narration: false }] : [];
     }
-    return paragraphs.map((p) => ({
+    return paragraphs.map(readParagraph).filter((paragraph) => paragraph.text !== "");
+  }
+  function readParagraph(p) {
+    return {
       text: (p.textContent ?? "").trim(),
       narration: textNodes(p).every((node) => {
         const italic = node.parentElement?.closest("em, i");
         return italic !== null && italic !== void 0 && p.contains(italic);
       })
-    })).filter((paragraph) => paragraph.text !== "");
+    };
+  }
+  var NAME_MAX = 24;
+  function speakerBlocks(item) {
+    const avatars = [...item.querySelectorAll(ZETA.avatarImage)];
+    const withParagraphs = item.querySelector("p") !== null;
+    const out = [];
+    for (const avatar of avatars) {
+      const button = avatar.closest("button") ?? avatar;
+      let found = null;
+      for (let at = button.parentElement; at && item.contains(at); at = at.parentElement) {
+        if (at.querySelectorAll(ZETA.avatarImage).length > 1) break;
+        const holds = withParagraphs ? at.querySelector("p") !== null : textNodes(at).some((node) => !button.contains(node));
+        if (holds) {
+          found = at;
+          break;
+        }
+        if (at === item) break;
+      }
+      if (!found) return null;
+      out.push({ avatar, block: found, ...speakerText(found, button, avatar) });
+    }
+    return out;
+  }
+  function speakerText(block, button, avatar) {
+    const loose = textNodes(block).filter((node) => !button.contains(node) && !node.parentElement?.closest("p"));
+    const hasParagraphs = block.querySelector("p") !== null;
+    const label = hasParagraphs || loose.length > 1 ? (loose[0]?.nodeValue ?? "").trim() : "";
+    const alt = (avatar.getAttribute("alt") ?? "").trim();
+    const name = label && Array.from(label).length <= NAME_MAX ? label : alt && Array.from(alt).length <= NAME_MAX ? alt : null;
+    const paragraphs = [...block.querySelectorAll("p")].map(readParagraph).filter((paragraph) => paragraph.text !== "");
+    if (hasParagraphs) return { name, paragraphs };
+    const text = loose.slice(label && name === label ? 1 : 0).map((node) => (node.nodeValue ?? "").trim()).filter(Boolean).join("\n");
+    return { name, paragraphs: text ? [{ text, narration: false }] : [] };
   }
   var PORTRAIT_WIDTH = 384;
   function avatarUrl(img) {
@@ -1910,6 +1947,7 @@ button:disabled { cursor: default; opacity: 0.4; }
 
   // src/core/scene-text.ts
   var FOE_LINE_CHARS = 64;
+  var CAST_LINE_CHARS = 36;
   var ATTEMPT_CHARS = 120;
   var ELLIPSIS = "…";
   var SENTENCE_END = /(?<=[.!?…~。]["'”’」』)\]]*)\s+/u;
@@ -1955,6 +1993,10 @@ button:disabled { cursor: default; opacity: 0.4; }
 
   // src/frame/scene-watch.ts
   var ATTEMPT_DELAY_MS = 300;
+  function spokenText(paragraphs) {
+    const spoken = paragraphs.filter((paragraph) => !paragraph.narration);
+    return (spoken.length > 0 ? spoken : paragraphs).map((paragraph) => paragraph.text).join("\n");
+  }
   function readFoe(doc) {
     const items = listMessageItems(doc).filter((item) => messageIndex(item) >= 0).sort((a, b) => messageIndex(a) - messageIndex(b));
     let end = items.length - 1;
@@ -1972,16 +2014,45 @@ button:disabled { cursor: default; opacity: 0.4; }
       if (next && messageIndex(next) - messageIndex(item) !== 1) break;
       group.unshift(item);
     }
+    const generating = end === items.length - 1 && isGenerating(doc, asked);
+    const read = readCast(group);
+    if (read) {
+      const lead = read.people[read.people.length - 1];
+      const line = foeLine(spokenText(lead ? lead.paragraphs : read.narration));
+      const cast = read.people.slice(-CAST_MAX).map((person) => ({
+        name: person.name,
+        portrait: person.portrait,
+        line: person === lead ? line : foeLine(spokenText(person.paragraphs), CAST_LINE_CHARS)
+      }));
+      return { portrait: lead?.portrait ?? null, line, cast, generating };
+    }
     let avatar = null;
     for (let i = group.length - 1; i >= 0 && !avatar; i--) avatar = lastAvatar(group[i]);
-    const paragraphs = group.flatMap((item) => messageParagraphs(item));
-    const spoken = paragraphs.filter((paragraph) => !paragraph.narration);
     return {
       portrait: avatar ? avatarUrl(avatar) : null,
-      line: foeLine((spoken.length > 0 ? spoken : paragraphs).map((paragraph) => paragraph.text).join("\n")),
-      // 뒤에 내 메시지가 있으면 이 턴은 이미 끝났습니다.
-      generating: end === items.length - 1 && isGenerating(doc, asked)
+      line: foeLine(spokenText(group.flatMap((item) => messageParagraphs(item)))),
+      generating
     };
+  }
+  function readCast(group) {
+    const people = /* @__PURE__ */ new Map();
+    const narration = [];
+    for (const item of group) {
+      const blocks = speakerBlocks(item);
+      if (!blocks) return null;
+      const inBlock = (node) => blocks.some(({ block }) => block.contains(node));
+      const loose = [...item.querySelectorAll("p")].filter((p) => !inBlock(p)).map(readParagraph).filter((p) => p.text !== "");
+      narration.push(...blocks.length === 0 && item.querySelector("p") === null ? messageParagraphs(item) : loose);
+      for (const { avatar, name, paragraphs } of blocks) {
+        if (paragraphs.length === 0) continue;
+        const portrait = avatarUrl(avatar);
+        const key = (name ?? "") + "\0" + (portrait ?? "");
+        const known = people.get(key);
+        people.delete(key);
+        people.set(key, { name, portrait, paragraphs: [...known?.paragraphs ?? [], ...paragraphs] });
+      }
+    }
+    return { people: [...people.values()], narration };
   }
   var SceneWatch = class {
     constructor(host) {
@@ -1998,10 +2069,16 @@ button:disabled { cursor: default; opacity: 0.4; }
     /** 판에 넘길 장면 */
     current() {
       const words = this.prefs.full !== "off";
+      const { cast } = this.foe;
       return {
         theme: this.prefs.theme,
         full: this.prefs.full,
-        foe: { portrait: this.foe.portrait, line: words ? this.foe.line : null },
+        foe: {
+          portrait: this.foe.portrait,
+          line: words ? this.foe.line : null,
+          // 우측(말풍선 없음)이면 인물의 이름과 그림만 넘기고 말은 넘기지 않습니다.
+          ...cast ? { cast: cast.map((member) => ({ ...member, line: words ? member.line : null })) } : {}
+        },
         me: { portrait: this.prefs.portrait, attempt: words ? this.attempt : null }
       };
     }
@@ -2037,7 +2114,7 @@ button:disabled { cursor: default; opacity: 0.4; }
       if (!this.roomId) return;
       const foe = readFoe(this.host.doc);
       if (foe === null) this.foe = { portrait: null, line: null };
-      else if (!foe.generating) this.foe = { portrait: foe.portrait, line: foe.line };
+      else if (!foe.generating) this.foe = { portrait: foe.portrait, line: foe.line, ...foe.cast ? { cast: foe.cast } : {} };
       if (this.timer === void 0) this.attempt = this.readAttempt();
     }
     /** 입력창에 글을 쓰고 있습니다. 잠시 멈추면 판에 보냅니다. */
