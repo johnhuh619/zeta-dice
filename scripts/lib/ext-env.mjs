@@ -51,10 +51,12 @@ export function extensionDir({ useDistEnv = false } = {}) {
  * dist를 익스텐션으로 올린 Chromium을 그 창 크기로 띄우고, 익스텐션의 서비스 워커를 찾아 돌려줍니다.
  * 입체 주사위 판은 WebGL을 쓰므로 화면 없는 Chromium에서는 소프트웨어 렌더러(swiftshader)로 그리게 합니다.
  * onRequest는 제타와 프레임 밖의 요청을 먼저 받습니다. 무엇인가를 돌려주면 그것으로 답한 것으로 보고, 아니면 막습니다.
+ * contextOptions는 브라우저 문맥에 더 넘길 옵션입니다(예: 영상을 녹화하는 recordVideo).
  */
-export async function launchExtension(viewport, { extensionPath = extensionDir(), prefix = 'zeta-dice-', outer = outerPage(), onRequest } = {}) {
+export async function launchExtension(viewport, { extensionPath = extensionDir(), prefix = 'zeta-dice-', outer = outerPage(), onRequest, contextOptions = {} } = {}) {
   const dir = mkdtempSync(join(tmpdir(), prefix));
   const context = await chromium.launchPersistentContext(dir, {
+    ...contextOptions,
     channel: 'chromium',
     headless: true,
     viewport,
