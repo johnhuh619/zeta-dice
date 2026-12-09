@@ -1,3 +1,4 @@
+import { outcomeFx, tierOf, type OutcomeFx } from '../core/outcome';
 import type { TableRoll } from './table-stage';
 import type { DieSide } from '../contract/stage-dto';
 
@@ -6,16 +7,11 @@ import type { DieSide } from '../contract/stage-dto';
  */
 
 /** 대성공(crit)과 대실패(fumble)의 연출. 둘 다 아니면 null입니다. */
-export type TableFx = 'crit' | 'fumble' | null;
+export type TableFx = OutcomeFx;
 
-/**
- * 연출은 등급이 있으면 등급으로 정합니다(yes-and면 대성공, no-and면 대실패).
- * 등급이 없는 예전 굴림은 내 눈의 12와 1로 정합니다.
- */
-export function fxOf(roll: Pick<TableRoll, 'faces' | 'chosen' | 'grade'>): TableFx {
-  if (roll.grade !== undefined) return roll.grade === 'yes-and' ? 'crit' : roll.grade === 'no-and' ? 'fumble' : null;
-  const face = roll.faces[roll.chosen];
-  return face === 12 ? 'crit' : face === 1 ? 'fumble' : null;
+/** 연출은 눈이 아니라 등급으로 정합니다(core/outcome.ts). 맞굴림에서는 내 눈이 12여도 대성공이 아닐 수 있습니다. */
+export function fxOf(roll: TableRoll): TableFx {
+  return outcomeFx(tierOf(roll.grade));
 }
 
 /** 주사위마다 밝게 둘지. 판정에 쓰인 내 주사위와 상대의 주사위는 밝게, 쓰이지 않은 여분의 주사위만 흐리게 둡니다. */

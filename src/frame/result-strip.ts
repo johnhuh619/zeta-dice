@@ -1,5 +1,6 @@
 import { answerById } from '../core/dice';
 import type { AnswerId } from '../core/dice-table';
+import { eyesText, summarizeRoll } from '../core/outcome';
 import type { PendingRoll } from '../core/room-state';
 import { dieFace } from '../ui/icons';
 import { retrigger } from '../ui/motion';
@@ -52,8 +53,8 @@ export function stripParts(pending: PendingRoll, status: ResultStatus): StripPar
       : status === 'missing' || status === 'copied' || status === 'manual'
         ? { id: 'reinsert', label: '다시 붙이기' }
         : null;
-  const foeEyes = pending.foe && pending.foeFinal !== undefined ? String(pending.foeFinal) : null;
-  return { eyes: String(pending.final), foeEyes, name: answer.name, tier: answer.id, text: TEXT[status], action };
+  const { me, foe } = summarizeRoll(pending);
+  return { eyes: String(me), foeEyes: foe === null ? null : String(foe), name: answer.name, tier: answer.id, text: TEXT[status], action };
 }
 
 const STRIP_CSS = `
@@ -172,7 +173,7 @@ export class ResultStrip {
     const dice = parts.foeEyes === null
       ? die('me', parts.eyes)
       : `<span class="pair">${die('foe', parts.foeEyes)}<span class="vs">대</span>${die('me', parts.eyes)}</span>`;
-    const said = parts.foeEyes === null ? `주사위 ${parts.eyes}` : `상대 ${parts.foeEyes} 대 나 ${parts.eyes}`;
+    const said = eyesText(summarizeRoll(pending), 'spoken');
     this.strip.innerHTML =
       `<button type="button" class="body" data-action="details" title="판정 자세히 보기" ` +
       `aria-label="${said}, ${parts.name}. ${parts.text}. 눌러서 자세히 보기">` +

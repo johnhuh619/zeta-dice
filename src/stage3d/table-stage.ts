@@ -60,8 +60,8 @@ export interface TableRoll {
   sides?: DieSide[];
   /** 상대 쪽에서 쓰이는 주사위. 맞굴림에서는 이 주사위도 밝게 둡니다. */
   foeChosen?: number | null;
-  /** 판정의 등급. 대성공(yes-and)과 대실패(no-and)의 연출은 눈이 아니라 이 값으로 정합니다. 없으면 예전처럼 내 눈의 12와 1로 정합니다. */
-  grade?: AnswerId;
+  /** 판정의 등급. 대성공과 대실패의 연출은 눈이 아니라 이 값으로 정합니다(emphasis.ts의 fxOf). */
+  grade: AnswerId;
   /** 성공 쪽이면 good, 실패 쪽이면 bad. 눈이 읽히는 순간 판이 짧게 반응합니다(성공은 선이 밝아지고, 실패는 천이 어두워집니다). */
   tone?: 'good' | 'bad';
 }

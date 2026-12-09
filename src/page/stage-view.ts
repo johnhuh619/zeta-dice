@@ -1,6 +1,7 @@
 import { answerById } from '../core/dice';
 import { MAX_LUCK } from '../core/dice-table';
 import { ENCOUNTER_COPY, type EncounterKind } from '../core/encounter-kinds';
+import { outcomeFx, tierOf, toneOf } from '../core/outcome';
 import { CAST_MAX, type CanRoll, type CastMember, type DieSide, type JourneyDot, type StageRoll, type StageScene, type StageState } from '../contract/stage-dto';
 import type { ThemeId } from '../core/theme';
 import { stripVerdicts } from '../core/verdict';
@@ -835,16 +836,17 @@ export class MarginStageView implements StageView {
     }
     retrigger(this.caption, 'fresh', 'true');
     this.live.textContent = said;
-    const kind = roll.answerId === 'yes-and' ? 'crit' : roll.answerId === 'no-and' ? 'fumble' : roll.answerId.startsWith('yes') ? 'good' : 'bad';
+    const tier = tierOf(roll.answerId);
     if (this.full) {
       // 전체 화면에서는 성패가 한눈에 느껴지게 화면 전체가 반응합니다. 성공 쪽은 밝게 번쩍이고, 실패 쪽은 어두워지며 흔들립니다.
-      retrigger(this.root, 'vfx', kind);
-      this.sound.accent(kind === 'crit' || kind === 'good' ? 'good' : 'bad');
+      retrigger(this.root, 'vfx', tier);
+      this.sound.accent(toneOf(tier));
     }
     // 대성공과 대실패의 소리와 빛은 눈이 아니라 등급으로 정합니다. 맞굴림에서는 12가 나와도 대성공이 아닐 수 있습니다.
-    this.sound.settle(roll.answerId === 'yes-and' ? 12 : roll.answerId === 'no-and' ? 1 : Math.min(11, Math.max(2, roll.final)));
-    if (roll.answerId === 'yes-and') retrigger(this.flash, 'kind', 'crit');
-    if (roll.answerId === 'no-and') {
+    const fx = outcomeFx(tier);
+    this.sound.settle(fx);
+    if (fx === 'crit') retrigger(this.flash, 'kind', 'crit');
+    if (fx === 'fumble') {
       retrigger(this.flash, 'kind', 'fumble');
       if (!this.full) retrigger(this.board, 'nudge', 'true');
     }
@@ -859,7 +861,7 @@ function tableRoll(roll: StageRoll, withTone: boolean): TableRoll {
     sides: roll.sides,
     foeChosen: roll.foeChosen,
     grade: roll.answerId,
-    ...(withTone ? { tone: roll.answerId.startsWith('yes') ? ('good' as const) : ('bad' as const) } : {}),
+    ...(withTone ? { tone: toneOf(tierOf(roll.answerId)) } : {}),
   };
 }
 

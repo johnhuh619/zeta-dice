@@ -4,6 +4,7 @@ import shake3 from './sounds/dice-shake-3.ogg';
 import throw1 from './sounds/die-throw-1.ogg';
 import throw3 from './sounds/die-throw-3.ogg';
 import throw4 from './sounds/die-throw-4.ogg';
+import type { OutcomeFx } from '../core/outcome';
 
 /**
  * 주사위 소리입니다. Kenney의 Casino Audio(CC0) 녹음을 잘라 씁니다(sounds/LICENSE-kenney.txt).
@@ -43,8 +44,8 @@ export interface DiceSound {
   chatter(combo: number): void;
   /** 판에 떨어질 때 딱. strength는 0~1입니다. */
   hit(strength: number): void;
-  /** 멈춘 순간. 12와 1만 따로 소리를 냅니다. */
-  settle(face: number): void;
+  /** 멈춘 순간. 대성공과 대실패만 따로 소리를 냅니다(core/outcome.ts의 outcomeFx). */
+  settle(fx: OutcomeFx): void;
   /**
    * 전체 화면에서 결과가 나온 순간의 짧은 소리. 성공 쪽은 밝게 올라가는 두 음, 실패 쪽은 낮게 떨어지는 울림입니다.
    * 대성공과 대실패는 settle의 소리에 이것이 겹쳐 한 단계 더 커집니다.
@@ -149,12 +150,12 @@ export function createDiceSound(): DiceSound {
       const index = Math.floor(Math.random() * HIT_SLICES.length);
       playSlice(pick(HIT_SLICES, index), 0.2 + strength * 0.8, 0.95 + Math.random() * 0.15);
     },
-    settle(face) {
-      if (face === 12) {
+    settle(fx) {
+      if (fx === 'crit') {
         chime(784, 0, 0.7, 0.13);
         chime(1175, 0.09, 0.7, 0.11);
         chime(1568, 0.2, 0.9, 0.1);
-      } else if (face === 1) {
+      } else if (fx === 'fumble') {
         chime(92, 0, 0.6, 0.4);
         chime(69, 0.05, 0.75, 0.32, 'triangle');
       }

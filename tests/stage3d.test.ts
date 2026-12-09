@@ -23,12 +23,6 @@ describe('판의 강조', () => {
     expect(fxOf({ faces: [12, 1], chosen: 1, grade: 'no' })).toBeNull();
   });
 
-  it('등급이 없는 예전 굴림은 내 눈의 12와 1로 정해요', () => {
-    expect(fxOf({ faces: [12], chosen: 0 })).toBe('crit');
-    expect(fxOf({ faces: [4, 1], chosen: 1 })).toBe('fumble');
-    expect(fxOf({ faces: [12, 5], chosen: 1 })).toBeNull();
-  });
-
   it('편의 빛 고리는 두 편이 다른 색이고, 여분의 주사위와 떠오른 주사위에서는 옅어요', () => {
     expect(SIDE_TINT.me).not.toBe(SIDE_TINT.foe);
     expect(haloStrength(false, 0)).toBe(1);

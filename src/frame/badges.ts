@@ -1,5 +1,6 @@
 import { answerById } from '../core/dice';
 import type { AnswerId } from '../core/dice-table';
+import { eyesText, summarizeRoll } from '../core/outcome';
 import type { RollRecord } from '../core/room-state';
 import { findVerdicts } from '../core/verdict';
 import { diceIcon } from '../ui/icons';
@@ -136,12 +137,12 @@ function updateBadge(wrap: Element, answerId: AnswerId, record: RollRecord | und
   const host = wrap.previousElementSibling;
   if (host?.localName !== OURS.badgeHost) return;
   const name = answerById(record?.answerId ?? answerId).name;
-  const foe = record?.foe && record.foeFinal !== undefined ? record.foeFinal : null;
-  const eyes = !record ? '' : foe === null ? String(record.final) : `${foe} 대 ${record.final}`;
+  const summary = record ? summarizeRoll(record) : null;
+  const eyes = summary ? eyesText(summary, 'short') : '';
   const label = record ? `${name}|${eyes}` : name;
   if (host.getAttribute('data-label') === label) return;
   host.setAttribute('data-label', label);
-  const title = !record ? '주사위' : foe === null ? `주사위 ${record.final}` : `상대 ${foe} 대 나 ${record.final}`;
+  const title = summary ? eyesText(summary, 'spoken') : '주사위';
   host.setAttribute('title', `${title} · ${name}`);
   const badge = host.shadowRoot?.querySelector('.badge');
   if (badge) {

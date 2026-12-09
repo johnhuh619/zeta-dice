@@ -8,7 +8,8 @@ import {
 } from '../contract/stage-dto';
 import { diceCount, pickFor } from './dice';
 import type { ActiveEncounter } from './encounter';
-import { diceOf, type PendingRoll, type RoomState } from './room-state';
+import { summarizeRoll } from './outcome';
+import type { PendingRoll, RoomState } from './room-state';
 
 /**
  * 방 상태(room-state)를 판과 주고받는 모양(contract/stage-dto.ts)으로 바꿉니다. 프레임만 씁니다.
@@ -21,11 +22,9 @@ export const JOURNEY_DOTS = 8;
 export function toStageRoll(pending: PendingRoll): StageRoll {
   // 상대의 주사위를 앞에, 내 주사위를 뒤에 둡니다. 예전 규칙(혼자 굴림)의 기록은 내 주사위만 있습니다.
   // 눈에 1을 더하던 더 예전 기록은 주사위 하나로, 판정에 쓰인 눈을 보여 줍니다.
-  const dice = diceOf(pending);
+  const summary = summarizeRoll(pending);
+  const { dice } = summary;
   const foeCount = dice.foe.length;
-  // 표식은 실제로 주사위가 하나 더 올라간 쪽을 따릅니다. 운과 액운이 겹쳐 지워졌으면 표식이 없습니다.
-  const pick = pickFor(pending.luckUsed, pending.cursed === true);
-  const extra = dice.me.length + foeCount > (foeCount > 0 ? 2 : 1);
   return {
     id: pending.id,
     faces: [...dice.foe, ...dice.me],
@@ -33,9 +32,10 @@ export function toStageRoll(pending: PendingRoll): StageRoll {
     chosen: foeCount + dice.meChosen,
     foeChosen: dice.foeChosen,
     final: pending.final,
-    foeFinal: pending.foe ? (pending.foeFinal ?? null) : null,
+    foeFinal: summary.foe,
     answerId: pending.answerId,
-    mark: !extra ? 'none' : pick === 'high' ? 'bet' : pick === 'low' ? 'curse' : 'none',
+    // 표식은 실제로 주사위가 하나 더 올라간 굴림에만 붙습니다. 운과 액운이 겹쳐 지워졌으면 표식이 없습니다.
+    mark: summary.extra === 'bet' ? 'bet' : summary.extra === 'curse' ? 'curse' : 'none',
     big: pending.luckUsed || pending.cursed === true || pending.encounter === true,
     encounter: pending.encounter === true ? (pending.encounterKind ?? null) : null,
   };
@@ -65,7 +65,7 @@ export function toStageState(
     journey: room.history
       .filter((record) => record.outcome === 'sent')
       .slice(-JOURNEY_DOTS)
-      .map((record) => ({ final: record.final, foeFinal: record.foe ? (record.foeFinal ?? null) : null, answerId: record.answerId })),
+      .map((record) => ({ final: record.final, foeFinal: summarizeRoll(record).foe, answerId: record.answerId })),
     encounter: encounter
       ? { id: encounter.id, kind: encounter.kind, level: encounter.level, fx: encounter.fx, raisedAt: encounter.raisedAt }
       : null,

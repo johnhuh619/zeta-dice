@@ -1,6 +1,7 @@
 import { answerById, diffRange, oddsFor, pickFor, signedDiff, successChance } from '../core/dice';
 import { MAX_LUCK } from '../core/dice-table';
-import { diceOf, type PendingRoll, type RolledDice } from '../core/room-state';
+import { eyesText, outcomeFx, summarizeRoll, type RollSummary } from '../core/outcome';
+import type { PendingRoll, RolledDice } from '../core/room-state';
 import { dieFace, luckPip } from '../ui/icons';
 
 /** 패널에 보이는 화면과 문구를 모은 파일입니다. 문구는 제타 말투에 맞춰 "~해요"체로 씁니다. */
@@ -136,14 +137,16 @@ function luckHint(luck: number, bet: boolean, cursed: boolean): { short: string;
 }
 
 /** 대성공과 대실패는 눈이 아니라 등급으로 강조합니다. 예전 규칙에서도 12와 1이 곧 그 등급이었습니다. */
-function critOf(pending: PendingRoll): '' | 'high' | 'low' {
-  return pending.answerId === 'yes-and' ? 'high' : pending.answerId === 'no-and' ? 'low' : '';
+function critOf(summary: RollSummary): '' | 'high' | 'low' {
+  const fx = outcomeFx(summary.tier);
+  return fx === 'crit' ? 'high' : fx === 'fumble' ? 'low' : '';
 }
 
 function resultMain(pending: PendingRoll, luck: number): string {
   const answer = answerById(pending.answerId);
-  const crit = critOf(pending);
-  const dice = diceOf(pending);
+  const summary = summarizeRoll(pending);
+  const crit = critOf(summary);
+  const dice = summary.dice;
   // 답에 따라오는 규칙(표의 luck, curse)을 한 줄로 알려 줍니다. 메시지를 보내야 적용됩니다.
   const gain = answer.curse
     ? `<p class="gain">이 메시지를 보내면 다음 굴림에 액운이 붙어요. 상대 주사위가 하나 더 올라와요.</p>`
@@ -154,18 +157,17 @@ function resultMain(pending: PendingRoll, luck: number): string {
   return (
     `<div class="result">${picture}` +
     `<div class="result-text"><p class="answer">${answer.name}</p>` +
-    `<p class="detail">${rollDetail(pending, dice)}</p><p class="note">${answer.note}</p>${gain}</div></div>`
+    `<p class="detail">${rollDetail(pending, summary)}</p><p class="note">${answer.note}</p>${gain}</div></div>`
   );
 }
 
 /** 나온 눈을 한 줄로 풀어 씁니다. */
-function rollDetail(pending: PendingRoll, dice: RolledDice): string {
-  if (dice.foe.length > 0) {
-    const foeFinal = dice.foe[dice.foeChosen ?? 0] as number;
-    const line = `${foeFinal} 대 ${pending.final} · 차이 ${signedDiff(pending.final - foeFinal)}`;
-    if (dice.foe.length > 1) return `${line} · 액운으로 상대 주사위가 둘`;
-    if (dice.me.length > 1) return `${line} · 운으로 내 주사위가 둘`;
-    if (pending.cursed && pending.luckUsed) return `${line} · 운으로 액운을 씻었어요`;
+function rollDetail(pending: PendingRoll, summary: RollSummary): string {
+  if (summary.diff !== null) {
+    const line = `${eyesText(summary, 'short')} · 차이 ${signedDiff(summary.diff)}`;
+    if (summary.extra === 'curse') return `${line} · 액운으로 상대 주사위가 둘`;
+    if (summary.extra === 'bet') return `${line} · 운으로 내 주사위가 둘`;
+    if (summary.extra === 'washed') return `${line} · 운으로 액운을 씻었어요`;
     return line;
   }
   // 아래는 예전 규칙(혼자 굴림)으로 굴린 판정입니다. 저장소에 남아 있을 수 있습니다.
@@ -245,9 +247,9 @@ function message(title: string, sub: string): string {
 /** 화면 낭독기에 알릴 결과 문장 */
 export function announceText(pending: PendingRoll): string {
   const answer = answerById(pending.answerId);
-  const dice = diceOf(pending);
-  if (dice.foe.length > 0) {
-    const foeFinal = dice.foe[dice.foeChosen ?? 0] as number;
+  const summary = summarizeRoll(pending);
+  const { dice } = summary;
+  if (summary.diff !== null) {
     const pair =
       dice.foe.length > 1
         ? ` (상대 주사위 둘: ${dice.foe.join(', ')})`
@@ -255,7 +257,7 @@ export function announceText(pending: PendingRoll): string {
           ? ` (내 주사위 둘: ${dice.me.join(', ')})`
           : '';
     return (
-      `주사위 결과 상대 ${foeFinal} 대 나 ${pending.final}${pair}, 차이 ${signedDiff(pending.final - foeFinal)}, ` +
+      `주사위 결과 ${eyesText(summary, 'spoken')}${pair}, 차이 ${signedDiff(summary.diff)}, ` +
       `${answer.name}. ${answer.note}`
     );
   }
