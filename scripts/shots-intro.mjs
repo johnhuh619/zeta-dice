@@ -5,11 +5,10 @@
 // ENC=crisis(또는 clash, chance)이면 굴릴 때마다 그 종류의 인카운터를 띄워 두고 굴립니다. 인카운터에서 시작한 굴림의 전환 띠와 종류 명판을 봅니다.
 // 찍는 순간: 전환 중(띠가 화면을 덮음), 대치(말풍선 전), 상대의 말이 써지는 중, 내 시도가 써지는 중, 내 말풍선이 빛남, 높이 솟은 주사위, 결과(번쩍이는 순간과 자리 잡은 뒤).
 // 도입은 프레임 흐름에서 고르고, 결과는 테마마다 성공 쪽과 실패 쪽이 둘 다 나올 때까지 더 굴려 결과가 나온 뒤 움직임을 느리게 해서 찍습니다.
-import { mkdtempSync, readFileSync, rmSync, mkdirSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { readFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { build } from 'esbuild';
 import { chromium } from './browser.mjs';
+import { chatLeftFor, extensionDir, launchExtension, outerPage } from './lib/ext-env.mjs';
 
 // 도입의 시간은 판의 원본(src/page/stage-timing.ts, src/page/intro-plan.ts)을 묶어 읽습니다. 값을 바꾸면 찍는 순간도 따라갑니다.
 const timingBundle = await build({
@@ -24,14 +23,11 @@ const { ENCOUNTER_INTRO, ME_FLASH_MS, ME_TYPE_START_MS, NORMAL_INTRO, THROW_REST
 );
 
 // DIST로 다른 빌드를 찍을 수 있습니다(고치기 전 모습과 견줄 때).
-const extensionPath = resolve(process.env.DIST || 'dist');
-const fakeZeta = readFileSync('harness/build/fake-zeta.js', 'utf8');
-const harnessCss = readFileSync('harness/harness.css', 'utf8');
+const extensionPath = extensionDir({ useDistEnv: true });
 const [width, height] = (process.env.SIZE || '1440x900').split('x').map(Number);
 // 채팅 칸(480px)은 가운데에 둡니다. 창이 좁아 여백이 판을 둘 만큼(320px) 남지 않으면 채팅 칸을 왼쪽으로 옮겨 여백을 340px 남깁니다.
-const chatLeft = Math.max(0, Math.min((width - 480) / 2, width - 480 - 340));
-const outerPage = '<!doctype html><html><head><meta charset="utf-8"><style>html,body{margin:0;height:100%;background:#000}iframe{border:0;display:block;margin:0 0 0 ' + chatLeft + 'px;width:min(100%,480px);height:100%}</style></head><body><iframe src="https://frame.pingpong.ai/v1/index.html#run=1&host=zeta-ai.io"></iframe></body></html>';
-const framePage = '<!doctype html><html lang="ko"><head><meta charset="utf-8"><style>' + harnessCss + '</style></head><body><script>window.__harnessChrome = { currentRoom: () => "", setRoom() {}, resetStorage() {}, dump: () => ({}) };</script><script>' + fakeZeta.replace(/<\/script/g, '<\\/script') + '</script></body></html>';
+const chatLeft = chatLeftFor(width);
+const outer = outerPage({ chatLeft });
 const OUT = process.env.OUT || 'artifacts/intro';
 mkdirSync(OUT, { recursive: true });
 const THEMES = process.argv.slice(2).length ? process.argv.slice(2) : ['romance', 'battle', 'default'];
@@ -43,24 +39,9 @@ const ATTEMPT = LONG
 const REPLY = '*검을 거두며 한참을 말없이 바라본다* 그래, 알았어. 하지만 이번이 마지막이야. 다음에 또 이러면 그땐 정말로 너를 두고 갈 거니까, 똑똑히 기억해 둬.';
 const ENC = process.env.ENC || '';
 
-const dir = mkdtempSync(join(tmpdir(), 'zeta-dice-intro-'));
-const context = await chromium.launchPersistentContext(dir, {
-  channel: 'chromium',
-  headless: true,
-  viewport: { width, height },
-  args: ['--disable-extensions-except=' + extensionPath, '--load-extension=' + extensionPath, '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
-});
-await context.route('**/*', (route) => {
-  const url = route.request().url();
-  if (url.startsWith('chrome-extension://')) return route.continue();
-  if (url.startsWith('https://zeta-ai.io/')) return route.fulfill({ contentType: 'text/html', body: outerPage });
-  if (url.startsWith('https://frame.pingpong.ai/')) return route.fulfill({ contentType: 'text/html', body: framePage });
-  return route.abort();
-});
+const { context, worker, close } = await launchExtension({ width, height }, { extensionPath, prefix: 'zeta-dice-intro-', outer });
 const shotsByTheme = {};
 try {
-  let [worker] = context.serviceWorkers();
-  worker ??= await context.waitForEvent('serviceworker', { timeout: 10000 });
   await worker.evaluate(() => chrome.storage.local.set({ 'stage-rolled': true }));
   const page = await context.newPage();
   await page.goto('https://zeta-ai.io/ko/rooms/intro');
@@ -278,8 +259,7 @@ try {
     }
   }
 } finally {
-  await context.close();
-  rmSync(dir, { recursive: true, force: true });
+  await close();
 }
 
 const browser = await chromium.launch({ headless: true });
