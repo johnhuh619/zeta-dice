@@ -16,7 +16,7 @@ import {
 import type { CanRoll } from '../contract/stage-dto';
 import { toStageRoll, toStageState } from '../core/stage-map';
 import { isBlankAttempt } from '../core/verdict';
-import type { RollReply } from '../messages';
+import type { RollReply } from '../contract/messages';
 import { removeBadges, scanBadges, type FoundVerdict } from './badges';
 import { ensureDiceButton, removeDiceButtons } from './dice-button';
 import { EncounterWatch, askBackground, encounterKey } from './encounter-watch';

@@ -15,7 +15,7 @@ import {
   type FullChoice,
 } from '../core/scene-prefs';
 import { THEME_IDS, THEME_LABELS, type ThemeId } from '../core/theme';
-import type { ExtMessage, RoomReply } from '../messages';
+import { ask } from '../shared/bridge';
 
 /** 익스텐션 아이콘을 누르면 열리는 팝업입니다. 켜고 끄기와 규칙 요약을 보여 줍니다. */
 
@@ -152,8 +152,7 @@ async function activeRoom(): Promise<string | null> {
   try {
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
     if (tab?.id === undefined) return null;
-    const ask: ExtMessage = { type: 'get-tab-room', tabId: tab.id };
-    const reply = (await chrome.runtime.sendMessage(ask)) as RoomReply | undefined;
+    const reply = await ask({ type: 'get-tab-room', tabId: tab.id });
     return reply?.roomId ?? null;
   } catch {
     return null;

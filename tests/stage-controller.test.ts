@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_SCENE, type FullMode, type StageRoll, type StageState } from '../src/contract/stage-dto';
-import type { ExtMessage, RollReply } from '../src/messages';
+import type { ExtMessage, RollReply } from '../src/contract/messages';
+import type { FramePort } from '../src/page/frame-port';
 import {
   AFTER_RESULT_QUIET_MS,
   BECKON_QUIET_MS,
@@ -71,20 +72,28 @@ function fakeView(introMs = 0) {
   return { view, calls, intros, finishSettle: () => finishSettle() };
 }
 
-/** reply가 null이면 프레임이 답하지 않는 경우입니다. */
+/**
+ * reply가 null이면 프레임이 답하지 않는 경우입니다.
+ * 가짜 통로는 판이 프레임에 한 말을 크롬 메시지와 같은 모양({ type: 'stage-roll' } 같은)으로 sent에 적습니다.
+ */
 function setup(reply: RollReply | null = { ok: true, roll: ROLL }, reduced = false, introMs = 0) {
   const sent: ExtMessage[] = [];
   const fake = fakeView(introMs);
   let clock = 10_000;
-  const controller = new StageController(
-    fake.view,
-    async <T>(message: ExtMessage) => {
-      sent.push(message);
-      return (message.type === 'stage-roll' ? (reply ?? undefined) : undefined) as T | undefined;
+  const frame: FramePort = {
+    hello: (ready) => void sent.push({ type: 'stage-hello', ready }),
+    roll: async () => {
+      sent.push({ type: 'stage-roll' });
+      return reply ?? undefined;
     },
-    () => clock,
-    () => reduced,
-  );
+    played: (rollId) => void sent.push({ type: 'stage-played', rollId }),
+    toggleBet: () => void sent.push({ type: 'stage-bet' }),
+    poke: () => void sent.push({ type: 'stage-poke' }),
+    dismissEncounter: () => void sent.push({ type: 'stage-dismiss' }),
+    fullChanged: (on) => void sent.push({ type: 'stage-full', on }),
+    listen: () => true,
+  };
+  const controller = new StageController(fake.view, frame, () => clock, () => reduced);
   return { ...fake, controller, sent, tick: (ms: number) => (clock += ms) };
 }
 

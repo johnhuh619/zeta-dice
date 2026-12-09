@@ -15,7 +15,8 @@ import {
 } from '../core/encounter';
 import { judgeLocal, type ReplyLine } from '../core/encounter-local';
 import { findVerdicts } from '../core/verdict';
-import type { ExtMessage, JudgeReply } from '../messages';
+import type { JudgeReply } from '../contract/messages';
+import { ask } from '../shared/bridge';
 import { readLastCharacterTurn, readTurnLines } from '../zeta/chat-read';
 import { messageIndex, messageText } from '../zeta/selectors';
 
@@ -327,11 +328,6 @@ export class EncounterWatch {
 
 /** 백그라운드에 판단을 부탁합니다. 백그라운드에 닿지 못하면 실패(error)로 돌려줍니다. */
 export async function askBackground(text: string): Promise<JudgeReply> {
-  try {
-    const message: ExtMessage = { type: 'encounter-judge', text };
-    const reply = (await chrome.runtime.sendMessage(message)) as JudgeReply | undefined;
-    return reply && typeof reply === 'object' && 'ok' in reply ? reply : { ok: false, reason: 'error' };
-  } catch {
-    return { ok: false, reason: 'error' };
-  }
+  const reply = await ask({ type: 'encounter-judge', text });
+  return reply && typeof reply === 'object' && 'ok' in reply ? reply : { ok: false, reason: 'error' };
 }

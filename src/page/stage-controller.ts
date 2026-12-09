@@ -1,7 +1,7 @@
 import type { EncounterKind } from '../core/encounter-kinds';
 import type { CanRoll, DieSide, FullMode, StageRoll, StageState } from '../contract/stage-dto';
-import type { ExtMessage, RollReply } from '../messages';
 import { prefersReducedMotion } from '../ui/motion';
+import type { FramePort } from './frame-port';
 
 /**
  * 주사위 판의 동작을 정하는 곳입니다. 그리기는 StageView가, 눈을 뽑는 일은 채팅 프레임이 맡습니다.
@@ -58,8 +58,6 @@ export interface StageView {
   render(state: StageState | null): void;
 }
 
-export type Send = <T>(message: ExtMessage) => Promise<T | undefined>;
-
 /** 마지막으로 누른 뒤 이만큼 쉬면 눈을 정합니다. */
 export const SETTLE_AFTER_MS = 380;
 /** 결과가 나온 직후의 누름은 받지 않습니다. 연타하던 손이 결과를 보기도 전에 지나치지 않게 합니다. */
@@ -115,7 +113,7 @@ export class StageController {
 
   constructor(
     private readonly view: StageView,
-    private readonly send: Send,
+    private readonly frame: FramePort,
     private readonly now: () => number = () => performance.now(),
     private readonly reducedMotion: () => boolean = () => prefersReducedMotion(),
   ) {}
@@ -169,7 +167,7 @@ export class StageController {
       if (state.can !== 'ok') {
         this.view.nudge();
         // 이유는 누른 자리에서 알려 줍니다. 판정이 걸려 있을 때만 프레임이 입력창 위의 띠를 강조합니다.
-        if (state.can === 'pending') void this.send({ type: 'stage-poke' });
+        if (state.can === 'pending') this.frame.poke();
         else this.view.hint(state.can);
         return;
       }
@@ -255,7 +253,7 @@ export class StageController {
   private async ask(): Promise<void> {
     this.phase = 'asking';
     const turn = this.turn;
-    const reply = await this.send<RollReply>({ type: 'stage-roll' });
+    const reply = await this.frame.roll();
     if (this.phase !== 'asking' || turn !== this.turn) return; // 답을 기다리는 사이 판이 걷혔습니다.
     if (!reply?.ok) {
       // 그 사이 굴릴 수 없게 됐습니다(입력창을 비웠거나 프레임이 사라짐). 전체 화면이면 먼저 닫고 여백에서 알려 줍니다.
@@ -288,7 +286,7 @@ export class StageController {
     await this.view.settle(roll);
     if (this.phase !== 'settling' || turn !== this.turn) return;
     this.resultAt = this.now();
-    void this.send({ type: 'stage-played', rollId: roll.id });
+    this.frame.played(roll.id);
     this.toIdle();
   }
 

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { StageRoll, StageState } from '../src/contract/stage-dto';
 import { NO_STAGE, connectStage, type StageLink, type StageRequests } from '../src/frame/stage-link';
-import type { RollReply } from '../src/messages';
+import type { RollReply } from '../src/contract/messages';
 import { installFakeChrome, type FakeChrome } from './fake-chrome';
 
 /**

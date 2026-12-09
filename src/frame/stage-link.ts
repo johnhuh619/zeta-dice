@@ -1,5 +1,6 @@
+import type { RollReply } from '../contract/messages';
 import type { StageRoll, StageState } from '../contract/stage-dto';
-import type { ExtMessage, PlayReply, RollReply, StageReady } from '../messages';
+import { ask, listen, tell } from '../shared/bridge';
 
 /**
  * 바깥 페이지 오른쪽 여백의 주사위 판(src/page)과 이야기하는 통로입니다.
@@ -63,15 +64,6 @@ export function connectStage(requests: StageRequests, republish: () => void, rea
     readyChanged();
   };
 
-  const send = <T>(message: ExtMessage): Promise<T | undefined> => {
-    try {
-      return (chrome.runtime.sendMessage(message) as Promise<T | undefined>).catch(() => undefined);
-    } catch {
-      // 익스텐션이 다시 로드되어 연결이 끊겼습니다.
-      return Promise.resolve(undefined);
-    }
-  };
-
   const played = (rollId: string) =>
     new Promise<void>((resolve) => {
       const done = () => {
@@ -83,38 +75,32 @@ export function connectStage(requests: StageRequests, republish: () => void, rea
       waiting.set(rollId, done);
     });
 
-  try {
-    chrome.runtime.onMessage.addListener((message: ExtMessage, _sender, sendResponse) => {
-      switch (message?.type) {
-        case 'stage-hello':
-          // 판이 새로 떴거나 사라졌습니다. 지금 상태를 다시 보냅니다.
-          setReady(message.ready);
-          lastSent = undefined;
-          republish();
-          return;
-        case 'stage-roll':
-          void requests.roll().then(sendResponse);
-          return true; // 눈을 뽑아 저장한 뒤에 답합니다.
-        case 'stage-bet':
-          requests.toggleBet();
-          return;
-        case 'stage-poke':
-          requests.poke();
-          return;
-        case 'stage-dismiss':
-          requests.dismissEncounter();
-          return;
-        case 'stage-full':
-          fullOpen = message.on;
-          return;
-        case 'stage-played':
-          waiting.get(message.rollId)?.();
-          return;
-      }
-    });
-  } catch {
-    return NO_STAGE;
-  }
+  const listening = listen({
+    'stage-hello'(message) {
+      // 판이 새로 떴거나 사라졌습니다. 지금 상태를 다시 보냅니다.
+      setReady(message.ready);
+      lastSent = undefined;
+      republish();
+    },
+    // 눈을 뽑아 저장한 뒤에 답합니다.
+    'stage-roll': () => requests.roll(),
+    'stage-bet'() {
+      requests.toggleBet();
+    },
+    'stage-poke'() {
+      requests.poke();
+    },
+    'stage-dismiss'() {
+      requests.dismissEncounter();
+    },
+    'stage-full'(message) {
+      fullOpen = message.on;
+    },
+    'stage-played'(message) {
+      waiting.get(message.rollId)?.();
+    },
+  });
+  if (!listening) return NO_STAGE;
 
   return {
     isReady: () => ready,
@@ -123,14 +109,14 @@ export function connectStage(requests: StageRequests, republish: () => void, rea
       if (json === lastSent) return;
       lastSent = json;
       // 판은 상태를 받을 때마다 자기가 준비됐는지 답합니다. 프레임이 판보다 늦게 떠도 이렇게 알게 됩니다.
-      void send<StageReady>({ type: 'dice-state', state }).then((reply) => {
+      void ask({ type: 'dice-state', state }).then((reply) => {
         setReady(reply?.ready === true);
       });
     },
     async play(roll) {
       if (!ready) return false;
       const done = played(roll.id);
-      const reply = await send<PlayReply>({ type: 'dice-rolled', roll });
+      const reply = await ask({ type: 'dice-rolled', roll });
       if (!reply?.accepted) {
         waiting.get(roll.id)?.();
         return false;
@@ -140,11 +126,11 @@ export function connectStage(requests: StageRequests, republish: () => void, rea
     },
     played,
     skipFx() {
-      void send({ type: 'dice-fx-skip' });
+      tell({ type: 'dice-fx-skip' });
     },
     fullKey(event) {
       if (!fullOpen || event.repeat || ['Shift', 'Control', 'Alt', 'Meta', 'CapsLock'].includes(event.key)) return;
-      void send({ type: 'dice-full-key' });
+      tell({ type: 'dice-full-key' });
     },
   };
 }

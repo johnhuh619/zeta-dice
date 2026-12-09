@@ -1,14 +1,14 @@
 import type { StageState } from '../contract/stage-dto';
-import type { ExtMessage, PlayReply, StageReady } from '../messages';
 import { ZETA } from '../zeta/selectors';
 import { EncounterFx } from './encounter-fx';
-import { StageController, type Send } from './stage-controller';
+import { ChromeFramePort, type FramePort } from './frame-port';
+import { StageController } from './stage-controller';
 import { layoutFor, type StageLayout } from './stage-layout';
 import { loadStageLib } from './stage-loader';
 import { ENCOUNTER_FRESH_MS, MarginStageView } from './stage-view';
 
 /**
- * 바깥 페이지의 오른쪽 여백에 주사위 판을 올리고, 채팅 프레임과 메시지를 주고받습니다.
+ * 바깥 페이지의 오른쪽 여백에 주사위 판을 올리고, 채팅 프레임과 통로(FramePort)로 이야기합니다.
  *
  * 판은 프레임이 방의 상태를 알려 왔고 여백이 충분히 넓을 때만 만듭니다.
  * 만들 수 없으면(창이 좁음, WebGL 없음, 묶음을 못 읽음) 프레임에 준비되지 않았다고 답하고,
@@ -35,7 +35,7 @@ export interface StageHandle {
   leave(): void;
 }
 
-export function startStage(doc: Document = document): StageHandle {
+export function startStage(doc: Document = document, frame: FramePort = new ChromeFramePort()): StageHandle {
   const win = doc.defaultView as Window;
   let state: StageState | null = null;
   let view: MarginStageView | null = null;
@@ -53,15 +53,7 @@ export function startStage(doc: Document = document): StageHandle {
   /** 등장 연출을 이미 보여 준 인카운터의 id. 같은 인카운터로 두 번 틀지 않습니다. */
   let playedEncounter: string | null = null;
 
-  const send: Send = <T>(message: ExtMessage) => {
-    try {
-      return (chrome.runtime.sendMessage(message) as Promise<T | undefined>).catch(() => undefined);
-    } catch {
-      // 익스텐션이 다시 로드되어 연결이 끊겼습니다. 새로고침하면 다시 붙습니다.
-      return Promise.resolve(undefined);
-    }
-  };
-  const hello = (ready: boolean) => void send({ type: 'stage-hello', ready });
+  const hello = (ready: boolean) => frame.hello(ready);
 
   /** 방금 뜬 인카운터면 등장 연출을 한 번 틀고, 인카운터가 사라졌으면 남은 연출을 거둡니다. */
   function followEncounter(): void {
@@ -102,7 +94,7 @@ export function startStage(doc: Document = document): StageHandle {
     try {
       view = new MarginStageView(doc, lib, now, {
         press: () => controller?.press(),
-        toggleBet: () => void send({ type: 'stage-bet' }),
+        toggleBet: () => frame.toggleBet(),
         toggleSound: () => {
           soundOn = !soundOn;
           view?.setSound(soundOn);
@@ -114,9 +106,9 @@ export function startStage(doc: Document = document): StageHandle {
           view?.setCoach(false);
           void chrome.storage.local.set({ [ROLLED_KEY]: true }).catch(() => {});
         },
-        dismissEncounter: () => void send({ type: 'stage-dismiss' }),
+        dismissEncounter: () => frame.dismissEncounter(),
         dismiss: () => controller?.dismiss(),
-        fullChanged: (on) => void send({ type: 'stage-full', on }),
+        fullChanged: (on) => frame.fullChanged(on),
       }, themeUrl);
     } catch {
       failed = true;
@@ -125,7 +117,7 @@ export function startStage(doc: Document = document): StageHandle {
     view.setSound(soundOn);
     view.setCoach(coachOn);
     placed = JSON.stringify(now);
-    controller = new StageController(view, send);
+    controller = new StageController(view, frame);
     controller.setState(state);
     // 프레임이 상태를 다시 보내면서 판이 준비됐다는 답을 받아 갑니다.
     hello(true);
@@ -146,45 +138,55 @@ export function startStage(doc: Document = document): StageHandle {
     }
   }
 
-  try {
-    chrome.runtime.onMessage.addListener((message: ExtMessage, _sender, sendResponse) => {
-      if (message?.type === 'dice-state') {
-        state = message.state;
-        refresh();
-        controller?.setState(state);
-        followEncounter();
-        sendResponse({ ready: controller !== null } satisfies StageReady);
-      } else if (message?.type === 'dice-rolled') {
-        view?.unlockSound();
-        sendResponse({ accepted: controller?.playFromPanel(message.roll) ?? false } satisfies PlayReply);
-      } else if (message?.type === 'dice-fx-skip') {
-        fx.stop();
-      } else if (message?.type === 'dice-full-key') {
-        controller?.dismiss();
-      }
-    });
-    void chrome.storage.local
-      .get([SOUND_KEY, ROLLED_KEY, STAGE_KEY])
-      .then((items) => {
-        soundOn = items[SOUND_KEY] !== false;
-        coachOn = items[ROLLED_KEY] !== true;
-        stageOn = items[STAGE_KEY] !== false;
-        view?.setSound(soundOn);
-        view?.setCoach(coachOn);
-      })
-      .catch(() => {})
-      .finally(() => {
-        settingsLoaded = true;
+  /** 판의 설정을 읽고, 팝업에서 판을 켜고 끄는 것을 따라갑니다. */
+  function watchSettings(): void {
+    try {
+      void chrome.storage.local
+        .get([SOUND_KEY, ROLLED_KEY, STAGE_KEY])
+        .then((items) => {
+          soundOn = items[SOUND_KEY] !== false;
+          coachOn = items[ROLLED_KEY] !== true;
+          stageOn = items[STAGE_KEY] !== false;
+          view?.setSound(soundOn);
+          view?.setCoach(coachOn);
+        })
+        .catch(() => {})
+        .finally(() => {
+          settingsLoaded = true;
+          refresh();
+        });
+      chrome.storage.onChanged.addListener((changes, area) => {
+        if (area !== 'local' || !(STAGE_KEY in changes)) return;
+        stageOn = changes[STAGE_KEY]?.newValue !== false;
         refresh();
       });
-    chrome.storage.onChanged.addListener((changes, area) => {
-      if (area !== 'local' || !(STAGE_KEY in changes)) return;
-      stageOn = changes[STAGE_KEY]?.newValue !== false;
-      refresh();
-    });
-  } catch {
-    failed = true;
+    } catch {
+      failed = true;
+    }
   }
+
+  const listening = frame.listen({
+    state(next) {
+      state = next;
+      refresh();
+      controller?.setState(state);
+      followEncounter();
+      return { ready: controller !== null };
+    },
+    rolled(roll) {
+      view?.unlockSound();
+      return { accepted: controller?.playFromPanel(roll) ?? false };
+    },
+    fxSkip() {
+      fx.stop();
+    },
+    fullKey() {
+      controller?.dismiss();
+    },
+  });
+  // 프레임과 이을 수 없으면(익스텐션이 다시 로드되어 chrome API가 끊김) 이 페이지에서는 판을 만들지 않습니다.
+  if (listening) watchSettings();
+  else failed = true;
   win.addEventListener('resize', refresh);
 
   return {

@@ -4,7 +4,7 @@ import { emptyEncounter, type EncounterState, type EncounterStatus, type JudgeSc
 import { VERDICT_FAIL } from '../src/core/dice-table';
 import { EncounterWatch, SETTLE_MS, judgeTurn, readTail } from '../src/frame/encounter-watch';
 import { readTurnLines } from '../src/zeta/chat-read';
-import type { JudgeReply } from '../src/messages';
+import type { JudgeReply } from '../src/contract/messages';
 import { isUserMessage } from '../src/zeta/selectors';
 import { loadSnapshot } from './dom-fixture';
 
