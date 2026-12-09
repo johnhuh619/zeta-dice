@@ -193,6 +193,18 @@
     }
   };
 
+  // src/contract/storage-keys.ts
+  var ENABLED_KEY = "enabled";
+  var STAGE_FULL_KEY = "stage-full";
+  var ME_PORTRAIT_KEY = "me-portrait";
+  var ENCOUNTER_ENABLED_KEY = "encounter-enabled";
+  var ENCOUNTER_STATUS_KEY = "encounter-status";
+  var roomKey = (roomId) => `room:${roomId}`;
+  var encounterKey = (roomId) => "enc:" + roomId;
+  var THEME_KEY_PREFIX = "theme:";
+  var themeKey = (roomId) => THEME_KEY_PREFIX + roomId;
+  var onUnlessFalse = (value) => value !== false;
+
   // src/core/encounter.ts
   var RECENT_TURNS = 6;
   var MAX_FX_IN_WINDOW = 2;
@@ -281,7 +293,6 @@
     if (how === "ignored" && active.fx) return { ...state, active: null, ignoredFx: state.ignoredFx + 1 };
     return { ...state, active: null };
   }
-  var ENCOUNTER_STATUS_KEY = "encounter-status";
 
   // src/core/room-state.ts
   var HISTORY_LIMIT = 50;
@@ -1165,9 +1176,7 @@ button[data-level="weak"]::after { background: #1c1c1e; box-shadow: 0 0 0 2px #1
   }
 
   // src/frame/encounter-watch.ts
-  var ENCOUNTER_ENABLED_KEY = "encounter-enabled";
-  var encounterEnabled = (value) => value !== false;
-  var encounterKey = (roomId) => "enc:" + roomId;
+  var encounterEnabled = onUnlessFalse;
   var SETTLE_MS = 600;
   function readTail(doc) {
     const read = readLastCharacterTurn(doc, { skipTrailingUser: false });
@@ -1380,118 +1389,6 @@ button[data-level="weak"]::after { background: #1c1c1e; box-shadow: 0 0 0 2px #1
     const reply = await ask({ type: "encounter-judge", text });
     return reply && typeof reply === "object" && "ok" in reply ? reply : { ok: false, reason: "error" };
   }
-
-  // src/frame/insert-verdict.ts
-  var HOLD_CHECK_MS = 150;
-  var setWithNativeSetter = (textarea, value) => {
-    const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set;
-    if (!setter) throw new Error("value setter를 찾지 못했어요");
-    setter.call(textarea, value);
-    textarea.dispatchEvent(new Event("input", { bubbles: true }));
-  };
-  var insertWithExecCommand = (textarea, value) => {
-    textarea.focus();
-    textarea.select();
-    const done = value === "" ? textarea.ownerDocument.execCommand("delete") : textarea.ownerDocument.execCommand("insertText", false, value);
-    if (!done) {
-      throw new Error("insertText를 쓸 수 없어요");
-    }
-  };
-  var STRATEGIES = [setWithNativeSetter, insertWithExecCommand];
-  async function insertVerdict(doc, verdict) {
-    await waitForComposition();
-    const first = findTextarea(doc);
-    if (!first || first.disabled || first.readOnly) return copyToClipboard(doc, verdict);
-    const original = first.value;
-    const { value, caret } = appendVerdict(stripVerdicts(original), verdict);
-    if (original === value) {
-      placeCaret(first, caret);
-      return "inserted";
-    }
-    for (const strategy of STRATEGIES) {
-      const textarea = findTextarea(doc);
-      if (!textarea) break;
-      try {
-        strategy(textarea, value);
-      } catch {
-        continue;
-      }
-      if (await valueHolds(doc, verdict)) {
-        const current = findTextarea(doc);
-        if (current) placeCaret(current, caret);
-        return "inserted";
-      }
-    }
-    return copyToClipboard(doc, verdict);
-  }
-  async function removeVerdicts(doc) {
-    await waitForComposition();
-    const first = findTextarea(doc);
-    if (!first || first.disabled || first.readOnly) return;
-    const value = stripVerdicts(first.value);
-    if (value === first.value) return;
-    for (const strategy of STRATEGIES) {
-      const textarea = findTextarea(doc);
-      if (!textarea) return;
-      try {
-        strategy(textarea, value);
-      } catch {
-        continue;
-      }
-      await sleep(HOLD_CHECK_MS);
-      if (findTextarea(doc)?.value === value) return;
-    }
-  }
-  async function valueHolds(doc, verdict) {
-    await sleep(HOLD_CHECK_MS);
-    return findTextarea(doc)?.value.includes(verdict) ?? false;
-  }
-  function placeCaret(textarea, caret) {
-    textarea.focus({ preventScroll: true });
-    textarea.setSelectionRange(caret, caret);
-  }
-  async function copyToClipboard(doc, text) {
-    try {
-      await doc.defaultView?.navigator.clipboard.writeText(text);
-      return "copied";
-    } catch {
-    }
-    try {
-      const helper = doc.createElement("textarea");
-      helper.value = text;
-      helper.setAttribute("readonly", "");
-      helper.style.cssText = "position:fixed;top:0;left:0;opacity:0;pointer-events:none;";
-      doc.body.appendChild(helper);
-      helper.select();
-      const ok = doc.execCommand("copy");
-      helper.remove();
-      if (ok) return "copied";
-    } catch {
-    }
-    return "manual";
-  }
-  var composing = false;
-  var composeEndWaiters = [];
-  function trackComposition(doc) {
-    doc.addEventListener("compositionstart", () => composing = true, true);
-    doc.addEventListener(
-      "compositionend",
-      () => {
-        composing = false;
-        composeEndWaiters.forEach((resolve) => resolve());
-        composeEndWaiters = [];
-      },
-      true
-    );
-  }
-  function waitForComposition(timeoutMs = 500) {
-    if (!composing) return Promise.resolve();
-    return new Promise((resolve) => {
-      composeEndWaiters.push(resolve);
-      setTimeout(resolve, timeoutMs);
-    });
-  }
-  var sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
   // src/frame/panel-view.ts
   function renderView(view) {
@@ -2031,14 +1928,101 @@ button:disabled { cursor: default; opacity: 0.4; }
     }
   };
 
+  // src/core/duel.ts
+  function drawDuel(random, options) {
+    const count = diceCount(pickFor(options.bet, options.cursed));
+    const foe = Array.from({ length: count.foe }, () => rollFace(random));
+    const face = rollFace(random);
+    const second = count.me === 2 ? rollFace(random) : void 0;
+    return second === void 0 ? { foe, face } : { foe, face, second };
+  }
+
+  // src/frame/room-session.ts
+  var RoomSession = class {
+    constructor(store) {
+      this.store = store;
+    }
+    store;
+    roomId = null;
+    room = emptyRoom();
+    /** 내가 저장한 값이 저장소 변경 알림으로 되돌아올 때 무시하려고 기억합니다. */
+    ownWrites = /* @__PURE__ */ new Set();
+    get id() {
+      return this.roomId;
+    }
+    get state() {
+      return this.room;
+    }
+    /**
+     * 방을 바꿉니다. id는 바로 바뀌고, 상태는 저장소에서 읽은 뒤에 바뀝니다.
+     * 읽는 사이에도 id는 새 방을 가리키므로, 그동안 저장하면 새 방에 씁니다(예전과 같은 동작).
+     */
+    enter(roomId) {
+      this.roomId = roomId;
+    }
+    async load(roomId) {
+      this.room = roomId ? await this.store.load(roomId) : emptyRoom();
+    }
+    /** 저장소가 바뀌었다는 알림입니다. 다른 곳(다른 탭, 팝업)이 이 방을 바꿨으면 받아들이고 true를 돌려줍니다. */
+    acceptStored(key, value) {
+      if (!this.roomId || key !== this.store.key(this.roomId)) return false;
+      const json = JSON.stringify(value);
+      if (this.ownWrites.delete(json)) return false;
+      this.room = normalizeRoom(value);
+      return true;
+    }
+    /** 하루의 첫 굴림 전에 운이 없으면 하나 채웁니다. 채웠으면 true입니다(저장은 부른 쪽이 합니다). */
+    refill(now) {
+      if (!this.roomId) return false;
+      const next = refillDaily(this.room, luckDayOf(now));
+      if (next === this.room) return false;
+      this.room = next;
+      return true;
+    }
+    /**
+     * 눈을 뽑아 판정을 적습니다. 이미 판정이 있어 굴릴 수 없으면 null입니다.
+     * 눈은 core/duel.ts의 순서대로 뽑습니다. 굴림 id는 예전처럼 시각과 Math.random으로 만듭니다(눈의 난수를 쓰지 않음).
+     */
+    roll(random, req) {
+      const faces = drawDuel(random, { bet: req.bet, cursed: this.room.curse === true });
+      const outcome = startRoll(this.room, {
+        id: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
+        foe: faces.foe,
+        face: faces.face,
+        ...faces.second === void 0 ? {} : { second: faces.second },
+        luckUsed: req.bet,
+        encounter: req.encounterKind !== null,
+        ...req.encounterKind ? { encounterKind: req.encounterKind } : {},
+        rolledAt: Date.now(),
+        afterIndex: req.afterIndex()
+      });
+      if (!outcome.ok) return null;
+      this.room = outcome.state;
+      return outcome.pending;
+    }
+    /** 대기 중인 판정을 내려놓습니다. */
+    drop(now) {
+      this.room = dropPending(this.room, now);
+    }
+    /** 판정이 든 메시지가 보내졌습니다. */
+    confirmSent(rollId, now) {
+      this.room = confirmSent(this.room, rollId, now);
+    }
+    /** 보낸 굴림을 말풍선(data-key)과 잇습니다. 배지가 그 말풍선에 눈을 보여 줍니다. */
+    attachKey(rollId, key) {
+      this.room = attachMessageKey(this.room, rollId, key);
+    }
+    async save() {
+      if (!this.roomId) return;
+      this.ownWrites.add(JSON.stringify(this.room));
+      await this.store.save(this.roomId, this.room);
+    }
+  };
+
   // src/core/theme.ts
   var THEME_IDS = ["default", "romance", "academy", "fantasy", "battle", "noir", "east"];
 
   // src/core/scene-prefs.ts
-  var ME_PORTRAIT_KEY = "me-portrait";
-  var STAGE_FULL_KEY = "stage-full";
-  var THEME_KEY_PREFIX = "theme:";
-  var themeKey = (roomId) => THEME_KEY_PREFIX + roomId;
   var FULL_MODES = ["always", "off"];
   var DEFAULT_FULL = "always";
   var ME_PORTRAITS = ["f", "m"];
@@ -2233,79 +2217,63 @@ button:disabled { cursor: default; opacity: 0.4; }
     }
   };
 
-  // src/frame/send-watch.ts
-  var CLEAR_WAIT_MS = 4e3;
-  var POLL_MS = 100;
-  function watchSends(doc, currentPending, onSent) {
-    let timer;
-    const arm = () => {
-      const pending = currentPending();
-      const textarea = findTextarea(doc);
-      if (!pending || !textarea?.value.includes(pending.verdict)) return;
-      clearInterval(timer);
-      const startedAt = Date.now();
-      timer = setInterval(() => {
-        const now = findTextarea(doc);
-        const stillSame = currentPending()?.rollId === pending.rollId;
-        if (stillSame && now && now.value.trim() === "") {
-          clearInterval(timer);
-          onSent(pending.rollId);
-        } else if (!stillSame || Date.now() - startedAt > CLEAR_WAIT_MS) {
-          clearInterval(timer);
+  // src/frame/send-tracker.ts
+  var SendTracker = class {
+    constructor(doc, sends, host) {
+      this.doc = doc;
+      this.host = host;
+      sends.onVerdictSent(
+        () => {
+          const pending = host.room().pending;
+          if (!host.enabled() || !pending) return null;
+          return { rollId: pending.id, verdict: answerById(pending.answerId).verdict };
+        },
+        (rollId) => host.sent(rollId, null)
+      );
+    }
+    doc;
+    host;
+    maxSeenIndex = -1;
+    /** 전송은 확인했지만 아직 말풍선(data-key)과 잇지 못한 굴림 */
+    awaiting = null;
+    /** 방이 바뀌었습니다. 지난 방의 말풍선 번호와 기다리던 키를 잊습니다. */
+    reset() {
+      this.maxSeenIndex = -1;
+      this.awaiting = null;
+    }
+    /** 지금까지 본 말풍선 번호 가운데 가장 큰 것. 굴린 시점(afterIndex)으로 적습니다. */
+    maxIndex() {
+      return listMessageItems(this.doc).reduce((max, item) => Math.max(max, messageIndex(item)), this.maxSeenIndex);
+    }
+    /** 보냄은 확인했지만 말풍선의 저장된 키를 아직 모릅니다. 나타나면 keyed로 알립니다. */
+    awaitKey(rollId, verdict, afterIndex) {
+      this.awaiting = { rollId, verdict, afterIndex };
+    }
+    /**
+     * 보조 신호: 굴린 시점보다 큰 data-index를 가진 내 말풍선에 그 지문이 나타났다면 전송된 것으로 봅니다.
+     * 이미 다른 굴림과 이어진 말풍선은 지난 판정이므로 셈하지 않습니다.
+     * 같은 지문을 여러 답이 함께 쓰므로 답이 아닌 지문 글자를 견줍니다.
+     * 전송을 확인한 뒤에는 그 말풍선의 data-key를 굴림 기록에 잇게 알립니다.
+     */
+    follow(found) {
+      this.maxSeenIndex = this.maxIndex();
+      const isFresh = (f, verdict, afterIndex) => f.verdict === verdict && f.index > afterIndex && !recordForMessage(this.host.room(), f.key);
+      const pending = this.host.room().pending;
+      if (pending && !this.host.busy()) {
+        const verdict = answerById(pending.answerId).verdict;
+        const hit = found.find((f) => isFresh(f, verdict, pending.afterIndex));
+        if (hit) this.host.sent(pending.id, hit.key);
+      }
+      const sent = this.awaiting;
+      if (sent) {
+        const hit = found.find((f) => isFresh(f, sent.verdict, sent.afterIndex) && isSavedMessageKey(f.key));
+        if (hit) {
+          this.awaiting = null;
+          this.host.keyed(sent.rollId, hit.key);
         }
-      }, POLL_MS);
-    };
-    doc.addEventListener(
-      "click",
-      (event) => {
-        const target = event.target;
-        if (target instanceof Element && target.closest(ZETA.sendButton)) arm();
-      },
-      true
-    );
-    doc.addEventListener(
-      "keydown",
-      (event) => {
-        const isSendKey = event.key === "Enter" && !event.shiftKey && !event.isComposing;
-        if (isSendKey && event.target instanceof HTMLTextAreaElement) arm();
-      },
-      true
-    );
-  }
-  function watchAnySend(doc, onSent) {
-    let timer;
-    const arm = () => {
-      const text = findTextarea(doc)?.value ?? "";
-      if (text.trim() === "") return;
-      clearInterval(timer);
-      const startedAt = Date.now();
-      timer = setInterval(() => {
-        const now = findTextarea(doc);
-        if (now && now.value.trim() === "") {
-          clearInterval(timer);
-          onSent(text);
-        } else if (Date.now() - startedAt > CLEAR_WAIT_MS) {
-          clearInterval(timer);
-        }
-      }, POLL_MS);
-    };
-    doc.addEventListener(
-      "click",
-      (event) => {
-        const target = event.target;
-        if (target instanceof Element && target.closest(ZETA.sendButton)) arm();
-      },
-      true
-    );
-    doc.addEventListener(
-      "keydown",
-      (event) => {
-        const isSendKey = event.key === "Enter" && !event.shiftKey && !event.isComposing;
-        if (isSendKey && event.target instanceof HTMLTextAreaElement) arm();
-      },
-      true
-    );
-  }
+      }
+    }
+  };
 
   // src/frame/stage-link.ts
   var NO_STAGE = {
@@ -2417,84 +2385,43 @@ button:disabled { cursor: default; opacity: 0.4; }
     };
   }
 
-  // src/frame/storage.ts
-  var ENABLED_KEY = "enabled";
-  var roomKey = (roomId) => `room:${roomId}`;
-  async function loadRoom(roomId) {
-    try {
-      const key = roomKey(roomId);
-      const items = await chrome.storage.local.get(key);
-      return normalizeRoom(items[key]);
-    } catch {
-      return normalizeRoom(null);
-    }
-  }
-  async function saveRoom(roomId, state) {
-    try {
-      await chrome.storage.local.set({ [roomKey(roomId)]: state });
-    } catch {
-    }
-  }
-  async function loadEnabled() {
-    try {
-      const items = await chrome.storage.local.get(ENABLED_KEY);
-      return items[ENABLED_KEY] !== false;
-    } catch {
-      return true;
-    }
-  }
-  async function loadValue(key) {
-    try {
-      return (await chrome.storage.local.get(key))[key];
-    } catch {
-      return void 0;
-    }
-  }
-  async function saveValue(key, value) {
-    try {
-      await chrome.storage.local.set({ [key]: value });
-    } catch {
-    }
-  }
-  function watchStorage(listener) {
-    try {
-      chrome.storage.onChanged.addListener((changes, area) => {
-        if (area !== "local") return;
-        for (const [key, change] of Object.entries(changes)) listener(key, change.newValue);
-      });
-    } catch {
-    }
-  }
-
   // src/frame/dice-app.ts
   var HINT_CLOSE_MS = 2400;
   var FX_WINDOW_MS = ENCOUNTER_FX_SKIP_WINDOW_MS;
   var DiceApp = class {
-    constructor(doc, random = cryptoRandomUint32) {
+    constructor(doc, ports) {
       this.doc = doc;
-      this.random = random;
+      this.ports = ports;
+      this.session = new RoomSession(ports.rooms);
+      this.composer = ports.composer;
       this.panel = new RollPanel(doc, (action) => void this.onPanelAction(action));
       this.strip = new ResultStrip(doc, (action) => this.onStripAction(action));
       this.encounter = new EncounterWatch({
         doc,
-        judge: askBackground,
+        judge: ports.judge,
         // 유저가 이미 쓰기 시작했거나 보내지 않은 판정이 있으면 권하지 않습니다.
-        quiet: () => !this.busy && !this.room.pending && isBlankAttempt(findTextarea(doc)?.value ?? ""),
+        quiet: () => !this.busy && !this.room.pending && isBlankAttempt(this.composer.field()?.value ?? ""),
         changed: () => this.onEncounterChanged(),
-        load: (roomId) => loadValue(encounterKey(roomId)),
-        save: (roomId, state) => saveValue(encounterKey(roomId), state),
-        report: (status) => void saveValue(ENCOUNTER_STATUS_KEY, status)
+        load: (roomId) => ports.values.load(encounterKey(roomId)),
+        save: (roomId, state) => ports.values.save(encounterKey(roomId), state),
+        report: (status) => void ports.values.save(ENCOUNTER_STATUS_KEY, status)
       });
       this.scene = new SceneWatch({
         doc,
         load: async (keys) => {
-          const values = await Promise.all(keys.map((key) => loadValue(key)));
+          const values = await Promise.all(keys.map((key) => ports.values.load(key)));
           return Object.fromEntries(keys.map((key, i) => [key, values[i]]));
         },
         changed: () => this.publish()
       });
-      watchSends(doc, () => this.pendingVerdict(), (rollId) => void this.markSent(rollId, null));
-      watchAnySend(doc, (text) => this.encounter.userSent(text));
+      this.sends = new SendTracker(doc, ports.sends, {
+        enabled: () => this.enabled,
+        room: () => this.room,
+        busy: () => this.busy,
+        sent: (rollId, messageKey2) => void this.markSent(rollId, messageKey2),
+        keyed: (rollId, messageKey2) => this.onKeyed(rollId, messageKey2)
+      });
+      ports.sends.onAnySend((text) => this.encounter.userSent(text));
       doc.addEventListener("pointerdown", (event) => {
         this.skipFx();
         this.onPointerDown(event);
@@ -2514,9 +2441,10 @@ button:disabled { cursor: default; opacity: 0.4; }
       doc.defaultView?.addEventListener("blur", () => this.scene.flush());
     }
     doc;
-    random;
-    roomId = null;
-    room = emptyRoom();
+    ports;
+    session;
+    composer;
+    sends;
     enabled = false;
     mode = "closed";
     bet = false;
@@ -2525,12 +2453,7 @@ button:disabled { cursor: default; opacity: 0.4; }
     rolling = false;
     status = "present";
     confirmDrop = false;
-    maxSeenIndex = -1;
-    /** 전송은 확인했지만 아직 말풍선(data-key)과 잇지 못한 굴림 */
-    sentAwaitingKey = null;
     hintTimer;
-    /** 내가 저장한 값이 저장소 변경 알림으로 되돌아올 때 무시하려고 기억합니다. */
-    ownWrites = /* @__PURE__ */ new Set();
     panel;
     /** 판이 굴림을 보여 준 뒤 입력창 위에 남는 한 줄 띠 */
     strip;
@@ -2544,6 +2467,12 @@ button:disabled { cursor: default; opacity: 0.4; }
     fxUntil = 0;
     /** 여백의 장면에 넘길 것(상대의 그림과 말, 내 시도, 테마와 설정) */
     scene;
+    get roomId() {
+      return this.session.id;
+    }
+    get room() {
+      return this.session.state;
+    }
     /* ---------- 바깥에서 부르는 것 ---------- */
     useStage(stage) {
       this.stage = stage;
@@ -2561,13 +2490,12 @@ button:disabled { cursor: default; opacity: 0.4; }
     }
     async setRoom(roomId) {
       if (roomId === this.roomId) return;
-      this.roomId = roomId;
+      this.session.enter(roomId);
       this.close(false);
       this.strip.unmount();
       this.bet = false;
-      this.room = roomId ? await loadRoom(roomId) : emptyRoom();
-      this.maxSeenIndex = -1;
-      this.sentAwaitingKey = null;
+      await this.session.load(roomId);
+      this.sends.reset();
       await this.encounter.setRoom(roomId);
       await this.scene.setRoom(roomId);
       this.sync();
@@ -2576,10 +2504,7 @@ button:disabled { cursor: default; opacity: 0.4; }
     onStoredRoom(key, value) {
       this.encounter.onStored(key, value);
       this.scene.onStored(key, value);
-      if (!this.roomId || key !== roomKey(this.roomId)) return;
-      const json = JSON.stringify(value);
-      if (this.ownWrites.delete(json)) return;
-      this.room = normalizeRoom(value);
+      if (!this.session.acceptStored(key, value)) return;
       this.refreshPanel();
       this.sync();
     }
@@ -2597,7 +2522,7 @@ button:disabled { cursor: default; opacity: 0.4; }
         else this.panel.unmount();
       }
       const found = scanBadges(this.doc, (key) => recordForMessage(this.room, key));
-      this.followMessages(found);
+      this.sends.follow(found);
       this.encounter.observe();
       this.scene.observe();
       this.syncStrip();
@@ -2616,7 +2541,7 @@ button:disabled { cursor: default; opacity: 0.4; }
         }) : null
       );
     }
-    /** 판에서 인카운터의 넘기기를 눌렀습니다. */
+    /** 판에서 인카운터의 넘기기를 눌렀습니다(StageRequests). */
     dismissEncounter() {
       this.encounter.dismiss();
     }
@@ -2640,9 +2565,9 @@ button:disabled { cursor: default; opacity: 0.4; }
     }
     /**
      * 유저가 판을 눌러 굴렸습니다. 눈을 뽑아 돌려주고, 판의 연출이 끝나면 지문을 붙입니다.
-     * 굴리지 못한 이유는 판이 누른 자리에서 알려 주므로 여기서는 패널을 열지 않습니다.
+     * 굴리지 못한 이유는 판이 누른 자리에서 알려 주므로 여기서는 패널을 열지 않습니다(StageRequests).
      */
-    async rollFromStage() {
+    async roll() {
       const pending = this.commitRoll();
       if (typeof pending === "string") return { ok: false, reason: pending };
       clearTimeout(this.hintTimer);
@@ -2651,15 +2576,15 @@ button:disabled { cursor: default; opacity: 0.4; }
       void this.stage.played(pending.id).then(() => this.finishRoll(pending, true));
       return { ok: true, roll: toStageRoll(pending) };
     }
-    /** 판에서 운 걸기를 눌렀습니다. */
+    /** 판에서 운 걸기를 눌렀습니다(StageRequests). */
     toggleBet() {
       if (this.busy || this.room.pending || this.room.luck < 1) return;
       this.bet = !this.bet;
       this.render();
       this.publish();
     }
-    /** 보내지 않은 판정이 있는데 판을 눌렀습니다. 입력창 위의 띠를 한 번 밝혀, 이 메시지를 먼저 보내야 한다고 알려 줍니다. */
-    pokeFromStage() {
+    /** 보내지 않은 판정이 있는데 판을 눌렀습니다. 입력창 위의 띠를 한 번 밝혀, 이 메시지를 먼저 보내야 한다고 알려 줍니다(StageRequests). */
+    poke() {
       if (!this.enabled || !this.roomId || this.busy || !this.room.pending) return;
       this.syncStrip();
       if (this.strip.isShown) this.strip.flash();
@@ -2683,7 +2608,7 @@ button:disabled { cursor: default; opacity: 0.4; }
         return;
       }
       this.refill();
-      const textarea = findTextarea(this.doc);
+      const textarea = this.composer.field();
       if (this.room.pending) {
         if (!this.busy) this.status = this.pendingStatus();
         this.open("result");
@@ -2715,7 +2640,7 @@ button:disabled { cursor: default; opacity: 0.4; }
           this.bet = !this.bet;
           return this.render();
         case "roll":
-          return this.roll();
+          return this.rollFromPanel();
         case "reinsert":
           return this.reinsert();
         case "ask-drop":
@@ -2723,11 +2648,11 @@ button:disabled { cursor: default; opacity: 0.4; }
           this.confirmDrop = action === "ask-drop";
           return this.render();
         case "drop":
-          this.room = dropPending(this.room, Date.now());
+          this.session.drop(Date.now());
           this.confirmDrop = false;
           this.mode = "ready";
           this.render();
-          void removeVerdicts(this.doc).then(() => this.render());
+          void this.composer.removeVerdicts().then(() => this.render());
           return this.save();
       }
     }
@@ -2748,7 +2673,7 @@ button:disabled { cursor: default; opacity: 0.4; }
       this.confirmDrop = false;
       this.panel.unmount();
       if (this.enabled && this.roomId) this.syncButton();
-      if (returnFocus) findTextarea(this.doc)?.focus({ preventScroll: true });
+      if (returnFocus) this.composer.field()?.focus({ preventScroll: true });
       this.syncStrip();
     }
     onPointerDown(event) {
@@ -2765,7 +2690,7 @@ button:disabled { cursor: default; opacity: 0.4; }
         return { kind: "result", pending, status: this.status, confirmDrop: this.confirmDrop, luck: this.room.luck };
       }
       if (this.mode === "hint") return { kind: "hint" };
-      const textarea = findTextarea(this.doc);
+      const textarea = this.composer.field();
       if (!textarea || textarea.disabled || textarea.readOnly) return { kind: "blocked" };
       return {
         kind: "ready",
@@ -2791,7 +2716,7 @@ button:disabled { cursor: default; opacity: 0.4; }
     }
     pendingStatus() {
       const pending = this.room.pending;
-      const textarea = findTextarea(this.doc);
+      const textarea = this.composer.field();
       if (!pending) return "present";
       if (!textarea || textarea.disabled || textarea.readOnly) return "blocked";
       return textarea.value.includes(answerById(pending.answerId).verdict) ? "present" : "missing";
@@ -2805,7 +2730,7 @@ button:disabled { cursor: default; opacity: 0.4; }
     }
     /* ---------- 굴림 ---------- */
     canRoll() {
-      const textarea = findTextarea(this.doc);
+      const textarea = this.composer.field();
       if (!textarea || textarea.disabled || textarea.readOnly) return "blocked";
       return isBlankAttempt(textarea.value) ? "blank" : "ok";
     }
@@ -2820,34 +2745,23 @@ button:disabled { cursor: default; opacity: 0.4; }
       if (can !== "ok") return can;
       this.refill();
       const bet = this.bet && this.room.luck > 0;
-      const count = diceCount(pickFor(bet, this.room.curse === true));
-      const foe = Array.from({ length: count.foe }, () => rollFace(this.random));
-      const face = rollFace(this.random);
-      const second = count.me === 2 ? rollFace(this.random) : void 0;
       const active = this.encounter.current();
-      const outcome = startRoll(this.room, {
-        id: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
-        foe,
-        face,
-        ...second === void 0 ? {} : { second },
-        luckUsed: bet,
-        encounter: active !== null,
-        ...active ? { encounterKind: active.kind } : {},
-        rolledAt: Date.now(),
-        afterIndex: this.currentMaxIndex()
+      const pending = this.session.roll(this.ports.random, {
+        bet,
+        encounterKind: active ? active.kind : null,
+        afterIndex: () => this.sends.maxIndex()
       });
-      if (!outcome.ok) return "pending";
-      this.room = outcome.state;
+      if (!pending) return "pending";
       this.bet = false;
       this.busy = true;
       this.rolling = true;
       this.status = "inserting";
       this.confirmDrop = false;
       this.encounter.rolled();
-      return outcome.pending;
+      return pending;
     }
     /** 패널의 굴리기 버튼 */
-    async roll() {
+    async rollFromPanel() {
       const pending = this.commitRoll();
       if (pending === "blank") this.mode = "hint";
       if (typeof pending === "string") return pending === "pending" || pending === "off" ? void 0 : this.render();
@@ -2892,7 +2806,7 @@ button:disabled { cursor: default; opacity: 0.4; }
       this.render();
       if (quiet) this.strip.announce(announceText(pending));
       else this.panel.announce(announceText(pending));
-      this.status = await insertVerdict(this.doc, answerById(pending.answerId).verdict);
+      this.status = await this.composer.insert(answerById(pending.answerId).verdict);
       this.busy = false;
       const failed = this.status === "copied" || this.status === "manual";
       if (quiet && failed && this.mode === "closed" && this.room.pending?.id === pending.id) this.open("result", false);
@@ -2904,77 +2818,41 @@ button:disabled { cursor: default; opacity: 0.4; }
       this.busy = true;
       this.status = "inserting";
       this.render();
-      this.status = await insertVerdict(this.doc, answerById(pending.answerId).verdict);
+      this.status = await this.composer.insert(answerById(pending.answerId).verdict);
       this.busy = false;
       this.render();
     }
-    /* ---------- 전송 확인 ---------- */
-    pendingVerdict() {
-      const pending = this.room.pending;
-      if (!this.enabled || !pending) return null;
-      return { rollId: pending.id, verdict: answerById(pending.answerId).verdict };
-    }
-    /**
-     * 보조 신호: 굴린 시점보다 큰 data-index를 가진 내 말풍선에 그 지문이 나타났다면 전송된 것으로 봅니다.
-     * 이미 다른 굴림과 이어진 말풍선은 지난 판정이므로 셈하지 않습니다.
-     * 같은 지문을 여러 답이 함께 쓰므로 답이 아닌 지문 글자를 견줍니다.
-     * 전송을 확인한 뒤에는 그 말풍선의 data-key를 굴림 기록에 이어 배지에 눈을 보여 줍니다.
-     */
-    followMessages(found) {
-      this.maxSeenIndex = this.currentMaxIndex();
-      const isFresh = (f, verdict, afterIndex) => f.verdict === verdict && f.index > afterIndex && !recordForMessage(this.room, f.key);
-      const pending = this.room.pending;
-      if (pending && !this.busy) {
-        const verdict = answerById(pending.answerId).verdict;
-        const hit = found.find((f) => isFresh(f, verdict, pending.afterIndex));
-        if (hit) void this.markSent(pending.id, hit.key);
-      }
-      const sent = this.sentAwaitingKey;
-      if (sent) {
-        const hit = found.find((f) => isFresh(f, sent.verdict, sent.afterIndex) && isSavedMessageKey(f.key));
-        if (hit) {
-          this.sentAwaitingKey = null;
-          this.room = attachMessageKey(this.room, sent.rollId, hit.key);
-          void this.save();
-          scanBadges(this.doc, (key) => recordForMessage(this.room, key));
-        }
-      }
-    }
+    /* ---------- 전송 확인(SendTracker가 알려 줌) ---------- */
     async markSent(rollId, messageKey2) {
       const pending = this.room.pending;
       if (!pending || pending.id !== rollId) return;
-      this.room = confirmSent(this.room, rollId, Date.now());
+      this.session.confirmSent(rollId, Date.now());
       if (messageKey2 && isSavedMessageKey(messageKey2)) {
-        this.room = attachMessageKey(this.room, rollId, messageKey2);
+        this.session.attachKey(rollId, messageKey2);
       } else {
-        this.sentAwaitingKey = {
-          rollId,
-          verdict: answerById(pending.answerId).verdict,
-          afterIndex: pending.afterIndex
-        };
+        this.sends.awaitKey(rollId, answerById(pending.answerId).verdict, pending.afterIndex);
       }
       if (this.mode === "result") this.close(false);
       this.syncStrip();
       await this.save();
       this.sync();
     }
+    /** 보낸 굴림의 말풍선이 저장된 키로 나타났습니다. 기록에 잇고 배지에 눈을 보여 줍니다. */
+    onKeyed(rollId, messageKey2) {
+      this.session.attachKey(rollId, messageKey2);
+      void this.save();
+      scanBadges(this.doc, (key) => recordForMessage(this.room, key));
+    }
     /* ---------- 그 밖 ---------- */
     /** 하루의 첫 굴림 전에 운이 없으면 하나 채웁니다. 날짜가 그대로면 아무 일도 하지 않습니다. */
     refill() {
-      if (!this.roomId) return;
-      const next = refillDaily(this.room, luckDayOf(Date.now()));
-      if (next === this.room) return;
-      this.room = next;
-      void this.save();
+      if (this.session.refill(Date.now())) void this.save();
     }
-    currentMaxIndex() {
-      return listMessageItems(this.doc).reduce((max, item) => Math.max(max, messageIndex(item)), this.maxSeenIndex);
-    }
+    /** 판에 지금 상태를 알린 뒤 방 상태를 저장합니다. */
     async save() {
       if (!this.roomId) return;
       this.publish();
-      this.ownWrites.add(JSON.stringify(this.room));
-      await saveRoom(this.roomId, this.room);
+      await this.session.save();
     }
     /** 끄면 버튼, 패널, 배지를 모두 걷어 제타 화면을 원래대로 돌려놓습니다. */
     teardown() {
@@ -2984,6 +2862,258 @@ button:disabled { cursor: default; opacity: 0.4; }
       removeBadges(this.doc);
     }
   };
+
+  // src/frame/insert-verdict.ts
+  var HOLD_CHECK_MS = 150;
+  var setWithNativeSetter = (textarea, value) => {
+    const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set;
+    if (!setter) throw new Error("value setter를 찾지 못했어요");
+    setter.call(textarea, value);
+    textarea.dispatchEvent(new Event("input", { bubbles: true }));
+  };
+  var insertWithExecCommand = (textarea, value) => {
+    textarea.focus();
+    textarea.select();
+    const done = value === "" ? textarea.ownerDocument.execCommand("delete") : textarea.ownerDocument.execCommand("insertText", false, value);
+    if (!done) {
+      throw new Error("insertText를 쓸 수 없어요");
+    }
+  };
+  var STRATEGIES = [setWithNativeSetter, insertWithExecCommand];
+  async function insertVerdict(doc, verdict) {
+    await waitForComposition();
+    const first = findTextarea(doc);
+    if (!first || first.disabled || first.readOnly) return copyToClipboard(doc, verdict);
+    const original = first.value;
+    const { value, caret } = appendVerdict(stripVerdicts(original), verdict);
+    if (original === value) {
+      placeCaret(first, caret);
+      return "inserted";
+    }
+    for (const strategy of STRATEGIES) {
+      const textarea = findTextarea(doc);
+      if (!textarea) break;
+      try {
+        strategy(textarea, value);
+      } catch {
+        continue;
+      }
+      if (await valueHolds(doc, verdict)) {
+        const current = findTextarea(doc);
+        if (current) placeCaret(current, caret);
+        return "inserted";
+      }
+    }
+    return copyToClipboard(doc, verdict);
+  }
+  async function removeVerdicts(doc) {
+    await waitForComposition();
+    const first = findTextarea(doc);
+    if (!first || first.disabled || first.readOnly) return;
+    const value = stripVerdicts(first.value);
+    if (value === first.value) return;
+    for (const strategy of STRATEGIES) {
+      const textarea = findTextarea(doc);
+      if (!textarea) return;
+      try {
+        strategy(textarea, value);
+      } catch {
+        continue;
+      }
+      await sleep(HOLD_CHECK_MS);
+      if (findTextarea(doc)?.value === value) return;
+    }
+  }
+  async function valueHolds(doc, verdict) {
+    await sleep(HOLD_CHECK_MS);
+    return findTextarea(doc)?.value.includes(verdict) ?? false;
+  }
+  function placeCaret(textarea, caret) {
+    textarea.focus({ preventScroll: true });
+    textarea.setSelectionRange(caret, caret);
+  }
+  async function copyToClipboard(doc, text) {
+    try {
+      await doc.defaultView?.navigator.clipboard.writeText(text);
+      return "copied";
+    } catch {
+    }
+    try {
+      const helper = doc.createElement("textarea");
+      helper.value = text;
+      helper.setAttribute("readonly", "");
+      helper.style.cssText = "position:fixed;top:0;left:0;opacity:0;pointer-events:none;";
+      doc.body.appendChild(helper);
+      helper.select();
+      const ok = doc.execCommand("copy");
+      helper.remove();
+      if (ok) return "copied";
+    } catch {
+    }
+    return "manual";
+  }
+  var composing = false;
+  var composeEndWaiters = [];
+  function trackComposition(doc) {
+    doc.addEventListener("compositionstart", () => composing = true, true);
+    doc.addEventListener(
+      "compositionend",
+      () => {
+        composing = false;
+        composeEndWaiters.forEach((resolve) => resolve());
+        composeEndWaiters = [];
+      },
+      true
+    );
+  }
+  function waitForComposition(timeoutMs = 500) {
+    if (!composing) return Promise.resolve();
+    return new Promise((resolve) => {
+      composeEndWaiters.push(resolve);
+      setTimeout(resolve, timeoutMs);
+    });
+  }
+  var sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+  // src/frame/send-watch.ts
+  var CLEAR_WAIT_MS = 4e3;
+  var POLL_MS = 100;
+  function watchSends(doc, currentPending, onSent) {
+    let timer;
+    const arm = () => {
+      const pending = currentPending();
+      const textarea = findTextarea(doc);
+      if (!pending || !textarea?.value.includes(pending.verdict)) return;
+      clearInterval(timer);
+      const startedAt = Date.now();
+      timer = setInterval(() => {
+        const now = findTextarea(doc);
+        const stillSame = currentPending()?.rollId === pending.rollId;
+        if (stillSame && now && now.value.trim() === "") {
+          clearInterval(timer);
+          onSent(pending.rollId);
+        } else if (!stillSame || Date.now() - startedAt > CLEAR_WAIT_MS) {
+          clearInterval(timer);
+        }
+      }, POLL_MS);
+    };
+    doc.addEventListener(
+      "click",
+      (event) => {
+        const target = event.target;
+        if (target instanceof Element && target.closest(ZETA.sendButton)) arm();
+      },
+      true
+    );
+    doc.addEventListener(
+      "keydown",
+      (event) => {
+        const isSendKey = event.key === "Enter" && !event.shiftKey && !event.isComposing;
+        if (isSendKey && event.target instanceof HTMLTextAreaElement) arm();
+      },
+      true
+    );
+  }
+  function watchAnySend(doc, onSent) {
+    let timer;
+    const arm = () => {
+      const text = findTextarea(doc)?.value ?? "";
+      if (text.trim() === "") return;
+      clearInterval(timer);
+      const startedAt = Date.now();
+      timer = setInterval(() => {
+        const now = findTextarea(doc);
+        if (now && now.value.trim() === "") {
+          clearInterval(timer);
+          onSent(text);
+        } else if (Date.now() - startedAt > CLEAR_WAIT_MS) {
+          clearInterval(timer);
+        }
+      }, POLL_MS);
+    };
+    doc.addEventListener(
+      "click",
+      (event) => {
+        const target = event.target;
+        if (target instanceof Element && target.closest(ZETA.sendButton)) arm();
+      },
+      true
+    );
+    doc.addEventListener(
+      "keydown",
+      (event) => {
+        const isSendKey = event.key === "Enter" && !event.shiftKey && !event.isComposing;
+        if (isSendKey && event.target instanceof HTMLTextAreaElement) arm();
+      },
+      true
+    );
+  }
+
+  // src/frame/storage.ts
+  async function loadRoom(roomId) {
+    try {
+      const key = roomKey(roomId);
+      const items = await chrome.storage.local.get(key);
+      return normalizeRoom(items[key]);
+    } catch {
+      return normalizeRoom(null);
+    }
+  }
+  async function saveRoom(roomId, state) {
+    try {
+      await chrome.storage.local.set({ [roomKey(roomId)]: state });
+    } catch {
+    }
+  }
+  async function loadEnabled() {
+    try {
+      const items = await chrome.storage.local.get(ENABLED_KEY);
+      return onUnlessFalse(items[ENABLED_KEY]);
+    } catch {
+      return true;
+    }
+  }
+  async function loadValue(key) {
+    try {
+      return (await chrome.storage.local.get(key))[key];
+    } catch {
+      return void 0;
+    }
+  }
+  async function saveValue(key, value) {
+    try {
+      await chrome.storage.local.set({ [key]: value });
+    } catch {
+    }
+  }
+  function watchStorage(listener) {
+    try {
+      chrome.storage.onChanged.addListener((changes, area) => {
+        if (area !== "local") return;
+        for (const [key, change] of Object.entries(changes)) listener(key, change.newValue);
+      });
+    } catch {
+    }
+  }
+
+  // src/frame/ports.ts
+  function chromePorts(doc) {
+    return {
+      random: cryptoRandomUint32,
+      rooms: { load: loadRoom, save: saveRoom, key: roomKey },
+      values: { load: loadValue, save: saveValue },
+      composer: {
+        field: () => findTextarea(doc),
+        insert: (verdict) => insertVerdict(doc, verdict),
+        removeVerdicts: () => removeVerdicts(doc)
+      },
+      sends: {
+        onVerdictSent: (current, sent) => watchSends(doc, current, sent),
+        onAnySend: (sent) => watchAnySend(doc, sent)
+      },
+      judge: askBackground
+    };
+  }
 
   // src/frame/room-link.ts
   function watchRoomId(onRoom) {
@@ -3006,15 +3136,10 @@ button:disabled { cursor: default; opacity: 0.4; }
     if (scope.__zetaDiceLoaded) return;
     scope.__zetaDiceLoaded = true;
     trackComposition(document);
-    const app = new DiceApp(document);
+    const app = new DiceApp(document, chromePorts(document));
     app.useStage(
       connectStage(
-        {
-          roll: () => app.rollFromStage(),
-          toggleBet: () => app.toggleBet(),
-          poke: () => app.pokeFromStage(),
-          dismissEncounter: () => app.dismissEncounter()
-        },
+        app,
         () => app.publish(),
         // 판이 생기거나 사라지면 입력창 위의 띠를 맞춥니다.
         () => app.syncStrip()

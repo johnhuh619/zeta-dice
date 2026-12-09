@@ -23,6 +23,12 @@
     return typeof type === "string" && Object.hasOwn(ROUTES, type);
   }
 
+  // src/contract/storage-keys.ts
+  var ENCOUNTER_ENABLED_KEY = "encounter-enabled";
+  var ENCOUNTER_KEY_KEY = "encounter-key";
+  var tabKey = (tabId) => `tab:${tabId}`;
+  var onUnlessFalse = (value) => value !== false;
+
   // src/shared/bridge.ts
   function answer(result, sendResponse) {
     if (result instanceof Promise) {
@@ -170,18 +176,15 @@
   }
 
   // src/background/judges/index.ts
-  var ENCOUNTER_ENABLED_KEY = "encounter-enabled";
-  var ENCOUNTER_KEY_KEY = "encounter-key";
   async function judge(text) {
     const items = await chrome.storage.local.get([ENCOUNTER_ENABLED_KEY, ENCOUNTER_KEY_KEY]);
     const key = typeof items[ENCOUNTER_KEY_KEY] === "string" ? items[ENCOUNTER_KEY_KEY].trim() : "";
-    if (items[ENCOUNTER_ENABLED_KEY] === false) return { ok: false, reason: "off" };
+    if (!onUnlessFalse(items[ENCOUNTER_ENABLED_KEY])) return { ok: false, reason: "off" };
     if (key === "") return { ok: false, reason: "nokey" };
     return jevJudge(key).judge(text);
   }
 
   // src/background/main.ts
-  var tabKey = (tabId) => `tab:${tabId}`;
   async function roomOfTab(tabId) {
     const items = await chrome.storage.session.get(tabKey(tabId));
     const roomId = items[tabKey(tabId)];

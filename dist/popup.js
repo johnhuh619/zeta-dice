@@ -168,8 +168,19 @@
     }
   };
 
-  // src/core/encounter.ts
+  // src/contract/storage-keys.ts
+  var ENABLED_KEY = "enabled";
+  var STAGE_ENABLED_KEY = "stage-enabled";
+  var STAGE_FULL_KEY = "stage-full";
+  var ME_PORTRAIT_KEY = "me-portrait";
+  var ENCOUNTER_ENABLED_KEY = "encounter-enabled";
+  var ENCOUNTER_KEY_KEY = "encounter-key";
   var ENCOUNTER_STATUS_KEY = "encounter-status";
+  var THEME_KEY_PREFIX = "theme:";
+  var themeKey = (roomId) => THEME_KEY_PREFIX + roomId;
+  var onUnlessFalse = (value) => value !== false;
+
+  // src/core/encounter.ts
   var MODEL_ERRORS = ["key", "timeout", "error"];
   function normalizeStatus(value) {
     if (!value || typeof value !== "object") return void 0;
@@ -210,10 +221,6 @@
   };
 
   // src/core/scene-prefs.ts
-  var ME_PORTRAIT_KEY = "me-portrait";
-  var STAGE_FULL_KEY = "stage-full";
-  var THEME_KEY_PREFIX = "theme:";
-  var themeKey = (roomId) => THEME_KEY_PREFIX + roomId;
   var FULL_MODES = ["always", "off"];
   var DEFAULT_FULL = "always";
   var ME_PORTRAITS = ["f", "m"];
@@ -249,10 +256,6 @@
   }
 
   // src/popup/popup.ts
-  var ENABLED_KEY = "enabled";
-  var STAGE_KEY = "stage-enabled";
-  var ENCOUNTER_KEY = "encounter-enabled";
-  var ENCOUNTER_KEY_KEY = "encounter-key";
   var STATUS_FRESH_MS = 10 * 60 * 1e3;
   var toggle = document.querySelector("#toggle");
   var state = document.querySelector("#state");
@@ -395,22 +398,22 @@
   async function main() {
     renderRules();
     void setupScene();
-    const items = await chrome.storage.local.get([ENABLED_KEY, STAGE_KEY, ENCOUNTER_KEY, ENCOUNTER_KEY_KEY, ENCOUNTER_STATUS_KEY]);
-    let on = items[ENABLED_KEY] !== false;
+    const items = await chrome.storage.local.get([ENABLED_KEY, STAGE_ENABLED_KEY, ENCOUNTER_ENABLED_KEY, ENCOUNTER_KEY_KEY, ENCOUNTER_STATUS_KEY]);
+    let on = onUnlessFalse(items[ENABLED_KEY]);
     renderToggle(on);
     toggle?.addEventListener("click", async () => {
       on = !on;
       renderToggle(on);
       await chrome.storage.local.set({ [ENABLED_KEY]: on });
     });
-    let stageOn = items[STAGE_KEY] !== false;
+    let stageOn = onUnlessFalse(items[STAGE_ENABLED_KEY]);
     renderStageToggle(stageOn);
     stageToggle?.addEventListener("click", async () => {
       stageOn = !stageOn;
       renderStageToggle(stageOn);
-      await chrome.storage.local.set({ [STAGE_KEY]: stageOn });
+      await chrome.storage.local.set({ [STAGE_ENABLED_KEY]: stageOn });
     });
-    let encounterOn = items[ENCOUNTER_KEY] !== false;
+    let encounterOn = onUnlessFalse(items[ENCOUNTER_ENABLED_KEY]);
     let key = typeof items[ENCOUNTER_KEY_KEY] === "string" ? items[ENCOUNTER_KEY_KEY] : "";
     let status = normalizeStatus(items[ENCOUNTER_STATUS_KEY]);
     const paint = () => renderEncounter(encounterOn, key.trim() !== "", status);
@@ -419,7 +422,7 @@
     encounterToggle?.addEventListener("click", async () => {
       encounterOn = !encounterOn;
       paint();
-      await chrome.storage.local.set({ [ENCOUNTER_KEY]: encounterOn });
+      await chrome.storage.local.set({ [ENCOUNTER_ENABLED_KEY]: encounterOn });
     });
     encounterKey?.addEventListener("input", async () => {
       key = encounterKey.value.trim();
