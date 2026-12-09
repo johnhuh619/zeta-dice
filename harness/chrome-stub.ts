@@ -7,7 +7,10 @@
  *   - runtime.onMessage: 방을 바꾸면 {type:'room'}을 보냅니다(백그라운드가 하는 일).
  *   - runtime.sendMessage({type:'encounter-judge'}): 판단 모델을 부르지 않고, setJudge로 정해 둔 답을 돌려줍니다.
  *     처음 답은 "키가 없음"이라 프레임은 이 기기 안의 기본 규칙으로 판단합니다.
+ *     점수로 정해 둔 답({ ok: true, scores })은 백그라운드(src/background/judges)처럼 판단(종류와 세기)으로 바꿔 돌려줍니다.
  */
+
+import { judgeReply as judgementOf, type JudgeScores } from '../src/background/judges/jev';
 
 type Listener = (...args: unknown[]) => unknown;
 type Data = Record<string, unknown>;
@@ -101,7 +104,9 @@ const harnessChrome = {
   },
   dump: read,
   setJudge(reply: unknown) {
-    judgeReply = reply;
+    // 대역은 백그라운드 자리에 있으므로, 판단 모델의 점수는 백그라운드처럼 판단으로 바꿔 계약의 모양({ ok: true, judged })으로 둡니다.
+    const scores = (reply as { ok?: unknown; scores?: unknown } | null)?.scores;
+    judgeReply = scores && typeof scores === 'object' ? { ok: true, judged: judgementOf(scores as JudgeScores) } : reply;
   },
   judged: () => [...judged],
 };
