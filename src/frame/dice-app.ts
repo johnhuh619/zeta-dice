@@ -17,6 +17,7 @@ import type { CanRoll } from '../contract/stage-dto';
 import { toStageRoll, toStageState } from '../core/stage-map';
 import { isBlankAttempt } from '../core/verdict';
 import type { RollReply } from '../contract/messages';
+import { ENCOUNTER_FX_SKIP_WINDOW_MS } from '../contract/timing';
 import { removeBadges, scanBadges, type FoundVerdict } from './badges';
 import { ensureDiceButton, removeDiceButtons } from './dice-button';
 import { EncounterWatch, askBackground, encounterKey } from './encounter-watch';
@@ -41,8 +42,11 @@ import {
 type Mode = 'closed' | 'hint' | 'ready' | 'result';
 
 const HINT_CLOSE_MS = 2400;
-/** 인카운터의 등장 연출이 지나가는 시간. 그사이에 채팅 칸을 누르거나 쓰기 시작하면 연출을 바로 끝냅니다. */
-const FX_WINDOW_MS = 1400;
+/**
+ * 인카운터의 등장 연출이 지나가는 시간. 그사이에 채팅 칸을 누르거나 쓰기 시작하면 연출을 바로 끝냅니다.
+ * 연출은 판(바깥 페이지)이 틀므로 길이는 판과 함께 보는 값에서 가져옵니다(contract/timing.ts).
+ */
+const FX_WINDOW_MS = ENCOUNTER_FX_SKIP_WINDOW_MS;
 
 /**
  * 프레임 안의 익스텐션 동작을 묶는 곳입니다.
