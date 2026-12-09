@@ -23,6 +23,8 @@ export const ME_PORTRAIT_KEY = 'me-portrait';
 export const ENCOUNTER_ENABLED_KEY = 'encounter-enabled';
 /** 판단 모델의 키. 유저가 팝업에서 넣을 때만 있고, 백그라운드가 읽습니다. */
 export const ENCOUNTER_KEY_KEY = 'encounter-key';
+/** 팝업의 "체험용 키 쓰기" 스위치. 처음은 꺼짐이고 true일 때만 켜짐입니다. 자기 키가 없을 때 백그라운드가 체험용 키(shared/demo-key.ts)로 묻습니다. */
+export const ENCOUNTER_DEMO_KEY = 'encounter-demo';
 /** 마지막 판단. 채팅 프레임이 적고 팝업이 읽습니다. */
 export const ENCOUNTER_STATUS_KEY = 'encounter-status';
 

@@ -27,6 +27,8 @@ describe('저장소 키 글자', () => {
 
   it('인카운터의 스위치, 방마다의 인카운터 상태, 마지막 판단', () => {
     expect(ENCOUNTER_ENABLED_KEY).toBe('encounter-enabled');
+    expect(keys.ENCOUNTER_KEY_KEY).toBe('encounter-key');
+    expect(keys.ENCOUNTER_DEMO_KEY).toBe('encounter-demo');
     expect(encounterKey('abc')).toBe('enc:abc');
     expect(ENCOUNTER_STATUS_KEY).toBe('encounter-status');
   });

@@ -4,6 +4,7 @@ import { normalizeStatus, type EncounterStatus } from '../core/encounter';
 import { ENCOUNTER_COPY } from '../core/encounter-kinds';
 import {
   ENABLED_KEY,
+  ENCOUNTER_DEMO_KEY,
   ENCOUNTER_ENABLED_KEY,
   ENCOUNTER_KEY_KEY,
   ENCOUNTER_STATUS_KEY,
@@ -24,6 +25,7 @@ import {
 } from '../core/scene-prefs';
 import { THEME_IDS, THEME_LABELS, type ThemeId } from '../core/theme';
 import { ask } from '../shared/bridge';
+import { DEMO_JEV_KEY } from '../shared/demo-key';
 
 /** 익스텐션 아이콘을 누르면 열리는 팝업입니다. 켜고 끄기와 규칙 요약을 보여 줍니다. */
 /* 저장소 키는 contract/storage-keys.ts에 있습니다. 스위치는 저장된 값이 없으면 켜짐이고, 유저가 끄면 false를 저장합니다. */
@@ -40,6 +42,8 @@ const encounterState = document.querySelector<HTMLElement>('#encounter-state');
 const encounterKeyRow = document.querySelector<HTMLElement>('#encounter-key-row');
 const encounterLast = document.querySelector<HTMLElement>('#encounter-last');
 const encounterKey = document.querySelector<HTMLInputElement>('#encounter-key');
+const encounterDemoRow = document.querySelector<HTMLElement>('#encounter-demo-row');
+const encounterDemoToggle = document.querySelector<HTMLButtonElement>('#encounter-demo-toggle');
 const rules = document.querySelector<HTMLOListElement>('#rules');
 const rulesHow = document.querySelector<HTMLElement>('#rules-how');
 const luck = document.querySelector<HTMLElement>('#luck');
@@ -96,6 +100,14 @@ function withRo(word: string): string {
 /** 누가 판단했는지 */
 const JUDGE_NAMES = { model: '판단 모델', local: '기본 규칙' } as const;
 
+/** 판단 모델에 물을 때 쓰는 키: 유저가 넣은 키, 체험용 키, 없음. 고르는 규칙은 백그라운드의 judges/index.ts pickKey와 같습니다. */
+type KeyInUse = 'own' | 'demo' | 'none';
+
+function keyInUse(ownKey: string, demoOn: boolean): KeyInUse {
+  if (ownKey.trim() !== '') return 'own';
+  return demoOn && DEMO_JEV_KEY !== '' ? 'demo' : 'none';
+}
+
 /**
  * 켜 놓아도 대부분의 답변에서는 아무 일도 없으므로, 마지막 판단을 한 줄로 보여 줘 동작하고 있음을 알립니다.
  * 누가 판단했는지(판단 모델, 이 기기 안의 기본 규칙)도 함께 적습니다.
@@ -114,21 +126,34 @@ function lastVerdictLine(on: boolean, status: EncounterStatus | undefined): stri
   return '마지막 판단(' + JUDGE_NAMES[status.by] + '): ' + when + ' 답변을 ' + what + '.' + fallback;
 }
 
-function encounterLine(on: boolean, hasKey: boolean, status: EncounterStatus | undefined): string {
+function encounterLine(on: boolean, using: KeyInUse, status: EncounterStatus | undefined): string {
   if (!on) return '꺼져 있어요. 켜면 캐릭터의 답변이 승부처일 때 굴려 보라고 알려 줘요. 굴림은 그대로 돼요.';
-  if (!hasKey) return '켜져 있어요. 캐릭터의 답변을 이 기기 안의 기본 규칙으로 보고, 승부처면 작게 알려요. 답변은 바깥으로 보내지 않아요.';
+  if (using === 'none') return '켜져 있어요. 캐릭터의 답변을 이 기기 안의 기본 규칙으로 보고, 승부처면 작게 알려요. 답변은 바깥으로 보내지 않아요.';
   const fresh = status !== undefined && Date.now() - status.at < STATUS_FRESH_MS;
-  if (fresh && status.modelError === 'key') return '키가 거절됐어요. 키를 다시 확인해 주세요. 그동안은 기본 규칙으로 작게만 알려요.';
+  if (fresh && status.modelError === 'key') {
+    return using === 'demo'
+      ? '체험용 키가 만료됐거나 거절됐어요. 그동안은 기본 규칙으로 작게만 알려요. 자기 키가 있으면 아래 칸에 넣어 주세요.'
+      : '키가 거절됐어요. 키를 다시 확인해 주세요. 그동안은 기본 규칙으로 작게만 알려요.';
+  }
   if (fresh && status.modelError) {
     return '방금은 판단 모델이 답하지 않아 기본 규칙으로 판단했어요. 굴림은 그대로 돼요.';
   }
-  return '켜져 있어요. 캐릭터의 마지막 답변 하나를 판단 모델(jev)에 보내 승부처인지 묻고, 클 때는 크게 알려요.';
+  return (
+    '켜져 있어요. ' +
+    (using === 'demo' ? '체험용 키로 ' : '') +
+    '캐릭터의 마지막 답변 하나를 판단 모델(jev)에 보내 승부처인지 묻고, 클 때는 크게 알려요.'
+  );
 }
 
-function renderEncounter(on: boolean, hasKey: boolean, status: EncounterStatus | undefined): void {
+function renderEncounter(on: boolean, ownKey: string, demoOn: boolean, status: EncounterStatus | undefined): void {
+  const using = keyInUse(ownKey, demoOn);
   encounterToggle?.setAttribute('aria-checked', String(on));
-  if (encounterState) encounterState.textContent = encounterLine(on, hasKey, status);
+  if (encounterState) encounterState.textContent = encounterLine(on, using, status);
   if (encounterKeyRow) encounterKeyRow.hidden = !on;
+  // 체험용 키는 이 빌드에 키가 들어 있을 때만 고를 수 있습니다(scripts/build.mjs).
+  if (encounterDemoRow) encounterDemoRow.hidden = !on || DEMO_JEV_KEY === '';
+  encounterDemoToggle?.setAttribute('aria-checked', String(demoOn));
+  if (encounterKey) encounterKey.placeholder = demoOn && DEMO_JEV_KEY !== '' ? '체험용 키를 쓰는 중이에요' : '없어도 돼요';
   const last = lastVerdictLine(on, status);
   if (encounterLast) {
     encounterLast.textContent = last;
@@ -220,7 +245,14 @@ async function setupScene(): Promise<void> {
 async function main(): Promise<void> {
   renderRules();
   void setupScene();
-  const items = await chrome.storage.local.get([ENABLED_KEY, STAGE_ENABLED_KEY, ENCOUNTER_ENABLED_KEY, ENCOUNTER_KEY_KEY, ENCOUNTER_STATUS_KEY]);
+  const items = await chrome.storage.local.get([
+    ENABLED_KEY,
+    STAGE_ENABLED_KEY,
+    ENCOUNTER_ENABLED_KEY,
+    ENCOUNTER_KEY_KEY,
+    ENCOUNTER_DEMO_KEY,
+    ENCOUNTER_STATUS_KEY,
+  ]);
   let on = onUnlessFalse(items[ENABLED_KEY]);
   renderToggle(on);
   toggle?.addEventListener('click', async () => {
@@ -239,14 +271,24 @@ async function main(): Promise<void> {
   // 저장된 값이 없으면 켜짐입니다. 유저가 끈 적이 있을 때만 false가 저장되어 있습니다.
   let encounterOn = onUnlessFalse(items[ENCOUNTER_ENABLED_KEY]);
   let key = typeof items[ENCOUNTER_KEY_KEY] === 'string' ? (items[ENCOUNTER_KEY_KEY] as string) : '';
+  // 체험용 키 스위치는 처음에 꺼져 있고, true로 저장돼 있을 때만 켜짐입니다.
+  let demoOn = items[ENCOUNTER_DEMO_KEY] === true;
   let status = normalizeStatus(items[ENCOUNTER_STATUS_KEY]);
-  const paint = () => renderEncounter(encounterOn, key.trim() !== '', status);
+  const paint = () => renderEncounter(encounterOn, key, demoOn, status);
   if (encounterKey) encounterKey.value = key;
   paint();
   encounterToggle?.addEventListener('click', async () => {
     encounterOn = !encounterOn;
     paint();
     await chrome.storage.local.set({ [ENCOUNTER_ENABLED_KEY]: encounterOn });
+  });
+  encounterDemoToggle?.addEventListener('click', async () => {
+    demoOn = !demoOn;
+    // 쓰는 키가 바뀌면 지난 실패 기록은 더 맞지 않습니다.
+    status = undefined;
+    paint();
+    await chrome.storage.local.set({ [ENCOUNTER_DEMO_KEY]: demoOn });
+    await chrome.storage.local.remove(ENCOUNTER_STATUS_KEY);
   });
   encounterKey?.addEventListener('input', async () => {
     key = encounterKey.value.trim();

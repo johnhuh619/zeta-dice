@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { JEV_ENDPOINT, JEV_TIMEOUT_MS, JUDGE_IDS, buildJudgeBody } from '../src/background/judges/jev';
+import { pickKey } from '../src/background/judges';
 import { installFakeChrome, type FakeChrome } from './fake-chrome';
 
 /**
@@ -215,6 +216,45 @@ describe('백그라운드', () => {
       fake.local['encounter-key'] = 12345;
       expect(await ask().response).toEqual({ ok: false, reason: 'nokey' });
       expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it('체험용 키 스위치를 켜고 자기 키가 없으면 체험용 키로 물어요', async () => {
+      fake.local['encounter-demo'] = true;
+      expect(await ask().response).toEqual({ ok: true, judged });
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+      // 테스트에서는 vitest.config.ts의 define이 체험용 키 자리에 'demo-test-key'를 넣습니다.
+      expect(init.headers).toEqual({ Authorization: 'Bearer demo-test-key', 'Content-Type': 'application/json' });
+    });
+
+    it('자기 키가 있으면 체험용 키보다 먼저 써요', async () => {
+      fake.local['encounter-demo'] = true;
+      fake.local['encounter-key'] = ' k-own ';
+      await ask().response;
+      const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+      expect(init.headers).toEqual({ Authorization: 'Bearer k-own', 'Content-Type': 'application/json' });
+    });
+
+    it('체험용 키 스위치는 true일 때만 켜짐이에요. 처음(값 없음)에는 바깥으로 보내지 않아요', async () => {
+      for (const value of [undefined, false, 'true', 1]) {
+        if (value === undefined) delete fake.local['encounter-demo'];
+        else fake.local['encounter-demo'] = value;
+        expect(await ask().response).toEqual({ ok: false, reason: 'nokey' });
+      }
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it('인카운터를 끄면 체험용 키를 켜 두어도 off예요', async () => {
+      fake.local['encounter-enabled'] = false;
+      fake.local['encounter-demo'] = true;
+      expect(await ask().response).toEqual({ ok: false, reason: 'off' });
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it('체험용 키 없이 빌드했으면 스위치를 켜도 키가 없어요', () => {
+      expect(pickKey('', true, '')).toBe('');
+      expect(pickKey(undefined, true, 'demo')).toBe('demo');
+      expect(pickKey('mine', true, 'demo')).toBe('mine');
     });
 
     it('스위치가 false로 저장돼 있으면 키가 있어도 없어도 off예요', async () => {

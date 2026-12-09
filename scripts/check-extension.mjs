@@ -103,6 +103,17 @@ try {
   await popup.locator('#encounter-last').waitFor({ state: 'visible', timeout: 2000 }).catch(() => {});
   const lastLine = (await popup.locator('#encounter-last').textContent()) ?? '';
   check(/마지막 판단\(기본 규칙\)/.test(lastLine) && /대립으로 봤어요\(작게 알림\)/.test(lastLine), '마지막 판단 줄에 누가 판단했는지 보여요', lastLine);
+  // 체험용 키: 이 빌드에 키가 들어 있으면 인카운터 칸에 스위치가 보이고, 처음에는 꺼져 있어 바깥으로 보내지 않습니다.
+  const demoStored = async () => (await worker.evaluate(() => chrome.storage.local.get('encounter-demo')))['encounter-demo'];
+  check(await popup.locator('#encounter-demo-row').isVisible(), '인카운터가 켜져 있으면 체험용 키 스위치가 보여요');
+  check((await popup.locator('#encounter-demo-toggle[aria-checked="false"]').count()) === 1, '체험용 키는 처음에 꺼져 있어요');
+  await popup.locator('#encounter-demo-toggle').click();
+  await popup.waitForTimeout(200);
+  check((await demoStored()) === true && /체험용 키로/.test(await encounterText()), '체험용 키를 켜면 저장하고, 체험용 키로 판단 모델에 묻는다고 알려 줘요', await encounterText());
+  check(/체험용 키를 쓰는 중/.test((await popup.locator('#encounter-key').getAttribute('placeholder')) ?? ''), '체험용 키를 쓰는 동안 키 칸에 그렇다고 보여요');
+  await popup.locator('#encounter-demo-toggle').click();
+  await popup.waitForTimeout(200);
+  check((await demoStored()) === false && /바깥으로 보내지 않아요/.test(await encounterText()), '다시 끄면 기기 안의 기본 규칙으로 돌아가요', await encounterText());
   await popup.locator('#encounter-key').fill('popup-test-key');
   await popup.waitForTimeout(200);
   const encounterSettings = await worker.evaluate(() => chrome.storage.local.get(['encounter-enabled', 'encounter-key']));
@@ -112,7 +123,10 @@ try {
   await popup.locator('#encounter-toggle').click();
   await popup.waitForTimeout(200);
   check((await worker.evaluate(() => chrome.storage.local.get('encounter-enabled')))['encounter-enabled'] === false, '끄면 꺼짐을 저장해요');
-  check((await popup.locator('#encounter-key-row').isHidden()) && /꺼져 있어요/.test(await encounterText()), '끄면 키 칸을 숨기고 꺼졌다고 알려 줘요');
+  check(
+    (await popup.locator('#encounter-key-row').isHidden()) && (await popup.locator('#encounter-demo-row').isHidden()) && /꺼져 있어요/.test(await encounterText()),
+    '끄면 키 칸과 체험용 키 스위치를 숨기고 꺼졌다고 알려 줘요',
+  );
   await popup.locator('#encounter-key').evaluate((input) => {
     input.value = '';
     input.dispatchEvent(new Event('input', { bubbles: true }));
@@ -120,7 +134,7 @@ try {
   await popup.waitForTimeout(200);
   await popup.screenshot({ path: 'artifacts/popup.png' });
   // 뒤의 확인은 설치한 그대로의 상태(켜짐, 키 없음)에서 시작합니다.
-  await worker.evaluate(() => chrome.storage.local.remove(['encounter-enabled', 'encounter-status']));
+  await worker.evaluate(() => chrome.storage.local.remove(['encounter-enabled', 'encounter-status', 'encounter-demo']));
 
   // 굴릴 때의 장면: 내 그림과 전체 화면은 어디서나, 테마는 제타 대화방이 활성 탭일 때만 고릅니다.
   // 팝업을 탭으로 열었으므로 지금 활성 탭은 팝업 자신이고, 테마 줄은 비활성이어야 합니다.
