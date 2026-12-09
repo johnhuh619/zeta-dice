@@ -8,6 +8,7 @@ interface Opts {
   second?: number;
   id?: string;
   encounter?: boolean;
+  encounterKind?: 'crisis' | 'clash' | 'chance';
 }
 
 /** 맞굴림 한 번. me는 내 첫 눈, foe는 상대의 눈(따로 정하지 않으면 4)입니다. */
@@ -19,6 +20,7 @@ function rolled(state: RoomState, me: number, opts: Opts = {}): RoomState {
     ...(opts.second === undefined ? {} : { second: opts.second }),
     luckUsed: opts.luckUsed ?? false,
     ...(opts.encounter ? { encounter: true } : {}),
+    ...(opts.encounterKind ? { encounterKind: opts.encounterKind } : {}),
     rolledAt: 1,
     afterIndex: 0,
   });
@@ -40,6 +42,7 @@ describe('판에 보내는 굴림', () => {
       answerId: 'yes',
       mark: 'none',
       big: false,
+      encounter: null,
     });
   });
 
@@ -90,11 +93,17 @@ describe('판에 보내는 굴림', () => {
     expect(toStageRoll(rolled(emptyRoom(), 5).pending!).big).toBe(false);
   });
 
+  it('굴릴 때 떠 있던 인카운터의 종류를 함께 보내요. 종류를 적기 전의 기록은 없음으로 보내요', () => {
+    expect(toStageRoll(rolled(emptyRoom(), 5, { encounter: true, encounterKind: 'clash' }).pending!).encounter).toBe('clash');
+    expect(toStageRoll(rolled(emptyRoom(), 5, { encounter: true }).pending!).encounter).toBeNull();
+    expect(toStageRoll(rolled(emptyRoom(), 5).pending!).encounter).toBeNull();
+  });
+
   it('혼자 굴리던 예전 기록은 내 주사위만, 그때의 규칙대로 보내요', () => {
     const base: PendingRoll = { id: 'old', face: 9, final: 9, luckUsed: false, answerId: 'yes', rolledAt: 1, afterIndex: 0 };
     expect(toStageRoll(base)).toEqual({
       id: 'old', faces: [9], sides: ['me'], chosen: 0, foeChosen: null, final: 9, foeFinal: null,
-      answerId: 'yes', mark: 'none', big: false,
+      answerId: 'yes', mark: 'none', big: false, encounter: null,
     });
     const lucky = { ...base, face: 3, second: 10, final: 10, luckUsed: true };
     expect(toStageRoll(lucky)).toMatchObject({ faces: [3, 10], sides: ['me', 'me'], chosen: 1, mark: 'bet', foeFinal: null });

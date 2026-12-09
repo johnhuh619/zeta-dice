@@ -1,5 +1,6 @@
 import { answerById, answerForDiff, diceCount, highestIndex, pickFor } from './dice';
 import { DAILY_LUCK, DAY_STARTS_AT_HOUR, DIE_FACES, MAX_LUCK, type AnswerId } from './dice-table';
+import type { EncounterKind } from './encounter';
 
 /**
  * 굴렸지만 아직 전송하지 않은 판정입니다. 이것이 있으면 새로 굴릴 수 없습니다.
@@ -27,6 +28,8 @@ export interface PendingRoll {
   cursed?: boolean;
   /** 굴릴 때 인카운터가 떠 있었으면 참입니다. 큰 승부인지 정할 때 봅니다. */
   encounter?: boolean;
+  /** 굴릴 때 떠 있던 인카운터의 종류. 판이 전환 띠와 명판을 그 색으로 칠합니다. 이 값이 생기기 전의 기록에는 없습니다. */
+  encounterKind?: EncounterKind;
   /** 내 쪽에서 판정에 쓰인 눈. 맞굴림에서는 내 눈 가운데 높은 쪽입니다. */
   final: number;
   answerId: AnswerId;
@@ -45,6 +48,7 @@ export interface RollRecord {
   luckUsed: boolean;
   cursed?: boolean;
   encounter?: boolean;
+  encounterKind?: EncounterKind;
   final: number;
   answerId: AnswerId;
   rolledAt: number;
@@ -112,6 +116,8 @@ export interface RollRequest {
   luckUsed: boolean;
   /** 굴릴 때 인카운터가 떠 있었는지 */
   encounter?: boolean;
+  /** 그때 떠 있던 인카운터의 종류 */
+  encounterKind?: EncounterKind;
   rolledAt: number;
   afterIndex: number;
 }
@@ -147,6 +153,7 @@ export function startRoll(state: RoomState, req: RollRequest): RollOutcome {
     luckUsed: req.luckUsed,
     ...(cursed ? { cursed: true } : {}),
     ...(req.encounter ? { encounter: true } : {}),
+    ...(req.encounter && req.encounterKind ? { encounterKind: req.encounterKind } : {}),
     final,
     answerId: answerForDiff(final - foeFinal).id,
     rolledAt: req.rolledAt,
@@ -254,6 +261,9 @@ function isFace(v: unknown): v is number {
   return typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= DIE_FACES;
 }
 
+/** 기록에 적는 인카운터의 종류. 모르는 값이 있으면 그 기록을 믿지 않습니다. */
+const ENCOUNTER_KINDS: readonly EncounterKind[] = ['crisis', 'clash', 'chance'];
+
 function isRoll(v: unknown): v is Record<string, unknown> {
   return (
     isObject(v) &&
@@ -267,6 +277,7 @@ function isRoll(v: unknown): v is Record<string, unknown> {
     typeof v.luckUsed === 'boolean' &&
     (v.cursed === undefined || typeof v.cursed === 'boolean') &&
     (v.encounter === undefined || typeof v.encounter === 'boolean') &&
+    (v.encounterKind === undefined || ENCOUNTER_KINDS.includes(v.encounterKind as EncounterKind)) &&
     typeof v.answerId === 'string' &&
     typeof v.rolledAt === 'number' &&
     v.final >= 1 &&

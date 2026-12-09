@@ -490,6 +490,8 @@ try {
   await pad.dispatchEvent('pointerdown', { button: 0 });
   await wide.waitForTimeout(150);
   check(await isFull(), '인카운터가 떠 있을 때 굴려도 전체 화면으로 굴려요');
+  check((await stage.locator('.root').getAttribute('data-roll-enc')) === 'clash', '인카운터에서 시작한 굴림은 전환 띠와 명판을 그 종류의 색으로 열어요', await stage.locator('.root').getAttribute('data-roll-enc'));
+  check(((await stage.locator('.enc-stamp').textContent()) ?? '') === '대립', '판 가운데에 찍히는 명판은 그 종류의 낱말이에요', await stage.locator('.enc-stamp').textContent());
   await stripDone();
   await waitFull(false, 3000);
   const afterRoll = await encounterOf('wide-room');

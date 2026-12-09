@@ -69,6 +69,11 @@ export interface StageRoll {
   mark: RollMark;
   /** 큰 승부(운을 걸었거나, 액운이 붙었거나, 인카운터가 떠 있을 때 굴림)인지. 전체 화면을 쓸지 정할 때 봅니다. */
   big: boolean;
+  /**
+   * 굴릴 때 떠 있던 인카운터의 종류. 와이드에서는 전환 띠를 그 색으로 칠하고 종류 명판을 한 번 찍으며, 우측에서는 판 틀이 그 색으로 한 번 빛납니다.
+   * 인카운터 없이 굴렸거나 종류를 적기 전의 기록이면 null입니다. 예전 판은 이 값을 모르고 지나칩니다.
+   */
+  encounter?: EncounterKind | null;
 }
 
 export interface JourneyDot {
@@ -127,6 +132,7 @@ export function toStageRoll(pending: PendingRoll): StageRoll {
     answerId: pending.answerId,
     mark: !extra ? 'none' : pick === 'high' ? 'bet' : pick === 'low' ? 'curse' : 'none',
     big: pending.luckUsed || pending.cursed === true || pending.encounter === true,
+    encounter: pending.encounter === true ? (pending.encounterKind ?? null) : null,
   };
 }
 

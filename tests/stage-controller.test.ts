@@ -51,6 +51,7 @@ function fakeView(introMs = 0) {
     setLineup: (sides) => void calls.push('dice:' + sides.length),
     setGrown: (grown) => void calls.push(grown ? 'grow' : 'shrink'),
     setFull: (full) => void calls.push(full ? 'full' : 'unfull'),
+    encounterRoll: (kind) => void (kind && calls.push('enc:' + kind)),
     intro: () => (intros.push(introMs), introMs),
     endIntro: () => void calls.push('endIntro'),
     kick: (combo) => void calls.push('kick:' + combo),
@@ -592,6 +593,49 @@ describe('전체 화면의 도입', () => {
     await vi.advanceTimersByTimeAsync(INTRO);
     expect(calls).not.toContain('settle:9');
     expect(controller.isFull()).toBe(false);
+  });
+});
+
+describe('인카운터에서 시작한 굴림', () => {
+  const RAISED = { id: 'e1', kind: 'crisis' as const, level: 'strong' as const, fx: true, raisedAt: 0 };
+
+  it('인카운터가 떠 있을 때 판을 누르면, 판을 키우고 전체 화면을 열기 전에 그 종류를 판에 알려요', () => {
+    const { controller, calls } = setup();
+    controller.setState({ ...WIDE, encounter: RAISED });
+    controller.press();
+    const at = calls.indexOf('enc:crisis');
+    expect(at).toBeGreaterThanOrEqual(0);
+    expect(at).toBeLessThan(calls.indexOf('grow'));
+    expect(at).toBeLessThan(calls.indexOf('full'));
+  });
+
+  it('우측에서도 알려요. 판 모서리가 그 색으로 한 번 빛나요', () => {
+    const { controller, calls } = setup();
+    controller.setState({ ...READY, encounter: RAISED });
+    controller.press();
+    expect(calls).toContain('enc:crisis');
+    expect(calls).not.toContain('full');
+  });
+
+  it('패널에서 굴리면 판정에 적힌 종류로 열어요. 인카운터 없이 굴리면 알리지 않아요', async () => {
+    const first = setup();
+    first.controller.setState(WIDE);
+    expect(first.controller.playFromPanel({ ...ROLL, encounter: 'clash' })).toBe(true);
+    expect(first.calls.indexOf('enc:clash')).toBeLessThan(first.calls.indexOf('full'));
+    const plain = setup();
+    plain.controller.setState(WIDE);
+    plain.controller.playFromPanel(ROLL);
+    expect(plain.calls.some((c) => c.startsWith('enc:'))).toBe(false);
+  });
+
+  it('큰 승부에만 띄우는 설정에서 판정이 돌아와 늦게 열 때도 그 종류로 열어요', async () => {
+    const { controller, calls } = setup({ ok: true, roll: { ...ROLL, big: true, encounter: 'chance' } });
+    controller.setState({ ...READY, scene: { ...DEFAULT_SCENE, full: 'big' } });
+    controller.press();
+    expect(calls).not.toContain('full');
+    await vi.advanceTimersByTimeAsync(SETTLE_AFTER_MS);
+    expect(calls.indexOf('enc:chance')).toBeGreaterThanOrEqual(0);
+    expect(calls.indexOf('enc:chance')).toBeLessThan(calls.indexOf('full'));
   });
 });
 

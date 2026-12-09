@@ -25,6 +25,7 @@ interface Opts {
   id?: string;
   second?: number;
   encounter?: boolean;
+  encounterKind?: 'crisis' | 'clash' | 'chance';
 }
 const roll = (state: RoomState, me: number, opts: Opts = {}) => {
   const luckUsed = opts.luckUsed ?? false;
@@ -37,6 +38,7 @@ const roll = (state: RoomState, me: number, opts: Opts = {}) => {
     ...(luckUsed && !cursed ? { second: opts.second ?? 1 } : {}),
     luckUsed,
     ...(opts.encounter ? { encounter: true } : {}),
+    ...(opts.encounterKind ? { encounterKind: opts.encounterKind } : {}),
     rolledAt: 1,
     afterIndex: 10,
   });
@@ -91,6 +93,13 @@ describe('맞굴림', () => {
   it('굴릴 때 인카운터가 떠 있었으면 적어 둬요', () => {
     expect(rolled(emptyRoom(), 5, { encounter: true }).pending?.encounter).toBe(true);
     expect('encounter' in rolled(emptyRoom(), 5).pending!).toBe(false);
+  });
+
+  it('인카운터의 종류도 적어 두고, 보낸 기록에도 남겨요. 인카운터 없이 굴렸으면 종류를 적지 않아요', () => {
+    const state = rolled(emptyRoom(), 5, { encounter: true, encounterKind: 'crisis' });
+    expect(state.pending?.encounterKind).toBe('crisis');
+    expect(confirmSent(state, 'r1', 2).history.at(-1)?.encounterKind).toBe('crisis');
+    expect('encounterKind' in rolled(emptyRoom(), 5, { encounterKind: 'crisis' }).pending!).toBe(false);
   });
 });
 
@@ -357,6 +366,7 @@ describe('저장소 값 읽기', () => {
       { ...base, foe: [4] },
       { ...base, foeFinal: 4 },
       { ...base, foe: [4], foeFinal: 4, encounter: 'yes' },
+      { ...base, foe: [4], foeFinal: 4, encounter: true, encounterKind: 'storm' },
     ]) {
       expect(normalizeRoom({ luck: 0, pending: bad, history: [] }).pending).toBeNull();
     }

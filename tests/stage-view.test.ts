@@ -6,6 +6,9 @@ import { layoutFor } from '../src/page/stage-layout';
 import type { StageLib } from '../src/page/stage-loader';
 import { WIPE_BANDS, WIPE_IN_MS, WIPE_OUT_MS } from '../src/page/stage-styles';
 import {
+  ENC_ME_TYPE_MAX_MS,
+  ENC_SAY_OPEN_MS,
+  ENC_TYPE_MAX_MS,
   ME_ALONE_MS,
   ME_FLASH_MS,
   ME_TYPE_MAX_MS,
@@ -22,6 +25,7 @@ import {
   safePortrait,
   typeMs,
 } from '../src/page/stage-view';
+import { ENC_STAMP_AT_MS, ENC_STAMP_MS } from '../src/page/stage-styles';
 
 const DUEL: StageRoll = {
   id: 'r1',
@@ -279,6 +283,47 @@ describe('전체 화면의 도입', () => {
     none.view.setFull(true);
     expect(none.view.intro()).toBe(0);
     none.view.setFull(false);
+    expect(none.view.intro()).toBe(0);
+  });
+
+  it('인카운터에서 시작한 굴림은 띠를 그 종류의 색으로 칠하고 명판을 찍은 뒤 말풍선을 열어요. 그래도 2.2초 안에 던져요', () => {
+    vi.useFakeTimers();
+    try {
+      const { view, $ } = makeView();
+      view.render(scene(LINE, '문을 연다'));
+      view.encounterRoll('crisis');
+      view.setFull(true);
+      expect($('.root').dataset.rollEnc).toBe('crisis');
+      expect($('.enc-stamp').textContent).toBe('위기');
+      view.intro();
+      vi.advanceTimersByTime(ENC_SAY_OPEN_MS - 1);
+      // 명판이 비켜나기 전에는 상대의 말풍선을 열지 않습니다.
+      expect($('.foe-say').dataset.stage).toBe('wait');
+      vi.advanceTimersByTime(1);
+      expect($('.foe-say').dataset.stage).toBe('open');
+      // 닫히는 띠는 테마의 색입니다.
+      view.setFull(false);
+      expect($('.root').dataset.rollEnc).toBeUndefined();
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(typeMs(64, ENC_TYPE_MAX_MS)).toBe(ENC_TYPE_MAX_MS);
+    expect(meTypeMs(120, ENC_ME_TYPE_MAX_MS)).toBe(ENC_ME_TYPE_MAX_MS);
+    const long = makeView();
+    long.view.render(scene('가'.repeat(64), '나'.repeat(120)));
+    long.view.encounterRoll('clash');
+    long.view.setFull(true);
+    expect(long.view.intro()).toBeLessThanOrEqual(2200);
+    // 말이 없어도 명판이 다 비켜난 뒤에 던집니다.
+    const none = makeView();
+    none.view.render(scene(null, null));
+    none.view.encounterRoll('chance');
+    none.view.setFull(true);
+    expect(none.view.intro()).toBe(ENC_STAMP_AT_MS + ENC_STAMP_MS);
+    // 인카운터 없이 다시 굴리면 평소의 도입입니다.
+    none.view.setFull(false);
+    none.view.encounterRoll(null);
+    none.view.setFull(true);
     expect(none.view.intro()).toBe(0);
   });
 

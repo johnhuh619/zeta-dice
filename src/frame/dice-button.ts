@@ -1,4 +1,5 @@
 import { ENCOUNTER_COPY, type EncounterKind, type EncounterLevel } from '../core/encounter';
+import { encounterVars } from '../core/encounter-colors';
 import { diceIcon } from './icons';
 import { createShadowHost } from './shadow';
 import { applyTheme } from './theme';
@@ -20,13 +21,11 @@ svg { width: 20px; height: 20px; }
 button[data-encounter] { position: relative; color: #fff; }
 button[data-encounter]::after {
   content: ""; position: absolute; top: 4px; right: 4px; width: 7px; height: 7px; border-radius: 999px;
-  background: var(--enc); box-shadow: 0 0 0 2px #1c1c1e;
+  background: rgb(var(--enc)); box-shadow: 0 0 0 2px #1c1c1e;
 }
-button[data-encounter="crisis"] { --enc: #e05268; }
-button[data-encounter="clash"] { --enc: #e2a445; }
-button[data-encounter="chance"] { --enc: #987dff; }
+${encounterVars((kind) => 'button[data-encounter="' + kind + '"]', '--enc')}
 /* 약한 인카운터는 속이 빈 점입니다. */
-button[data-level="weak"]::after { background: #1c1c1e; box-shadow: 0 0 0 2px #1c1c1e, inset 0 0 0 1.5px var(--enc); }
+button[data-level="weak"]::after { background: #1c1c1e; box-shadow: 0 0 0 2px #1c1c1e, inset 0 0 0 1.5px rgb(var(--enc)); }
 `;
 
 const BUTTON_LABEL = '주사위 굴리기';

@@ -445,15 +445,16 @@ export class DiceApp {
     const foe = Array.from({ length: count.foe }, () => rollFace(this.random));
     const face = rollFace(this.random);
     const second = count.me === 2 ? rollFace(this.random) : undefined;
-    // 큰 승부인지 기록하려고, 인카운터를 거두기 전에 떠 있었는지 읽어 둡니다.
-    const encounter = this.encounter.current() !== null;
+    // 큰 승부인지와 그 종류를 기록하려고, 인카운터를 거두기 전에 떠 있었는지 읽어 둡니다. 판이 종류의 색으로 굴림을 엽니다.
+    const active = this.encounter.current();
     const outcome = startRoll(this.room, {
       id: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
       foe,
       face,
       ...(second === undefined ? {} : { second }),
       luckUsed: bet,
-      encounter,
+      encounter: active !== null,
+      ...(active ? { encounterKind: active.kind } : {}),
       rolledAt: Date.now(),
       afterIndex: this.currentMaxIndex(),
     });

@@ -494,6 +494,7 @@ await textarea.fill('*급여 명세서를 내민다.*');
 await rollWith(4, 9);
 await page.keyboard.press('Escape');
 check((await stored()).pending?.encounter === true, '인카운터가 떠 있을 때 굴린 판정은 큰 승부로 적어 둬요', JSON.stringify((await stored()).pending));
+check((await stored()).pending?.encounterKind === 'clash', '그때 떠 있던 인카운터의 종류도 적어 둬요. 판이 그 색으로 굴림을 열어요', JSON.stringify((await stored()).pending));
 encounter = await encounterStored();
 check((await buttonEncounter()) === null, '굴리면 보내기 전에 바로 거둬요', await buttonEncounter());
 check(encounter.active === null && encounter.ignoredFx === 0 && !encounter.recentFx.includes(true), '굴리면 넘긴 횟수와 연출 기록을 지워요', JSON.stringify(encounter));

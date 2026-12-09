@@ -2,6 +2,7 @@
 // 저장소 루트에서: node scripts/shots-intro.mjs [테마...]   결과는 artifacts/intro/에 쌓이고, 테마마다 한눈에 보는 묶음 sheet-*.png도 만듭니다.
 // 창 크기와 담을 곳은 환경 변수로 바꿉니다: SIZE=1100x700 OUT=artifacts/intro-1100 node scripts/shots-intro.mjs battle
 // 테마를 주지 않으면 로맨스, 판타지 전투, 기본을 찍습니다.
+// ENC=crisis(또는 clash, chance)이면 굴릴 때마다 그 종류의 인카운터를 띄워 두고 굴립니다. 인카운터에서 시작한 굴림의 전환 띠와 종류 명판을 봅니다.
 // 찍는 순간: 전환 중(띠가 화면을 덮음), 대치(말풍선 전), 상대의 말이 써지는 중, 내 시도가 써지는 중, 내 말풍선이 빛남, 높이 솟은 주사위, 결과(번쩍이는 순간과 자리 잡은 뒤).
 // 도입은 프레임 흐름에서 고르고, 결과는 테마마다 성공 쪽과 실패 쪽이 둘 다 나올 때까지 더 굴려 결과가 나온 뒤 움직임을 느리게 해서 찍습니다.
 import { mkdtempSync, readFileSync, rmSync, mkdirSync, writeFileSync } from 'node:fs';
@@ -27,6 +28,7 @@ const ATTEMPT = LONG
   ? '*숨을 고르고, 무너진 성벽 너머로 그의 손목을 낚아채며* 이번엔 절대 안 놓쳐. 네가 무슨 말을 하든, 끝까지 같이 간다고 했잖아.'
   : '*숨을 고르고, 그의 손목을 낚아채며* 이번엔 안 놓쳐.';
 const REPLY = '*검을 거두며 한참을 말없이 바라본다* 그래, 알았어. 하지만 이번이 마지막이야. 다음에 또 이러면 그땐 정말로 너를 두고 갈 거니까, 똑똑히 기억해 둬.';
+const ENC = process.env.ENC || '';
 
 const dir = mkdtempSync(join(tmpdir(), 'zeta-dice-intro-'));
 const context = await chromium.launchPersistentContext(dir, {
@@ -101,13 +103,49 @@ try {
         if (root.querySelector('.root').dataset.vfx) mark('vfx');
       }).observe(root, { attributes: true, subtree: true });
     });
+  /**
+   * ENC가 있으면 지금 화면의 마지막 캐릭터 답변에 그 종류의 인카운터를 띄워 둡니다(판단 모델이 승부처라고 답했을 때와 같은 길).
+   * 등장 연출은 쓰지 않는 것으로 적어, 굴림의 도입만 봅니다. 답변을 가리키는 값은 src/frame/encounter-watch.ts의 readTail과 같은 셈입니다.
+   */
+  const plantEncounter = async () => {
+    if (!ENC) return;
+    const chat = page.frames().find((f) => f.url().startsWith('https://frame.pingpong.ai/'));
+    const last = await chat.evaluate(() => {
+      const items = [...document.querySelectorAll('[data-index][data-key]')].sort((a, b) => Number(a.dataset.index) - Number(b.dataset.index));
+      const tail = items[items.length - 1];
+      const text = [...tail.querySelectorAll('p')].map((p) => (p.textContent ?? '').trim()).filter(Boolean).join('\n');
+      let hash = 2166136261;
+      for (let i = 0; i < text.length; i++) {
+        hash ^= text.charCodeAt(i);
+        hash = Math.imul(hash, 16777619);
+      }
+      return { index: tail.dataset.index, key: tail.dataset.index + ':' + (hash >>> 0).toString(36) };
+    });
+    await worker.evaluate(
+      ([kind, last]) =>
+        chrome.storage.local.set({
+          'enc:intro': {
+            recentFx: [false],
+            ignoredFx: 0,
+            active: { id: 'shot-' + Date.now(), kind, level: 'strong', fx: false, turnId: last.index, tailKey: last.key, raisedAt: Date.now() - 60000 },
+            lastTurn: { id: last.index, tailKey: last.key },
+          },
+        }),
+      [ENC, last],
+    );
+    await until((root) => root.querySelector('.root').dataset.enc !== undefined, null, 4000).catch(() => console.log('인카운터가 판에 뜨지 않았어요'));
+  };
   /** 한 번 굴리고 결과의 등급(vfx)을 돌려줍니다. after는 결과가 나온 직후에 부릅니다. 끝나면 판정을 보내고 답을 기다립니다. */
-  const roll = async (after) => {
+  /** hooks.beforePress는 판을 누르기 직전에, hooks.afterPress는 누른 직후에 부릅니다. */
+  const roll = async (after, hooks = {}) => {
+    await plantEncounter();
     await text.fill(ATTEMPT);
     await page.waitForTimeout(1300);
     frames = [];
     await page.evaluate(() => (window.__introMarks = {}));
+    await hooks.beforePress?.();
     await pad.dispatchEvent('pointerdown', { button: 0 });
+    await hooks.afterPress?.();
     const kind = await until((root) => root.querySelector('.root').dataset.vfx, null, 12000).then((h) => h.jsonValue());
     await after?.(kind);
     await until((root) => root.querySelector('.root').dataset.full === 'false', null, 8000);
@@ -117,7 +155,10 @@ try {
   };
 
   for (const [index, theme] of THEMES.entries()) {
-    await worker.evaluate((t) => chrome.storage.local.set({ 'theme:intro': t, 'stage-full': 'always', 'me-portrait': t === 'battle' ? 'm' : 'f' }), theme);
+    await worker.evaluate(
+      ([t, enc]) => chrome.storage.local.set({ 'theme:intro': t, 'stage-full': 'always', 'me-portrait': t === 'battle' ? 'm' : 'f', 'encounter-enabled': enc }),
+      [theme, Boolean(ENC)],
+    );
     // 느리게 한 움직임은 3D 판의 프레임 시계를 뒤처지게 하므로, 테마마다 페이지를 새로 엽니다.
     if (index > 0) await page.reload();
     await stage.and(page.locator('[data-on="true"]')).waitFor({ timeout: 10000 });
@@ -127,22 +168,60 @@ try {
     const warm = await roll();
     console.log(theme + ' 데우기: ' + warm);
 
+    // 인카운터에서 시작한 굴림은 전환 띠와 종류 명판을 판의 CSS 움직임을 멈춰 원하는 시각으로 옮긴 뒤 낱장으로 찍습니다.
+    // 이 환경은 전체 화면을 처음 그리는 0.2~0.3초 동안 프레임을 내지 못해, 제 속도의 프레임 흐름으로는 명판(0.2~0.65초)을 놓칩니다.
+    // 도입의 글 쓰기는 타이머로 돌아 멈추지 않으므로, 이 낱장의 말풍선은 실제와 다를 수 있습니다. 주사위(3D)도 멈추지 않습니다.
+    if (ENC) {
+      const SLOW_AT = [
+        ['s1-bands', 140],
+        ['s2-stamp', 330],
+        ['s3-stamp-held', 480],
+        ['s4-aside', 600],
+      ];
+      const seek = (at) =>
+        page.evaluate(([at, kind]) => {
+          // 판은 인카운터의 표시를 제 시간(0.96초)에 걷습니다. 낱장을 찍는 데 그보다 오래 걸리므로 다시 붙여 둡니다.
+          const shadow = document.querySelector('zeta-dice-stage').shadowRoot;
+          shadow.querySelector('.root').dataset.rollEnc = kind;
+          for (const animation of shadow.getAnimations()) {
+            animation.pause();
+            animation.currentTime = at;
+          }
+        }, [at, ENC]);
+      await roll(undefined, {
+        afterPress: async () => {
+          await until((root) => root.querySelector('.root').dataset.full === 'true', null, 4000);
+          for (const [name, at] of SLOW_AT) {
+            await seek(at);
+            await shot(theme, name);
+          }
+          await page.evaluate(() => {
+            const shadow = document.querySelector('zeta-dice-stage').shadowRoot;
+            delete shadow.querySelector('.root').dataset.rollEnc;
+            for (const animation of shadow.getAnimations()) animation.play();
+          });
+        },
+      });
+    }
+
     // 도입은 프레임 흐름으로 받습니다. 낱장 찍기는 한 장에 수백 ms가 걸려 0.7초짜리 글자 쓰기를 놓치기 때문입니다.
     await cdp.send('Page.startScreencast', { format: 'jpeg', quality: 88, everyNthFrame: 1 });
     const introKind = await roll(async () => {
       await page.waitForTimeout(900);
       await cdp.send('Page.stopScreencast');
       const m = await page.evaluate(() => window.__introMarks);
-      // 쓰는 시간은 stage-view.ts의 typeMs, meTypeMs와 같은 셈입니다.
-      const [typing, meTyping] = await page.evaluate(() => {
+      // 쓰는 시간은 stage-view.ts의 typeMs, meTypeMs와 같은 셈입니다. 인카운터에서 시작한 굴림은 가장 긴 시간이 짧습니다.
+      const [typing, meTyping] = await page.evaluate((enc) => {
         const count = (sel) => [...document.querySelector('zeta-dice-stage').shadowRoot.querySelectorAll(sel + ' .ch')].filter((c) => c.textContent.trim()).length;
-        return [Math.min(640, Math.max(300, count('.foe-say') * 42)), Math.min(520, Math.max(240, count('.me-say') * 24))];
-      });
+        return [Math.min(enc ? 480 : 580, Math.max(300, count('.foe-say') * 42)), Math.min(enc ? 420 : 480, Math.max(240, count('.me-say') * 24))];
+      }, Boolean(ENC));
       // 프레임은 속성이 바뀐 때보다 0.1~0.2초 늦게 그려집니다(이 환경의 소프트웨어 렌더링). 그만큼 늦춰 고릅니다.
       const LAG = 150;
       const pickAt = (at) => frames.reduce((best, f) => (Math.abs(f.at - at) < Math.abs(best.at - at) ? f : best), frames[0]);
       const moments = [
         ['0-cover', m.full + 120 + LAG],
+        // 인카운터에서 시작한 굴림: 띠가 걷힐 때 찍힌 종류 명판(0.2초에 찍혀 0.46~0.54초에 머묾)
+        ...(ENC ? [['0-stamp', m.full + 420 + LAG]] : []),
         // 대치: 띠가 다 걷히고 상대의 말풍선이 막 열리는 때. 처음 그리는 큰 캔버스 때문에 화면이 0.2~0.3초 늦게 그려지므로 그만큼 늦춰 고릅니다.
         ['1-faceoff', m.open + 240],
         ['2-typing', m.open + 120 + typing * 0.45 + LAG],

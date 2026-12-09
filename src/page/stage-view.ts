@@ -1,16 +1,17 @@
 import { answerById } from '../core/dice';
 import { MAX_LUCK } from '../core/dice-table';
-import { ENCOUNTER_COPY } from '../core/encounter';
+import { ENCOUNTER_COPY, type EncounterKind } from '../core/encounter';
 import type { CanRoll, DieSide, JourneyDot, StageRoll, StageScene, StageState, ThemeId } from '../core/stage-state';
 import { stripVerdicts } from '../core/verdict';
 import { closeIcon, luckPip } from '../frame/icons';
 import { createShadowHost } from '../frame/shadow';
 import type { DiceSound, TableMark, TableRoll, TableStage } from '../stage3d/main';
 import type { StageView } from './stage-controller';
+import { fillPlate } from './encounter-plate';
 import { curseIcon, journeyDot, soundIcon } from './stage-icons';
 import { FULL_HEADROOM, PAD, fullLayoutFor, type StageLayout } from './stage-layout';
 import type { StageLib } from './stage-loader';
-import { STAGE_CSS, WIPE_BANDS, WIPE_IN_MS, WIPE_OUT_MS } from './stage-styles';
+import { ENC_GLOW_MS, ENC_STAMP_AT_MS, ENC_STAMP_MS, STAGE_CSS, WIPE_BANDS, WIPE_IN_MS, WIPE_OUT_MS } from './stage-styles';
 import { lookOf, mePortraitFile } from './stage-themes';
 
 /** 바깥 페이지에 붙이는 우리 요소의 이름 */
@@ -63,10 +64,11 @@ const CORNER_PATH =
   '<path d="M3 40V13Q3 3 13 3H40"/><path d="M9 34V16Q9 9 16 9H34" opacity="0.55"/>' +
   '<path d="M15 10.5L19.5 15L15 19.5L10.5 15Z" fill="currentColor" stroke="none"/><circle cx="40" cy="3" r="1.6" fill="currentColor" stroke="none"/>' +
   '<circle cx="3" cy="40" r="1.6" fill="currentColor" stroke="none"/>';
-const FRAME =
-  '<div class="frame">' +
-  ['tl', 'tr', 'bl', 'br'].map((at) => '<svg class="' + at + '" viewBox="0 0 44 44" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" aria-hidden="true">' + CORNER_PATH + '</svg>').join('') +
-  '</div>';
+const corners = (width: number) =>
+  ['tl', 'tr', 'bl', 'br'].map((at) => '<svg class="' + at + '" viewBox="0 0 44 44" fill="none" stroke="currentColor" stroke-width="' + width + '" stroke-linecap="round" aria-hidden="true">' + CORNER_PATH + '</svg>').join('');
+const FRAME = '<div class="frame">' + corners(1.4) + '</div>';
+/** 여백의 판 네 모서리에 켜지는 인카운터의 장식. 판 틀과 같은 꺾쇠를 작게, 선은 조금 굵게 씁니다. */
+const AURA = '<div class="aura" aria-hidden="true">' + corners(2.6) + '</div>';
 
 /** 누르지 않고 키만 누른 것으로 보지 않는 키 */
 const MODIFIERS = new Set(['Shift', 'Control', 'Alt', 'Meta', 'CapsLock']);
@@ -104,14 +106,25 @@ export const ME_FLASH_MS = 280;
 /** 빛남이 끝나고 주사위를 던지기까지 쉬는 시간. 주사위는 그동안 떠서 돕니다. */
 export const THROW_REST_MS = 200;
 
+/**
+ * 인카운터에서 시작한 굴림의 도입. 전환 띠가 걷힐 때 종류 명판이 찍혔다 비켜나므로(stage-styles.ts의 ENC_STAMP_AT_MS, ENC_STAMP_MS)
+ * 상대의 말풍선은 명판이 비켜나는 동안 열립니다. 그만큼 늦어진 시간은 글을 쓰는 시간의 끝과 쉬는 시간에서 덜어
+ * 가장 길 때도 2.18초로 평소와 같게 둡니다.
+ */
+export const ENC_SAY_OPEN_MS = 620;
+export const ENC_TYPE_MAX_MS = 480;
+export const ENC_TYPE_BEAT_MS = 80;
+export const ENC_ME_TYPE_MAX_MS = 420;
+export const ENC_THROW_REST_MS = 120;
+
 /** 상대의 말을 글자 수에 맞춰 쓰는 시간 */
-export function typeMs(count: number): number {
-  return Math.min(TYPE_MAX_MS, Math.max(TYPE_MIN_MS, count * TYPE_STEP_MS));
+export function typeMs(count: number, max = TYPE_MAX_MS): number {
+  return Math.min(max, Math.max(TYPE_MIN_MS, count * TYPE_STEP_MS));
 }
 
 /** 내 시도를 글자 수에 맞춰 쓰는 시간 */
-export function meTypeMs(count: number): number {
-  return Math.min(ME_TYPE_MAX_MS, Math.max(ME_TYPE_MIN_MS, count * ME_TYPE_STEP_MS));
+export function meTypeMs(count: number, max = ME_TYPE_MAX_MS): number {
+  return Math.min(max, Math.max(ME_TYPE_MIN_MS, count * ME_TYPE_STEP_MS));
 }
 
 /**
@@ -141,6 +154,8 @@ export class MarginStageView implements StageView {
   private readonly hintLine: HTMLElement;
   private readonly coachLine: HTMLElement;
   private readonly encounterChip: HTMLElement;
+  private readonly encounterTag: HTMLElement;
+  private readonly stamp: HTMLElement;
   private readonly pad: HTMLButtonElement;
   private readonly luck: HTMLButtonElement;
   private readonly curse: HTMLElement;
@@ -175,6 +190,9 @@ export class MarginStageView implements StageView {
   private meTyping: HTMLElement[] = [];
   private introTimers: ReturnType<typeof setTimeout>[] = [];
   private wipeTimer: ReturnType<typeof setTimeout> | undefined;
+  /** 이번 굴림을 연 인카운터의 종류. 없으면 null입니다. */
+  private rollKind: EncounterKind | null = null;
+  private rollKindTimer: ReturnType<typeof setTimeout> | undefined;
   private readonly onKey = (event: KeyboardEvent) => {
     if (event.repeat || MODIFIERS.has(event.key)) return;
     // 판(누르는 자리)에서 누른 스페이스와 엔터는 판이 받습니다.
@@ -201,13 +219,13 @@ export class MarginStageView implements StageView {
       '<i class="bar top"></i><i class="bar bottom"></i>' +
       panel('foe') + '<div class="say foe-say" hidden><p></p></div>' +
       panel('me') + '<div class="say me-say" hidden><p></p></div>' +
-      '<div class="vfx"></div><p class="foe-num f" hidden></p></div>' +
+      '<p class="enc-stamp"></p><div class="vfx"></div><p class="foe-num f" hidden></p></div>' +
       '<div class="flash" aria-hidden="true"></div>' +
-      '<div class="aura" aria-hidden="true"></div>' +
+      AURA +
       '<p class="caption" hidden><b></b><span class="word"><i class="vs"></i><i class="layer" aria-hidden="true"></i><span></span></span></p>' +
       '<p class="hint" hidden></p>' +
       '<p class="coach" hidden>눌러서 굴리기</p>' +
-      '<p class="enc" hidden><i aria-hidden="true"></i><span></span>' +
+      '<p class="enc" hidden><span class="tag"></span>' +
       '<button type="button" class="enc-skip" aria-label="이번 인카운터 넘기기" title="넘기기">' + closeIcon() + '</button></p>' +
       '<div class="board"><div class="stage"></div></div>' +
       '<button type="button" class="pad" aria-label="주사위 굴리기. 누를 때마다 다시 돌고, 멈추면 눈이 나와요"></button>' +
@@ -236,6 +254,8 @@ export class MarginStageView implements StageView {
     this.hintLine = find('.hint');
     this.coachLine = find('.coach');
     this.encounterChip = find('.enc');
+    this.encounterTag = find('.enc .tag');
+    this.stamp = find('.enc-stamp');
     this.pad = find<HTMLButtonElement>('.pad');
     this.luck = find<HTMLButtonElement>('.luck');
     this.curse = find('.curse');
@@ -293,6 +313,7 @@ export class MarginStageView implements StageView {
   remove(): void {
     clearTimeout(this.hintTimer);
     clearTimeout(this.wipeTimer);
+    clearTimeout(this.rollKindTimer);
     this.stopIntro();
     this.listenKeys(false);
     this.table.dispose();
@@ -340,6 +361,8 @@ export class MarginStageView implements StageView {
     this.full = full;
     this.stopIntro();
     delete this.root.dataset.vfx;
+    // 닫히는 전환 띠는 테마의 색입니다. 인카운터의 색은 여는 때에만 씁니다.
+    if (!full) this.encounterRoll(null);
     // 사선 띠의 전환: 열릴 때는 띠가 덮었다 걷히고, 닫힐 때는 덮인 채로 시작해 걷히기만 합니다. 장면은 띠가 덮은 동안 바뀝니다.
     clearTimeout(this.wipeTimer);
     retrigger(this.root, 'wipe', full ? 'in' : 'out');
@@ -373,8 +396,24 @@ export class MarginStageView implements StageView {
     this.sound.chatter(combo);
   }
 
+  encounterRoll(kind: EncounterKind | null): void {
+    clearTimeout(this.rollKindTimer);
+    this.rollKind = kind;
+    if (!kind) {
+      delete this.root.dataset.rollEnc;
+      return;
+    }
+    fillPlate(this.stamp, kind);
+    // 와이드에서는 전환 띠와 명판이, 우측에서는 판 모서리의 장식이 이 속성을 보고 한 번 움직입니다. 다 끝나면 걷습니다.
+    retrigger(this.root, 'rollEnc', kind);
+    this.rollKindTimer = setTimeout(() => delete this.root.dataset.rollEnc, Math.max(ENC_GLOW_MS, ENC_STAMP_AT_MS + ENC_STAMP_MS) + 60);
+  }
+
   intro(): number {
     if (!this.full) return 0;
+    // 인카운터에서 시작한 굴림이면 종류 명판이 비켜난 뒤에 말풍선을 열고, 늦어진 만큼 글 쓰는 시간을 줄입니다.
+    const enc = this.rollKind !== null;
+    const sayOpen = enc ? ENC_SAY_OPEN_MS : SAY_OPEN_MS;
     const later = (ms: number, fn: () => void) => this.introTimers.push(setTimeout(fn, ms));
     /** 글자들을 start부터 total에 걸쳐 앞에서부터 차례로 드러냅니다. */
     const typeOut = (chars: HTMLElement[], start: number, total: number) => {
@@ -382,30 +421,31 @@ export class MarginStageView implements StageView {
       chars.forEach((ch, i) => later(start + Math.round(i * step), () => (ch.dataset.on = 'true')));
     };
     const chars = this.typing;
-    let at = ME_ALONE_MS;
+    let at = enc ? ENC_SAY_OPEN_MS : ME_ALONE_MS;
     if (chars.length > 0) {
       // 상대의 말풍선이 열리고 말이 한 글자씩 써집니다. 화면 낭독기에는 다 쓴 말을 한 번에 줍니다.
-      later(SAY_OPEN_MS, () => {
+      later(sayOpen, () => {
         this.foeSay.dataset.stage = 'open';
         this.live.textContent = '상대의 말: ' + (this.foeSay.textContent ?? '').trim();
       });
-      const total = typeMs(chars.length);
-      typeOut(chars, SAY_OPEN_MS + TYPE_START_MS, total);
-      at = SAY_OPEN_MS + TYPE_START_MS + total + TYPE_BEAT_MS;
+      const total = typeMs(chars.length, enc ? ENC_TYPE_MAX_MS : TYPE_MAX_MS);
+      typeOut(chars, sayOpen + TYPE_START_MS, total);
+      at = sayOpen + TYPE_START_MS + total + (enc ? ENC_TYPE_BEAT_MS : TYPE_BEAT_MS);
     }
     const mine = this.meTyping;
     if (mine.length > 0) {
       // 그다음 내 말풍선이 열리고 내 시도가 같은 방식으로 써진 뒤, 보낸 것처럼 한 번 빛납니다.
       later(at, () => (this.meSay.dataset.stage = 'open'));
-      const total = meTypeMs(mine.length);
+      const total = meTypeMs(mine.length, enc ? ENC_ME_TYPE_MAX_MS : ME_TYPE_MAX_MS);
       typeOut(mine, at + ME_TYPE_START_MS, total);
       at += ME_TYPE_START_MS + total;
       later(at, () => retrigger(this.meSay, 'flash', 'true'));
       at += ME_FLASH_MS;
     } else if (chars.length === 0) {
-      return 0;
+      // 말이 없어도 인카운터의 명판이 다 비켜난 뒤에 던집니다.
+      return enc ? ENC_STAMP_AT_MS + ENC_STAMP_MS : 0;
     }
-    return at + THROW_REST_MS;
+    return at + (enc ? ENC_THROW_REST_MS : THROW_REST_MS);
   }
 
   endIntro(): void {
@@ -607,7 +647,7 @@ export class MarginStageView implements StageView {
     const copy = ENCOUNTER_COPY[encounter.kind];
     this.root.dataset.enc = encounter.kind;
     this.root.dataset.encLevel = encounter.level;
-    (this.encounterChip.querySelector('span') as HTMLElement).textContent = copy.word;
+    fillPlate(this.encounterTag, encounter.kind);
     this.encounterChip.title = copy.title + ' ' + copy.invite;
     this.syncCoach();
     if (Date.now() - encounter.raisedAt > ENCOUNTER_FRESH_MS) return;

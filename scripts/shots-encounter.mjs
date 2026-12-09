@@ -1,6 +1,7 @@
 // 인카운터의 화면을 찍습니다(가짜 제타 페이지에 실제 익스텐션을 올림). 판단 모델은 부르지 않습니다.
 // 방을 연 뒤 저장소에 "방금 뜬 인카운터"를 넣어, 등장 연출과 판 위의 낱말을 종류마다 찍습니다.
 //   node scripts/shots-encounter.mjs [폴더]
+// DIST로 다른 빌드를 찍을 수 있습니다(고치기 전 모습과 견줄 때): DIST=/tmp/before-dist node scripts/shots-encounter.mjs artifacts/enc-before
 import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -8,7 +9,7 @@ import { chromium } from './browser.mjs';
 
 const out = process.argv[2] ?? 'artifacts/encounter';
 mkdirSync(out, { recursive: true });
-const extensionPath = resolve('dist');
+const extensionPath = resolve(process.env.DIST || 'dist');
 const fakeZeta = readFileSync('harness/build/fake-zeta.js', 'utf8');
 const harnessCss = readFileSync('harness/harness.css', 'utf8');
 const outerPage = '<!doctype html><html><head><meta charset="utf-8"><style>html,body{margin:0;height:100%;background:#000}iframe{border:0;display:block;margin:0 auto;width:min(100%,480px);height:100%}</style></head><body><iframe src="https://frame.pingpong.ai/v1/index.html#run=1&host=zeta-ai.io"></iframe></body></html>';
@@ -94,6 +95,8 @@ async function copyFx(page) {
     const root = copy.attachShadow({ mode: 'open' });
     root.innerHTML = '<style>' + css + '</style>' + host.shadowRoot.innerHTML;
     document.documentElement.append(copy);
+    // 진짜 연출은 제 시간대로 흘러가므로 감춰 둡니다. 그대로 두면 멈춘 사본 아래로 다른 순간이 겹쳐 찍힙니다.
+    host.style.visibility = 'hidden';
   });
 }
 
@@ -108,9 +111,11 @@ try {
     await page.locator('zeta-dice-stage[data-on="true"]').waitFor({ timeout: 10000 });
     await page.waitForTimeout(800);
     await plant(page, wide.worker, 'enc-' + kind, kind);
-    // 등장 연출: 띠가 내려오고 낱말이 뜬 순간(0.3초), 채팅이 다시 보이고 띠만 남은 순간(0.7초), 끝난 뒤를 찍습니다.
+    // 등장 연출: 가장자리 띠가 스치고 가운데 명판이 찍힌 순간(0.34초), 채팅이 다시 보이고 위아래 띠만 남은 순간(0.7초), 끝난 뒤를 찍습니다.
     await copyFx(page);
-    await freezeFx(page, 300);
+    await freezeFx(page, 140);
+    await page.screenshot({ path: out + '/' + kind + '-0-fx-sweep.png' });
+    await freezeFx(page, 340);
     await page.screenshot({ path: out + '/' + kind + '-1-fx-word.png' });
     await freezeFx(page, 700);
     await page.screenshot({ path: out + '/' + kind + '-2-fx-bars.png' });
@@ -127,6 +132,15 @@ try {
   await page.frameLocator('iframe').locator('[data-testid="composer-input-box"] textarea').fill('*손을 내밀며* 같이 가자.');
   await page.waitForTimeout(900);
   await page.screenshot({ path: out + '/chance-5-ready.png' });
+
+  // 우측에서 인카운터가 떠 있을 때 굴리면, 커지는 판의 모서리 장식이 그 종류의 색으로 한 번 빛납니다.
+  await wide.worker.evaluate(() => chrome.storage.local.set({ 'stage-full': 'off' }));
+  await page.waitForTimeout(300);
+  await page.locator('zeta-dice-stage .pad').dispatchEvent('pointerdown', { button: 0 });
+  await page.waitForTimeout(260);
+  await page.screenshot({ path: out + '/chance-6-roll-margin.png' });
+  await page.waitForTimeout(3600);
+  await wide.worker.evaluate(() => chrome.storage.local.remove('stage-full'));
 
   // 약한 인카운터: 연출 없이 판 위에 옅은 낱말만 놓이고, 버튼에는 속이 빈 점이 켜집니다.
   await page.goto('https://zeta-ai.io/ko/rooms/enc-weak');

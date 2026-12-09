@@ -1,3 +1,4 @@
+import type { EncounterKind } from '../core/encounter';
 import type { CanRoll, DieSide, FullMode, StageRoll, StageState } from '../core/stage-state';
 import type { ExtMessage, RollReply } from '../messages';
 
@@ -25,6 +26,11 @@ export interface StageView {
   setGrown(grown: boolean): void;
   /** 굴림을 창 전체로 띄우거나 닫습니다. */
   setFull(full: boolean): void;
+  /**
+   * 이번 굴림이 인카운터에서 시작했으면 그 종류를 알립니다(아니면 null). 판을 키우거나 전체 화면을 열기 전에 부릅니다.
+   * 와이드에서는 전환 띠를 그 색으로 칠하고 종류 명판을 한 번 찍으며, 도입을 그만큼 늦춥니다. 우측에서는 판 모서리의 장식이 한 번 빛납니다.
+   */
+  encounterRoll(kind: EncounterKind | null): void;
   /** 막 연 전체 화면의 도입(상대의 말, 내 시도, 내 말풍선의 빛남, 쉼)을 시작하고 그 길이(ms)를 돌려줍니다. 보여 줄 것이 없으면 0입니다. */
   intro(): number;
   /** 도입을 끊고 남은 글을 한 번에 보여 줍니다. */
@@ -101,6 +107,8 @@ export class StageController {
   private pressedAt = Number.NEGATIVE_INFINITY;
   /** 지금 전체 화면인지 */
   private full = false;
+  /** 이번 굴림을 연 인카운터의 종류 */
+  private rollKind: EncounterKind | null = null;
   /** 멎는 동안 닫아 달라는 누름이 있었는지. 결과가 나오면 기다리지 않고 닫습니다. */
   private closeWhenDone = false;
   /** 굴림마다 하나씩 늘어납니다. 늦게 도착한 타이머가 다음 굴림을 건드리지 않게 합니다. */
@@ -176,6 +184,8 @@ export class StageController {
       this.begin();
       this.view.clearResult();
       this.view.setLineup(state.lineup);
+      // 굴리기 전이라 판정은 아직 없습니다. 지금 떠 있는 인카운터로 굴림을 엽니다. 프레임은 이 굴림에 같은 종류를 적습니다.
+      this.openWith(state.encounter?.kind ?? null);
       this.view.setGrown(true);
       this.openFull(wantsFull(state.scene.full, likelyBig(state), this.reducedMotion()));
     }
@@ -218,6 +228,7 @@ export class StageController {
     this.phase = 'holding';
     this.view.clearResult();
     this.view.setLineup(roll.sides);
+    if (!spinning) this.openWith(roll.encounter ?? null);
     this.view.setGrown(true);
     this.openFull(wantsFull(this.state.scene.full, roll.big, this.reducedMotion()));
     if (spinning) {
@@ -270,7 +281,11 @@ export class StageController {
     const turn = this.turn;
     this.view.setLineup(roll.sides);
     // 굴리기 전의 어림과 달리 큰 승부였으면 여기서 전체 화면으로 띄웁니다.
-    if (this.state) this.openFull(wantsFull(this.state.scene.full, roll.big, this.reducedMotion()));
+    if (this.state && !this.full) {
+      const kind = roll.encounter ?? null;
+      if (kind !== null && kind !== this.rollKind) this.openWith(kind);
+      this.openFull(wantsFull(this.state.scene.full, roll.big, this.reducedMotion()));
+    }
     // 도입이 끝나기 전에는 던지지 않습니다. 주사위는 그동안 떠서 돕니다.
     if (this.introEnd) {
       await this.introDone;
@@ -298,6 +313,12 @@ export class StageController {
     this.closeWhenDone = false;
     // 연출하는 동안 도착한 상태를 이제 반영합니다.
     if (this.state) this.showRest(this.state);
+  }
+
+  /** 이번 굴림을 연 인카운터의 종류를 판에 알립니다. */
+  private openWith(kind: EncounterKind | null): void {
+    this.rollKind = kind;
+    this.view.encounterRoll(kind);
   }
 
   private openFull(on: boolean): void {

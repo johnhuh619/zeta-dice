@@ -1,3 +1,5 @@
+import { encounterVars } from '../core/encounter-colors';
+import { plateCss } from './encounter-plate';
 import { CAPTION_ROOM, CARD_TOP, FULL_HEADROOM, HUD_HEIGHT, PAD, SAY_GAP, TABLE_ASPECT, WORD_ABOVE } from './stage-layout';
 
 /**
@@ -10,6 +12,14 @@ export const WIPE_OUT_STAGGER = 6;
 export const WIPE_IN_MS = 380;
 export const WIPE_COVER_MS = 180;
 export const WIPE_OUT_MS = 240;
+
+/**
+ * 인카운터에서 시작한 와이드 굴림. 전환 띠가 그 종류의 색으로 칠해지고, 띠가 걷히기 시작할 때(ENC_STAMP_AT_MS)
+ * 판 가운데에 종류 명판이 찍혔다가 ENC_STAMP_MS 안에 옆으로 비켜납니다. 우측에서는 판 모서리의 장식이 그 색으로 한 번 빛납니다(ENC_GLOW_MS).
+ */
+export const ENC_STAMP_AT_MS = WIPE_COVER_MS + 20;
+export const ENC_STAMP_MS = 450;
+export const ENC_GLOW_MS = 900;
 
 /**
  * 오른쪽 여백에 놓이는 주사위 판의 스타일입니다. 제타의 어두운 화면에 맞춥니다.
@@ -168,41 +178,62 @@ button:focus-visible { outline: 2px solid var(--violet); outline-offset: 2px; }
 .coach { font-size: 12.5px; font-weight: 500; color: rgba(255, 255, 255, 0.6); }
 
 /*
- * 인카운터: 캐릭터의 답변이 승부처일 때 판 둘레에 그 종류의 색이 은은하게 남습니다.
- * 테두리 선의 색(운의 금빛, 액운의 붉은빛)과 섞이지 않게 판 바깥의 빛으로만 알립니다.
+ * 인카운터: 캐릭터의 답변이 승부처일 때 판 위에 종류의 명판이 놓입니다. 와이드 화면의 결과 명판을 작게 줄인 모양입니다.
+ * 강하게 알릴 때는 명판이 종류의 색으로 채워지고, 판 네 모서리에 그 색의 장식(와이드 화면의 판 틀과 같은 꺾쇠)이 켜지고 그 안쪽이 옅게 숨 쉽니다.
+ * 작게 알릴 때는 테두리만 있는 명판뿐입니다. 판의 테두리 선 색(운의 금빛, 액운의 붉은빛)과 섞이지 않게 장식은 판 바깥에 둡니다.
+ * 인카운터에서 시작한 굴림은 data-roll-enc에 그 종류를 적습니다(--renc). 우측에서는 모서리 장식이 그 색으로 한 번 빛나고,
+ * 와이드에서는 전환 띠와 도입의 명판이 그 색입니다.
  */
-.root[data-enc="crisis"] { --enc: 224, 82, 104; }
-.root[data-enc="clash"] { --enc: 226, 164, 69; }
-.root[data-enc="chance"] { --enc: 152, 125, 255; }
+${encounterVars((kind) => '.root[data-enc="' + kind + '"]', '--enc')}
+${encounterVars((kind) => '.root[data-roll-enc="' + kind + '"]', '--renc')}
 .aura {
-  position: absolute; left: calc(var(--bx) - ${PAD}px); bottom: ${HUD_HEIGHT - 22}px; width: calc(var(--w) + ${PAD * 2}px); height: calc(var(--h) + 44px);
-  opacity: 0; background: radial-gradient(ellipse at 50% 52%, rgba(var(--enc, 152, 125, 255), 0.3), rgba(var(--enc, 152, 125, 255), 0) 70%);
+  position: absolute; left: calc(var(--bx) - 6px); bottom: ${HUD_HEIGHT - 6}px; width: calc(var(--w) + 12px); height: calc(var(--h) + 12px);
+  opacity: 0; color: rgb(var(--enc, 224, 82, 104));
   transition: opacity 320ms ease-out, left 260ms var(--ease), width 260ms var(--ease), height 260ms var(--ease);
 }
-.root[data-enc-level="strong"] .aura { opacity: 1; animation: aura 3600ms ease-in-out infinite; }
-@keyframes aura { 0%, 100% { opacity: 0.55; } 50% { opacity: 1; } }
+.aura::before {
+  content: ""; position: absolute; inset: -10px;
+  background: radial-gradient(ellipse at 50% 55%, rgba(var(--enc, 224, 82, 104), 0.2), rgba(var(--enc, 224, 82, 104), 0) 68%);
+}
+.aura svg { position: absolute; width: 28px; height: 28px; overflow: visible; filter: drop-shadow(0 0 5px rgba(var(--enc, 224, 82, 104), 0.75)); }
+.aura .tl { left: -3px; top: -3px; }
+.aura .tr { right: -3px; top: -3px; scale: -1 1; }
+.aura .bl { left: -3px; bottom: -3px; scale: 1 -1; }
+.aura .br { right: -3px; bottom: -3px; scale: -1 -1; }
+.root[data-enc-level="strong"] .aura { opacity: 1; }
+.root[data-enc-level="strong"] .aura::before { animation: aura 3600ms ease-in-out infinite; }
+@keyframes aura { 0%, 100% { opacity: 0.5; } 50% { opacity: 1; } }
+/* 인카운터에서 시작한 굴림(우측): 커지는 판의 모서리 장식이 그 종류의 색으로 한 번 빛났다 꺼집니다. */
+.root[data-roll-enc] .aura { --enc: var(--renc); animation: aura-flash ${ENC_GLOW_MS}ms ease-out both; }
+@keyframes aura-flash { 0% { opacity: 0; } 16%, 55% { opacity: 1; } 100% { opacity: 0; } }
 
-/* 판 위의 낱말 하나(위기, 대립, 기회). 누른 자리의 안내가 뜨는 동안에는 자리를 내줍니다. */
+/* 판 위의 명판 하나(위기, 대립, 기회)와 넘기기. 누른 자리의 안내가 뜨는 동안에는 자리를 내줍니다. */
 .enc {
-  position: absolute; left: calc(var(--bx) + 4px); bottom: calc(${HUD_HEIGHT}px + var(--h) + 6px); margin: 0;
-  height: ${CAPTION_ROOM - 10}px; display: inline-flex; align-items: center; gap: 7px; padding: 0 2px 0 10px;
-  border-radius: 999px; white-space: nowrap; pointer-events: auto;
-  font-size: 12.5px; font-weight: 650; letter-spacing: 0.04em; color: rgb(var(--enc));
-  background: rgba(var(--enc), 0.12); box-shadow: inset 0 0 0 1px rgba(var(--enc), 0.4);
+  position: absolute; left: calc(var(--bx) + 10px); bottom: calc(${HUD_HEIGHT}px + var(--h) + 8px); margin: 0;
+  height: ${CAPTION_ROOM - 8}px; display: inline-flex; align-items: center; gap: 12px; white-space: nowrap; pointer-events: auto;
   transition: bottom 260ms var(--ease), left 260ms var(--ease);
 }
 .enc[hidden] { display: none; }
-/* 약한 인카운터: 채우지 않은 테두리와 옅은 글자. 판 둘레의 빛은 켜지 않습니다. */
-.root[data-enc-level="weak"] .enc { background: transparent; color: rgba(var(--enc), 0.82); box-shadow: inset 0 0 0 1px rgba(var(--enc), 0.32); }
-.root[data-enc-level="weak"] .enc i { opacity: 0.6; }
-.enc[data-fresh="true"] { animation: caption-in 220ms var(--ease) 620ms backwards; }
-.enc i { width: 6px; height: 6px; transform: rotate(45deg); background: rgb(var(--enc)); }
+${plateCss('.enc .tag')}
+/* 작은 명판에서는 흰 글자의 겹 찍기가 번져 보여 뺍니다. 뒤의 검은 판은 남깁니다. */
+.enc .tag { position: relative; font-size: 16px; rotate: -3deg; text-shadow: none; }
+/* 약한 인카운터: 채우지 않은 테두리 명판과 종류 색의 글자. 판 모서리의 장식은 켜지 않습니다. */
+.root[data-enc-level="weak"] .enc .tag { color: rgb(var(--enc)); text-shadow: none; }
+.root[data-enc-level="weak"] .enc .tag::before { background: rgba(10, 10, 14, 0.72); box-shadow: inset 0 0 0 1.5px rgb(var(--enc)); }
+.root[data-enc-level="weak"] .enc .tag::after { display: none; }
+/* 방금 뜬 인카운터: 등장 연출의 큰 명판이 비켜난 뒤에 작은 명판이 판 위에 찍히고, 넘기기가 뒤따라 나옵니다. */
+.enc[data-fresh="true"] .tag { animation: tag-slam 360ms cubic-bezier(0.2, 0.8, 0.2, 1) 620ms backwards; }
+.enc[data-fresh="true"] .enc-skip { animation: caption-in 220ms var(--ease) 820ms backwards; }
+@keyframes tag-slam { 0% { opacity: 0; scale: 1.8; rotate: -9deg; } 50% { opacity: 1; scale: 0.94; rotate: -2deg; } 100% { scale: 1; rotate: -3deg; } }
+/* 넘기기: 명판 옆의 작은 사선 단추. 누르는 자리는 보이는 단추보다 사방 6px 넓습니다. */
 .enc-skip {
-  width: 20px; height: 20px; display: grid; place-items: center; border-radius: 999px; color: rgba(255, 255, 255, 0.6);
-  transition: color 140ms ease-out, background-color 140ms ease-out;
+  position: relative; width: 26px; height: 24px; display: grid; place-items: center; color: rgba(255, 255, 255, 0.92);
+  background: rgba(12, 12, 16, 0.86); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.3); transform: skewX(-14deg);
+  transition: color 140ms ease-out, background-color 140ms ease-out, box-shadow 140ms ease-out;
 }
-.enc-skip:hover { color: #fff; background: rgba(255, 255, 255, 0.12); }
-.enc-skip svg { width: 10px; height: 10px; display: block; }
+.enc-skip::after { content: ""; position: absolute; inset: -6px; }
+.enc-skip:hover { color: #fff; background: rgba(40, 40, 48, 0.95); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.6); }
+.enc-skip svg { width: 12px; height: 12px; display: block; transform: skewX(14deg); stroke-width: 2; }
 
 /* 누르는 자리. 평소에는 판의 크기만큼이고, 판이 커져 있는 동안에는 커진 판 전체입니다. 떠 있는 주사위를 바로 눌러도 눌립니다. */
 .pad {
@@ -264,6 +295,9 @@ ${bandRules('.wipe i', WIPE_STAGGER, true)}
 ${bandRules('.root[data-wipe="out"] .wipe i', WIPE_OUT_STAGGER, false)}
 @keyframes wipe-in { 0% { translate: calc(var(--dir) * -105%) 0; } 38%, 58% { translate: 0 0; } 100% { translate: calc(var(--dir) * 105%) 0; } }
 @keyframes wipe-out { from { translate: 0 0; } to { translate: calc(var(--dir) * 105%) 0; } }
+/* 인카운터에서 시작한 굴림: 띠를 그 종류의 색으로 칠합니다. 짝수 띠는 종류의 색, 홀수 띠는 검정에 종류 색의 앞 가장자리입니다. */
+.root[data-roll-enc] .wipe i { background: #07070a; box-shadow: inset -4px 0 0 rgb(var(--renc)); }
+.root[data-roll-enc] .wipe i:nth-child(even) { background: color-mix(in srgb, rgb(var(--renc)) 86%, #000); box-shadow: inset 4px 0 0 #07070a; }
 
 /* 장면과 판은 띠가 다 덮은 뒤에 드러납니다. 그 전에는 채팅 화면 위로 띠만 지나갑니다. */
 .full { display: none; position: absolute; inset: 0; }
@@ -495,12 +529,33 @@ ${bandRules('.root[data-wipe="out"] .wipe i', WIPE_OUT_STAGGER, false)}
 @keyframes back-in { from { opacity: 0; translate: -0.4em -0.3em; } }
 @keyframes num-pop { 0% { opacity: 0; scale: 1.8; } 55% { opacity: 1; scale: 0.92; } 100% { scale: 1; } }
 
+/*
+ * 인카운터에서 시작한 와이드 굴림의 종류 명판. 전환 띠가 걷히기 시작할 때 판 가운데에 결과 명판보다 조금 크게 찍히고,
+ * 잠깐 머문 뒤 오른쪽으로 비켜나며 사라집니다. 그 뒤에 상대의 말풍선이 열립니다(stage-view.ts의 ENC_SAY_OPEN_MS).
+ */
+${plateCss('.enc-stamp')}
+.enc-stamp {
+  display: none; position: absolute; z-index: 4; margin: 0; --enc: var(--renc);
+  left: calc(var(--tx0) + var(--tw) / 2); top: calc(var(--ty0) + var(--th) * 0.42); translate: -50% -50%; rotate: -3deg;
+  font-size: calc(var(--word-fs) * 1.1);
+}
+.root[data-full="true"][data-roll-enc] .enc-stamp { display: inline-block; animation: enc-stamp ${ENC_STAMP_MS}ms cubic-bezier(0.2, 0.8, 0.2, 1) ${ENC_STAMP_AT_MS}ms both; }
+.root[data-full="true"][data-roll-enc] .enc-stamp::after { animation: back-in 220ms var(--ease) ${ENC_STAMP_AT_MS + 70}ms both; }
+@keyframes enc-stamp {
+  0% { opacity: 0; scale: 1.9; rotate: -9deg; transform: translateX(0); }
+  30% { opacity: 1; scale: 0.94; rotate: -2deg; }
+  45% { scale: 1.04; }
+  58%, 76% { opacity: 1; scale: 1; rotate: -3deg; transform: translateX(0); }
+  100% { opacity: 0; scale: 1; rotate: -3deg; transform: translateX(1.6em); }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .board, .stage, .caption, .backdrop.tall, .scene-m, .foe-m { transition: none; }
   .flash[data-kind], .board[data-nudge], .caption[data-fresh], .hint[data-fresh] { animation: none; }
   .aura, .enc { transition: none; }
-  .root[data-enc-level="strong"] .aura { animation: none; opacity: 0.8; }
-  .enc[data-fresh] { animation: none; }
+  .root[data-enc-level="strong"] .aura::before { animation: none; opacity: 0.8; }
+  .root[data-roll-enc] .aura { animation: none; }
+  .enc[data-fresh] .tag, .enc[data-fresh] .enc-skip { animation: none; }
   .root .wipe { display: none; }
   .full, .full *, .root[data-full="true"] .board, .root[data-full="true"] .caption *, .root[data-full="true"] .caption *::before, .root[data-full="true"] .caption *::after { animation: none; }
 }
