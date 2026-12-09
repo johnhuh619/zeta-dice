@@ -1,3 +1,5 @@
+import { isEncounterKind, isEncounterLevel, type EncounterKind, type EncounterLevel } from './encounter-kinds';
+
 /**
  * 인카운터: 캐릭터의 답변이 승부처일 때 굴리기를 권하는 장치의 규칙입니다.
  * 판단은 두 가지입니다. 유저가 키를 넣었으면 바깥의 판단 모델(jev)이 하고, 여기서 그 답을 종류와 세기로 바꿉니다.
@@ -9,43 +11,6 @@
  * 처음 규칙("긴장된 순간인가")은 긴장이 이어지는 장면에서 거의 모든 답변을 통과시켰습니다. 그래서 장면의 분위기 대신
  * 답변의 마지막 말이 유저에게 무엇을 하게 하는지(대화 분석의 응답 의무)와, 잘못 대응했을 때 잃는 것(TRPG의 판정 조건)을 묻습니다.
  */
-
-/** 위기: 당장 벗어나야 하는 위협 · 대립: 상대가 따지거나 몰아붙임 · 기회: 한마디가 관계를 움직일 수 있음 */
-export type EncounterKind = 'crisis' | 'clash' | 'chance';
-/** strong: 판 둘레의 빛과 낱말, 경우에 따라 화면 연출 · weak: 판 위의 낱말만 작게 */
-export type EncounterLevel = 'strong' | 'weak';
-
-export interface EncounterCopy {
-  /** 여백에 두는 낱말 하나 */
-  word: string;
-  /** 무엇이 일어났는지 */
-  title: string;
-  /** 굴려 보라는 권유 */
-  invite: string;
-  /** 시도를 쓰지 않았을 때의 안내 */
-  prompt: string;
-}
-
-export const ENCOUNTER_COPY: Record<EncounterKind, EncounterCopy> = {
-  crisis: {
-    word: '위기',
-    title: '위기가 찾아왔어요',
-    invite: '지금 움직여야 해요. 주사위로 넘겨 볼까요?',
-    prompt: '어떻게 벗어날지 적어 보세요',
-  },
-  clash: {
-    word: '대립',
-    title: '팽팽한 순간이에요',
-    invite: '쉽게 넘어가지 않을 것 같아요. 주사위에 맡겨 볼까요?',
-    prompt: '어떻게 설득하거나 맞설지 적어 보세요',
-  },
-  chance: {
-    word: '기회',
-    title: '결정적인 순간이에요',
-    invite: '흐름을 바꿀 기회예요. 주사위를 굴려 볼까요?',
-    prompt: '지금 어떤 말이나 행동을 할지 적어 보세요',
-  },
-};
 
 /** 판단 모델에 묻는 질문의 이름. 질문 글은 src/core/jev-questions.json에 있습니다. */
 export const JUDGE_IDS = ['closed', 'demand', 'force', 'account', 'sanction', 'stakes', 'inner', 'threat', 'danger'] as const;
@@ -131,8 +96,6 @@ export function emptyEncounter(): EncounterState {
   return { recentFx: [], recentLocal: [], ignoredFx: 0, active: null, lastTurn: null };
 }
 
-const KINDS: readonly EncounterKind[] = ['crisis', 'clash', 'chance'];
-const LEVELS: readonly EncounterLevel[] = ['strong', 'weak'];
 const isCount = (value: unknown): value is number => typeof value === 'number' && Number.isInteger(value) && value >= 0;
 
 /** 저장소에서 읽은 값을 믿을 수 있는 모양으로 고칩니다. 모양이 다르거나 예전 모양이면 빈 상태로 봅니다. */
@@ -147,7 +110,7 @@ export function normalizeEncounter(value: unknown): EncounterState {
   if (
     active &&
     typeof active.id === 'string' &&
-    KINDS.includes(active.kind as EncounterKind) &&
+    isEncounterKind(active.kind) &&
     typeof active.turnId === 'string' &&
     typeof active.tailKey === 'string' &&
     typeof active.raisedAt === 'number'
@@ -155,7 +118,7 @@ export function normalizeEncounter(value: unknown): EncounterState {
     state.active = {
       id: active.id,
       kind: active.kind as EncounterKind,
-      level: LEVELS.includes(active.level as EncounterLevel) ? (active.level as EncounterLevel) : 'strong',
+      level: isEncounterLevel(active.level) ? active.level : 'strong',
       fx: active.fx === true,
       turnId: active.turnId,
       tailKey: active.tailKey,
@@ -282,8 +245,8 @@ export function normalizeStatus(value: unknown): EncounterStatus | undefined {
   if (!value || typeof value !== 'object') return undefined;
   const raw = value as Record<string, unknown>;
   if (typeof raw.at !== 'number') return undefined;
-  const level = LEVELS.includes(raw.level as EncounterLevel) ? (raw.level as EncounterLevel) : undefined;
-  const verdict = KINDS.includes(raw.verdict as EncounterKind) ? (raw.verdict as EncounterKind) : 'none';
+  const level = isEncounterLevel(raw.level) ? raw.level : undefined;
+  const verdict = isEncounterKind(raw.verdict) ? raw.verdict : 'none';
   if (raw.by === 'model' || raw.by === 'local') {
     const status: EncounterStatus = { at: raw.at, by: raw.by, verdict };
     if (verdict !== 'none' && level) status.level = level;

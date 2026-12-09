@@ -1,6 +1,6 @@
 import { answerById } from '../core/dice';
 import { MAX_LUCK } from '../core/dice-table';
-import { ENCOUNTER_COPY, type EncounterKind } from '../core/encounter';
+import { ENCOUNTER_COPY, type EncounterKind } from '../core/encounter-kinds';
 import { CAST_MAX, type CanRoll, type CastMember, type DieSide, type JourneyDot, type StageRoll, type StageScene, type StageState } from '../contract/stage-dto';
 import type { ThemeId } from '../core/theme';
 import { stripVerdicts } from '../core/verdict';

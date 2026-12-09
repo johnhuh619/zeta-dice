@@ -9,10 +9,10 @@ import {
   normalizeEncounter,
   normalizeStatus,
   raiseEncounter,
-  type EncounterLevel,
   type EncounterState,
   type JudgeScores,
 } from '../src/core/encounter';
+import type { EncounterLevel } from '../src/core/encounter-kinds';
 
 /** 모든 질문에 "아니오"인 답. 여기서 필요한 질문만 "예"로 바꿔 씁니다. */
 const NO: JudgeScores = { closed: 0.1, demand: 0.1, force: 0.1, account: 0.1, sanction: 0.1, stakes: 0.1, inner: 0.1, threat: 0.1, danger: 0.1 };

@@ -1,6 +1,7 @@
 import { diffRange, successChance } from '../core/dice';
 import { ANSWERS, MAX_LUCK } from '../core/dice-table';
-import { ENCOUNTER_COPY, ENCOUNTER_STATUS_KEY, normalizeStatus, type EncounterStatus } from '../core/encounter';
+import { ENCOUNTER_STATUS_KEY, normalizeStatus, type EncounterStatus } from '../core/encounter';
+import { ENCOUNTER_COPY } from '../core/encounter-kinds';
 import {
   FULL_LABELS,
   FULL_MODES,

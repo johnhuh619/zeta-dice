@@ -171,6 +171,7 @@ src/
     stage-map.ts           방 상태를 판과 주고받는 모양(contract/stage-dto.ts)으로 바꾸기. 프레임만 씁니다
     room-state.ts          운, 액운, 대기 중인 판정의 규칙(굴림, 전송 확인, 내려놓기, 기록)
     room-id.ts             바깥 페이지 주소에서 방 id 읽기
+    encounter-kinds.ts     인카운터의 종류와 세기 목록(타입과 저장값 확인이 함께 씀)과 종류마다의 문구
     encounter.ts           인카운터의 규칙: 판단 결과를 종류와 세기로 바꾸기, 연출을 얼마나 자주 쓸지
     encounter-colors.ts    인카운터 종류의 색(등장 연출, 판 위 명판, 전환 띠, 주사위 버튼의 점이 함께 읽음)
     encounter-local.ts     인카운터의 기본 규칙: 키가 없을 때 이 기기 안에서 답변의 대사만 보고 작게 알릴지 정하기

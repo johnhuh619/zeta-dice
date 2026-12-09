@@ -1,5 +1,5 @@
 import type { AnswerId } from '../core/dice-table';
-import type { EncounterKind, EncounterLevel } from '../core/encounter';
+import type { EncounterKind, EncounterLevel } from '../core/encounter-kinds';
 import type { ThemeId } from '../core/theme';
 
 /*

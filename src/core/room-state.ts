@@ -1,6 +1,6 @@
 import { answerById, answerForDiff, diceCount, highestIndex, pickFor } from './dice';
 import { DAILY_LUCK, DAY_STARTS_AT_HOUR, DIE_FACES, MAX_LUCK, type AnswerId } from './dice-table';
-import type { EncounterKind } from './encounter';
+import { isEncounterKind, type EncounterKind } from './encounter-kinds';
 
 /**
  * 굴렸지만 아직 전송하지 않은 판정입니다. 이것이 있으면 새로 굴릴 수 없습니다.
@@ -261,9 +261,6 @@ function isFace(v: unknown): v is number {
   return typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= DIE_FACES;
 }
 
-/** 기록에 적는 인카운터의 종류. 모르는 값이 있으면 그 기록을 믿지 않습니다. */
-const ENCOUNTER_KINDS: readonly EncounterKind[] = ['crisis', 'clash', 'chance'];
-
 function isRoll(v: unknown): v is Record<string, unknown> {
   return (
     isObject(v) &&
@@ -277,7 +274,7 @@ function isRoll(v: unknown): v is Record<string, unknown> {
     typeof v.luckUsed === 'boolean' &&
     (v.cursed === undefined || typeof v.cursed === 'boolean') &&
     (v.encounter === undefined || typeof v.encounter === 'boolean') &&
-    (v.encounterKind === undefined || ENCOUNTER_KINDS.includes(v.encounterKind as EncounterKind)) &&
+    (v.encounterKind === undefined || isEncounterKind(v.encounterKind)) &&
     typeof v.answerId === 'string' &&
     typeof v.rolledAt === 'number' &&
     v.final >= 1 &&
