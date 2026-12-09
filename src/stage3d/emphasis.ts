@@ -1,5 +1,5 @@
 import { outcomeFx, tierOf, type OutcomeFx } from '../core/outcome';
-import type { TableRoll } from './table-stage';
+import type { TableRoll } from './table-contract';
 import type { DieSide } from '../contract/stage-dto';
 
 /**
