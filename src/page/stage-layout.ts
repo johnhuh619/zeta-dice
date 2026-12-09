@@ -93,6 +93,14 @@ const PANEL_SLANT = 0.16;
 const PANEL_INTO_BAR = 0.3;
 /** 띠와 말풍선 사이, 말풍선과 판의 틀 사이의 틈 */
 export const SAY_GAP = 14;
+/** 위 필름 띠 안에 놓는 조연 줄 하나의 높이와 줄 사이(stage-styles.ts의 .cue와 같은 값) */
+export const CUE_ROW = 22;
+export const CUE_GAP = 4;
+
+/** 위 필름 띠 안에 조연의 줄을 몇 개까지 놓을지. 둘까지이고, 띠의 위아래에 4px씩은 남깁니다. 창이 낮아 띠가 얇으면 하나만 놓습니다. */
+export function cueRoom(bar: number): number {
+  return Math.max(0, Math.min(2, Math.floor((bar - 8 + CUE_GAP) / (CUE_ROW + CUE_GAP))));
+}
 const SAY_CLEAR = 8;
 /** 말풍선은 세 줄까지 보이고, 한 줄은 글자 크기의 1.5배, 위아래 여백이 22px입니다(stage-styles.ts의 .say와 같은 값). */
 const SAY_LINES = 3;

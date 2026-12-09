@@ -6,7 +6,16 @@ import { loadSnapshot } from './dom-fixture';
 
 const FACE = 'https://image.zeta-ai.io/profile/dana.webp';
 const OTHER = 'https://image.zeta-ai.io/profile/eden.webp';
+const THIRD = 'https://image.zeta-ai.io/profile/rowan.webp';
 const avatar = (src: string) => '<button type="button"><img width="32" height="32" alt="" src="' + src + '"></button>';
+/** 인물이 여럿인 말풍선에서 인물 하나의 덩어리: 프로필 그림 버튼, 이름, 대사 문단 */
+const speaker = (src: string, name: string, ...lines: string[]) =>
+  '<div>' + avatar(src) + '<div><span>' + name + '</span><div>' + lines.map((line) => '<p>' + line + '</p>').join('') + '</div></div></div>';
+const castItem = (index: number, ...blocks: string[]) =>
+  '<div data-index="' + index + '" data-key="message-r' + index + '"><div>' + blocks.join('') + '</div></div>';
+const narrationBlock = (text: string) => '<div><p><em>' + text + '</em></p></div>';
+/** 한 명이 말한 답변(replyItem)을 읽었을 때의 인물 목록 */
+const solo = (line: string, portrait = FACE) => [{ name: '캐릭터', portrait, line }];
 const userItem = (index: number, text: string, key = 'message-u' + index) =>
   '<div data-index="' + index + '" data-key="' + key + '"><div><div><span>유저</span><div><div>' + text + '</div></div></div>' +
   avatar('') + '</div></div>';
@@ -68,7 +77,8 @@ describe('화면에서 상대 읽기', () => {
   it('서술만 있는 답변이면 그림은 null이고 글은 읽어요', () => {
     add(userItem(12, '문을 연다'));
     add(replyItem(13, '문 너머는 캄캄했다.'));
-    expect(readFoe(document)).toEqual({ portrait: null, line: '문 너머는 캄캄했다.', generating: false });
+    // 말한 인물이 없으므로 인물 목록은 비어 있습니다.
+    expect(readFoe(document)).toEqual({ portrait: null, line: '문 너머는 캄캄했다.', cast: [], generating: false });
   });
 
   it('인물이 여럿이면 마지막에 말한 인물의 그림이에요', () => {
@@ -85,7 +95,7 @@ describe('화면에서 상대 읽기', () => {
   it('마지막이 내 메시지면(답변을 기다리는 중) 그 앞의 답변을 읽어요', () => {
     add(userItem(12, '문을 연다', 'pending-u12'));
     setGenerating(true);
-    expect(readFoe(document)).toEqual({ portrait: FACE, line: '글쎄. 네가 정해.', generating: false });
+    expect(readFoe(document)).toEqual({ portrait: FACE, line: '글쎄. 네가 정해.', cast: solo('글쎄. 네가 정해.'), generating: false });
   });
 
   it('말풍선에는 대사만 담고, 기울여 쓴 서술은 빼요(실제 제타의 턴 모양)', () => {
@@ -119,6 +129,86 @@ describe('화면에서 상대 읽기', () => {
   });
 });
 
+describe('인물 단위로 읽기', () => {
+  it('인물마다 이름, 그림, 그 인물의 대사를 말한 순서대로 읽고, 마지막에 말한 인물이 주인공이에요', () => {
+    add(userItem(12, '길을 열라고 한다'));
+    add(
+      castItem(
+        13,
+        narrationBlock('옥상에 바람이 분다.'),
+        speaker(FACE, '이시아', '<em>난간에 기대며</em>', '순순히 얘기 좀 할까?'),
+        speaker(OTHER, '이든', '내려와.'),
+      ),
+    );
+    expect(readFoe(document)).toEqual({
+      portrait: OTHER,
+      // 주인공의 말에는 그 인물의 대사만 담고, 다른 인물의 대사와 서술은 섞지 않습니다.
+      line: '내려와.',
+      cast: [
+        { name: '이시아', portrait: FACE, line: '순순히 얘기 좀 할까?' },
+        { name: '이든', portrait: OTHER, line: '내려와.' },
+      ],
+      generating: false,
+    });
+  });
+
+  it('턴이 말풍선 여럿으로 나뉘어도 한 턴으로 읽고, 같은 인물이 다시 말하면 하나로 묶어 마지막 자리로 옮겨요', () => {
+    add(userItem(12, '칼을 뽑는다'));
+    add(castItem(13, speaker(FACE, '이시아', '물러서.'), speaker(OTHER, '이든', '늦었어.')));
+    add(castItem(14, narrationBlock('급수탑 위의 남자가 일어섰다.'), speaker(THIRD, '로완', '둘 다 비켜.')));
+    add(castItem(15, speaker(FACE, '이시아', '지금이야!')));
+    const foe = readFoe(document);
+    expect(foe?.cast?.map((member) => member.name)).toEqual(['이든', '로완', '이시아']);
+    expect(foe?.portrait).toBe(FACE);
+    // 같은 인물의 말은 이어 담고, 끝에서부터 문장 단위로 줄입니다.
+    expect(foe?.line).toBe('물러서. 지금이야!');
+    expect(foe?.cast?.at(-1)?.line).toBe('물러서. 지금이야!');
+  });
+
+  it('인물은 주인공과 최근의 둘까지만 넘기고, 조연의 말은 더 짧게 줄여요', () => {
+    add(userItem(12, '둘러본다'));
+    add(
+      castItem(
+        13,
+        speaker('https://image.zeta-ai.io/profile/a.webp', '하나', '첫째.'),
+        speaker(THIRD, '로완', '이 성벽은 내일 아침이면 무너진다. 그 전에 모두 빠져나가야 한다. 알겠나?'),
+        speaker(FACE, '이시아', '알았어.'),
+        speaker(OTHER, '이든', '가자.'),
+      ),
+    );
+    const cast = readFoe(document)?.cast ?? [];
+    expect(cast.map((member) => member.name)).toEqual(['로완', '이시아', '이든']);
+    expect(cast[0]?.line).toBe('… 그 전에 모두 빠져나가야 한다. 알겠나?');
+  });
+
+  it('이름이 없으면 그림의 alt를 이름으로 쓰고, 그것도 없으면 이름은 null이에요', () => {
+    add(userItem(12, '부른다'));
+    add(
+      castItem(
+        13,
+        '<div><button type="button"><img alt="도윤" src="' + FACE + '"></button><div><p>응.</p></div></div>',
+        '<div><button type="button"><img alt="" src="' + OTHER + '"></button><div><p>왜.</p></div></div>',
+      ),
+    );
+    expect(readFoe(document)?.cast).toEqual([
+      { name: '도윤', portrait: FACE, line: '응.' },
+      { name: null, portrait: OTHER, line: '왜.' },
+    ]);
+  });
+
+  it('인물마다 나눌 수 없는 구조면 예전처럼 턴 전체를 읽고 인물 목록은 넘기지 않아요', () => {
+    add(userItem(12, '길을 열라고 한다'));
+    // 그림 둘이 한 줄에 모여 있고 대사는 그 아래 한곳에 있어, 어느 대사가 누구의 것인지 알 수 없습니다.
+    add(
+      '<div data-index="13" data-key="message-r13"><div><div>' + avatar(FACE) + avatar(OTHER) + '</div>' +
+        '<div><p>순순히 얘기 좀 할까?</p><p>내려와.</p></div></div></div>',
+    );
+    const foe = readFoe(document);
+    expect(foe).toEqual({ portrait: OTHER, line: '순순히 얘기 좀 할까? 내려와.', generating: false });
+    expect(foe).not.toHaveProperty('cast');
+  });
+});
+
 describe('장면 들고 있기', () => {
   it('설정이 없으면 처음 값으로 장면을 만들고, 이 방의 테마 키를 읽어요', async () => {
     const { watch, loaded } = setup();
@@ -128,7 +218,7 @@ describe('장면 들고 있기', () => {
     expect(watch.current()).toEqual({
       theme: 'default',
       full: 'always',
-      foe: { portrait: FACE, line: '글쎄. 네가 정해.' },
+      foe: { portrait: FACE, line: '글쎄. 네가 정해.', cast: solo('글쎄. 네가 정해.') },
       me: { portrait: 'f', attempt: '*넌지시 영화를 보러 가자고 한다.*' },
     });
   });
@@ -196,22 +286,22 @@ describe('장면 들고 있기', () => {
     setGenerating(true);
     add(replyItem(13, '문 너머는'));
     watch.observe();
-    expect(watch.current().foe).toEqual({ portrait: FACE, line: '글쎄. 네가 정해.' });
+    expect(watch.current().foe).toEqual({ portrait: FACE, line: '글쎄. 네가 정해.', cast: solo('글쎄. 네가 정해.') });
     document.querySelector('[data-index="13"]')!.remove();
     add(replyItem(13, '문 너머는 캄캄했다.', '거기 누구야.', OTHER));
     setGenerating(false);
     watch.observe();
-    expect(watch.current().foe).toEqual({ portrait: OTHER, line: '거기 누구야.' });
+    expect(watch.current().foe).toEqual({ portrait: OTHER, line: '거기 누구야.', cast: solo('거기 누구야.', OTHER) });
   });
 
-  it('굴림 화면이 우측이면 상대의 말과 내 시도를 넘기지 않아요', async () => {
+  it('굴림 화면이 우측이면 상대의 말과 내 시도를 넘기지 않고, 인물은 이름과 그림만 넘겨요', async () => {
     const { watch } = setup({ 'stage-full': 'off' });
     type('문을 연다');
     await watch.setRoom('room-1');
     expect(watch.current()).toEqual({
       theme: 'default',
       full: 'off',
-      foe: { portrait: FACE, line: null },
+      foe: { portrait: FACE, line: null, cast: [{ name: '캐릭터', portrait: FACE, line: null }] },
       me: { portrait: 'f', attempt: null },
     });
   });

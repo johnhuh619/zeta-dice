@@ -1,6 +1,6 @@
 import { encounterVars } from '../core/encounter-colors';
 import { plateCss } from './encounter-plate';
-import { CAPTION_ROOM, CARD_TOP, FULL_HEADROOM, HUD_HEIGHT, PAD, SAY_GAP, TABLE_ASPECT, WORD_ABOVE } from './stage-layout';
+import { CAPTION_ROOM, CARD_TOP, CUE_GAP, CUE_ROW, FULL_HEADROOM, HUD_HEIGHT, PAD, SAY_GAP, TABLE_ASPECT, WORD_ABOVE } from './stage-layout';
 
 /**
  * 전체 화면의 전환(사선 띠). 열릴 때 띠가 다 덮는 때(WIPE_COVER_MS)에 장면이 드러나고, WIPE_IN_MS에 띠가 다 빠져나갑니다.
@@ -20,6 +20,14 @@ export const WIPE_OUT_MS = 240;
 export const ENC_STAMP_AT_MS = WIPE_COVER_MS + 20;
 export const ENC_STAMP_MS = 450;
 export const ENC_GLOW_MS = 900;
+
+/**
+ * 인물이 여럿인 턴에서 조연의 줄이 위 필름 띠 안에 놓이는 때와 줄마다 늦추는 시간. 띠가 거의 다 들어온 뒤이고, 주인공의 말풍선(0.36초)보다 조금 앞섭니다.
+ * 인카운터에서 시작한 굴림이면 종류 명판이 비켜나기 시작할 때 놓여, 명판과 겹쳐 눈을 다투지 않게 합니다.
+ */
+export const CUE_AT_MS = WIPE_COVER_MS + 120;
+export const ENC_CUE_AT_MS = ENC_STAMP_AT_MS + 260;
+export const CUE_STEP_MS = 70;
 
 /**
  * 오른쪽 여백에 놓이는 주사위 판의 스타일입니다. 제타의 어두운 화면에 맞춥니다.
@@ -96,6 +104,20 @@ button:focus-visible { outline: 2px solid var(--violet); outline-offset: 2px; }
 /* 상대 그림은 은빛 테를 두릅니다. 판 위 주사위 밑의 빛 고리와 같은 색입니다. */
 .foe-m { box-shadow: 0 0 0 2px rgba(var(--foe-tint), 0.62), 0 0 20px rgba(var(--foe-tint), 0.16), 0 24px 48px -20px rgba(0, 0, 0, 0.9); }
 .root[data-grown="true"] .foe-m { transform: none; }
+/*
+ * 우측에서 인물이 여럿이면, 조연(주인공 앞에 말한 인물, 둘까지)의 얼굴을 상대 그림의 왼쪽 아래 가장자리에 작게 겹쳐 둡니다.
+ * 말한 순서대로 왼쪽부터이고, 가장자리에 반쯤 걸칩니다. 주사위의 주인은 큰 그림(주인공)이므로 은빛 테는 큰 그림에만 두르고, 얼굴에는 옅게 둘러 한 무리로 보이게 합니다.
+ */
+.cast-m {
+  position: absolute; left: calc(var(--gx) + 10px); top: calc(${CARD_TOP}px + var(--card) - var(--cf) * 0.55); display: flex;
+  --cf: clamp(26px, calc(var(--card) * 0.24), 44px); transform: translateY(-8px); transition: transform 360ms var(--ease);
+}
+.root[data-grown="true"] .cast-m { transform: none; }
+.cast-m .card {
+  position: relative; width: var(--cf); border-radius: 50%; margin-right: calc(var(--cf) * -0.22);
+  box-shadow: 0 0 0 2px #0e0e10, 0 0 0 3px rgba(var(--foe-tint), 0.42), 0 8px 16px -8px rgba(0, 0, 0, 0.9);
+}
+.cast-m .card img { object-position: 50% 22%; }
 
 /* 눈: 상대의 눈은 상대 그림 가까이, 내 눈은 판 아래 오른쪽(결과 글자)에 둡니다. 숫자는 주사위가 멈춘 뒤에 나옵니다. */
 .foe-num {
@@ -436,6 +458,44 @@ ${bandRules('.root[data-wipe="out"] .wipe i', WIPE_OUT_STAGGER, false)}
 }
 .me-say[data-flash="true"]::after { animation: me-glow 280ms ease-out both; }
 @keyframes me-glow { 0% { opacity: 0; } 28% { opacity: 1; } 100% { opacity: 0; } }
+
+/*
+ * 인물이 여럿인 턴(와이드). 마지막에 말한 인물(주인공)이 큰 상대 패널과 말풍선을 갖고, 주사위의 주인도 주인공입니다.
+ * 말풍선 맨 앞에는 이름표가 붙습니다. 그 앞에 말한 인물(조연, 최근의 둘까지)의 말은 위 필름 띠 안에 영화 자막처럼 한 줄씩 놓입니다.
+ * 한 줄은 작은 얼굴(상대 패널을 줄인 모양), 이름표, 짧은 말이고, 위에서 아래로 말한 순서입니다. 그 아래의 말풍선이 마지막 말이라
+ * 위에서 아래로 읽으면 대화가 이어집니다. 줄은 띠와 함께 바로 놓이고, 한 글자씩 써지는 것은 주인공의 말뿐입니다.
+ * 줄은 띠 안에만 있어서 판과 말풍선의 자리를 빼앗지 않습니다. 길면 한 줄에서 끊고 말줄임표를 붙입니다.
+ */
+.cues {
+  position: absolute; left: calc(var(--px) + var(--pw) + 16px); right: var(--px); top: 0; bottom: 0;
+  display: flex; flex-direction: column; justify-content: center; gap: ${CUE_GAP}px; font-style: normal;
+}
+.cue {
+  margin: 0; height: ${CUE_ROW}px; min-width: 0; display: flex; align-items: center; gap: 8px; white-space: nowrap;
+  font-size: clamp(13px, 0.98vw, 15.5px); line-height: 1.3; color: rgba(255, 255, 255, 0.84);
+  animation: cue-in 220ms var(--ease) both; animation-delay: calc(${CUE_AT_MS}ms + var(--i) * ${CUE_STEP_MS}ms);
+}
+.root[data-roll-enc] .cue { animation-delay: calc(${ENC_CUE_AT_MS}ms + var(--i) * ${CUE_STEP_MS}ms); }
+@keyframes cue-in { from { opacity: 0; translate: -10px 0; } }
+.cue .card {
+  position: relative; flex: none; width: 20px; height: ${CUE_ROW}px; aspect-ratio: auto; border-radius: 0; box-shadow: none;
+  background: rgba(var(--foe-tint), 0.62); clip-path: polygon(3px 0, 100% 0, calc(100% - 3px) 100%, 0 100%);
+}
+.cue .card img, .cue .card svg {
+  position: absolute; left: 1.5px; top: 1.5px; width: calc(100% - 3px); height: calc(100% - 3px); background: #16161a;
+  object-position: 50% 22%; clip-path: polygon(3px 0, 100% 0, calc(100% - 3px) 100%, 0 100%);
+}
+.cue .card svg { padding: 3px 1px 0; }
+.cue .said { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* 이름표: 편의 색(은빛)으로 굵게. 띠의 줄과 주인공의 말풍선에 같은 모양으로 붙습니다. */
+.who { flex: none; font-weight: 700; letter-spacing: -0.01em; color: rgb(var(--foe-tint)); }
+.foe-say .who {
+  display: inline-block; margin-right: 0.5em; padding: 0.05em 0.42em; font-size: 0.8em; vertical-align: 0.08em;
+  border-radius: 4px; background: rgba(var(--foe-tint), 0.14); box-shadow: inset 0 0 0 1px rgba(var(--foe-tint), 0.3);
+}
+/* 말한 인물이 없는 턴(서술만 있는 턴): 말풍선의 글을 기울여 서술로 보입니다. 패널은 사람 윤곽(세상)입니다. */
+.foe-say[data-kind="narration"] { background: rgba(24, 24, 28, 0.94); box-shadow: inset 0 0 0 1px rgba(var(--foe-tint), 0.18), 0 14px 30px -14px rgba(0, 0, 0, 0.85); }
+.foe-say[data-kind="narration"] p { font-style: italic; color: #dcdae6; }
 
 /*
  * 숫자 명판: 상대의 눈은 상대 패널 아래 가장자리에, 내 눈은 내 패널 위 가장자리에 반쯤 걸쳐 붙습니다.

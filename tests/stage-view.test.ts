@@ -19,6 +19,7 @@ import {
   TYPE_BEAT_MS,
   TYPE_MAX_MS,
   TYPE_START_MS,
+  castOf,
   fillSay,
   meTypeMs,
   resultText,
@@ -381,6 +382,100 @@ describe('전체 화면의 도입', () => {
     expect($('.root').dataset.vfx).toBe('fumble');
     view.setFull(false);
     expect($('.root').dataset.vfx).toBeUndefined();
+  });
+});
+
+
+describe('여러 인물', () => {
+  const A = 'https://example.test/sia.png';
+  const B = 'https://example.test/eden.png';
+  const C = 'https://example.test/rowan.png';
+  const CAST = [
+    { name: '이시아', portrait: A, line: '순순히 얘기 좀 할까?' },
+    { name: '로완', portrait: C, line: '둘 다 비켜.' },
+    { name: '이든', portrait: B, line: '내려와.' },
+  ];
+  const withCast = (cast: unknown, line: string | null = '내려와.', portrait: string | null = B) => ({
+    ...STATE,
+    scene: { ...DEFAULT_SCENE, foe: { portrait, line, cast } as never, me: { portrait: 'f' as const, attempt: '문을 연다' } },
+  });
+
+  it('주인공의 말풍선 앞에 이름표를 붙이고, 조연의 말은 위 필름 띠에 말한 순서대로 한 줄씩 놓아요', () => {
+    const { view, $ } = makeView();
+    view.render(withCast(CAST));
+    view.setFull(true);
+    const rows = Array.from($('.cues').querySelectorAll('.cue'));
+    expect(rows.map((row) => row.querySelector('.who')?.textContent)).toEqual(['이시아', '로완']);
+    expect(rows.map((row) => row.querySelector('.said')?.textContent)).toEqual(['순순히 얘기 좀 할까?', '둘 다 비켜.']);
+    expect(rows[0]!.querySelector('img')?.getAttribute('src')).toBe(A);
+    expect($('.foe-say .who').textContent).toBe('이든');
+    // 이름표는 써지지 않습니다. 한 글자씩 써지는 것은 주인공의 말뿐입니다.
+    const letters = Array.from($('.foe-say').querySelectorAll('.ch')).map((ch) => ch.textContent).join('');
+    expect(letters).toBe('내려와.');
+    expect($('.foe-say .who .ch')).toBeNull();
+    vi.useFakeTimers();
+    try {
+      view.intro();
+      vi.advanceTimersByTime(SAY_OPEN_MS);
+      expect($('.sr').textContent).toBe('상대의 말. 이시아: 순순히 얘기 좀 할까? 로완: 둘 다 비켜. 이든: 내려와.');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('인물이 하나면 예전과 같아요(이름표와 띠의 줄이 없음)', () => {
+    const { view, $ } = makeView();
+    view.render(withCast([CAST[2]]));
+    view.setFull(true);
+    expect($('.cues').childElementCount).toBe(0);
+    expect($('.foe-say .who')).toBeNull();
+    expect($('.foe-say p').textContent).toBe('내려와.');
+  });
+
+  it('서술만 있는 턴이면 말풍선의 글을 서술로 보이고, 인물 목록이 없으면(예전 프레임) 예전처럼 그려요', () => {
+    const { view, $ } = makeView();
+    view.render(withCast([], '문 너머는 캄캄했다.', null));
+    view.setFull(true);
+    expect($('.foe-say').dataset.kind).toBe('narration');
+    expect($('.foe-say p').textContent).toBe('문 너머는 캄캄했다.');
+    view.setFull(false);
+    view.render(withCast(undefined));
+    view.setFull(true);
+    expect($('.foe-say').dataset.kind).toBeUndefined();
+    expect($('.cues').childElementCount).toBe(0);
+    expect($('.foe-say p').textContent).toBe('내려와.');
+  });
+
+  it('창이 낮아 필름 띠가 얇으면 조연의 줄은 가장 최근의 하나만 놓아요', () => {
+    const fake = fakeLib();
+    const layout = layoutFor({ width: 1100, height: 500 }, 700)!;
+    const view = new MarginStageView(document, fake.lib, layout, { press() {}, toggleBet() {}, toggleSound() {}, rolled() {}, dismissEncounter() {}, dismiss() {} }, (file) => file);
+    const shadow = view.host.shadowRoot as ShadowRoot;
+    view.render(withCast(CAST));
+    view.setFull(true);
+    expect(Array.from(shadow.querySelectorAll('.cue .who')).map((who) => who.textContent)).toEqual(['로완']);
+    view.remove();
+  });
+
+  it('우측에서는 조연의 얼굴을 상대 그림 곁에 작게 겹쳐 둬요', () => {
+    const { view, $ } = makeView();
+    view.render(withCast(CAST.map((member) => ({ ...member, line: null })), null));
+    const faces = Array.from($('.cast-m').querySelectorAll<HTMLElement>('.card'));
+    expect(faces.map((face) => face.title)).toEqual(['이시아', '로완']);
+    expect(faces[1]!.querySelector('img')?.getAttribute('src')).toBe(C);
+    view.render(withCast([CAST[2]], null));
+    expect($('.cast-m').childElementCount).toBe(0);
+  });
+
+  it('잘못된 인물 목록은 걸러 내고, 그림 주소는 http(s)와 그림 data 주소만 받아요', () => {
+    const picked = castOf({
+      portrait: null,
+      line: 'x',
+      cast: [null, { name: 'ㄱ'.repeat(40), portrait: 'javascript:alert(1)', line: 7 }, { name: '이든', portrait: B, line: '내려와.' }] as never,
+    });
+    expect(picked.others).toEqual([{ name: 'ㄱ'.repeat(24) + '…', portrait: null, line: null }]);
+    expect(picked.lead).toEqual({ name: '이든', portrait: B, line: '내려와.' });
+    expect(castOf({ portrait: null, line: 'x', cast: 'nope' as never })).toEqual({ lead: null, others: [], narrated: false });
   });
 });
 

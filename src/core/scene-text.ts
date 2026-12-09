@@ -9,6 +9,8 @@ import { stripVerdicts } from './verdict';
 
 /** 상대의 말에 담는 글자 수. 잘랐을 때 앞에 붙는 말줄임표는 세지 않습니다. */
 export const FOE_LINE_CHARS = 64;
+/** 인물이 여럿일 때 주인공이 아닌 인물(조연)의 말에 담는 글자 수. 위 필름 띠에 한 줄로 놓입니다. */
+export const CAST_LINE_CHARS = 36;
 /** 내 시도에 담는 글자 수. 말풍선은 세 줄까지만 보이므로 그보다 조금 넉넉하게 둡니다. */
 export const ATTEMPT_CHARS = 120;
 

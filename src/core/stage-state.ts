@@ -30,6 +30,16 @@ export type ThemeId = (typeof THEME_IDS)[number];
  */
 export type FullMode = 'big' | 'always' | 'off';
 
+/** 마지막 캐릭터 턴에서 말한 인물 하나. 이름과 그림 주소, 그 인물이 한 말의 끝부분입니다. 모르는 것은 null입니다. */
+export interface CastMember {
+  name: string | null;
+  portrait: string | null;
+  line: string | null;
+}
+
+/** 장면에 넘기는 인물의 수. 주인공(마지막에 말한 인물)과, 그 앞에 말한 인물 가운데 가장 최근의 둘입니다. */
+export const CAST_MAX = 3;
+
 /**
  * 여백의 장면에 필요한 것. 프레임이 채팅 화면과 설정에서 읽어 넘깁니다.
  * 글은 익스텐션 안에서만 오가고 바깥으로 나가지 않습니다.
@@ -37,8 +47,13 @@ export type FullMode = 'big' | 'always' | 'off';
 export interface StageScene {
   theme: ThemeId;
   full: FullMode;
-  /** 상대: 직전 캐릭터의 프로필 그림 주소와 마지막 답변의 끝부분(문장 단위, 64자 안쪽). 모르면 null입니다. */
-  foe: { portrait: string | null; line: string | null };
+  /**
+   * 상대: 직전 캐릭터 턴의 주인공(마지막에 말한 인물)의 프로필 그림 주소와 그 인물이 한 말의 끝부분(문장 단위, 64자 안쪽). 모르면 null입니다.
+   * 말한 인물이 없는 턴(서술만 있는 턴)이면 그림은 null이고 말은 서술의 끝부분입니다.
+   * cast는 그 턴에서 말한 인물들을 말한 순서대로(같은 인물은 마지막에 말한 자리 하나로 묶음) 적은 것이고, 마지막이 주인공입니다.
+   * 서술만 있는 턴이면 빈 배열입니다. 화면을 인물마다 나눠 읽지 못했으면 없습니다(예전 판과 같이 portrait와 line만 씁니다).
+   */
+  foe: { portrait: string | null; line: string | null; cast?: CastMember[] };
   /** 나: 기본 그림(f 여자, m 남자)과 입력창에 써 둔 시도. 시도가 없으면 null입니다. */
   me: { portrait: 'f' | 'm'; attempt: string | null };
 }

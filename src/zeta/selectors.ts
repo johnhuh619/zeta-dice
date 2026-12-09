@@ -138,15 +138,78 @@ export function messageParagraphs(item: Element): { text: string; narration: boo
     const text = messageText(item);
     return text ? [{ text, narration: false }] : [];
   }
-  return paragraphs
-    .map((p) => ({
-      text: (p.textContent ?? '').trim(),
-      narration: textNodes(p).every((node) => {
-        const italic = node.parentElement?.closest('em, i');
-        return italic !== null && italic !== undefined && p.contains(italic);
-      }),
-    }))
-    .filter((paragraph) => paragraph.text !== '');
+  return paragraphs.map(readParagraph).filter((paragraph) => paragraph.text !== '');
+}
+
+/** 문단 하나의 글과, 그 문단이 서술(글이 모두 기울임 안)인지 */
+export function readParagraph(p: Element): { text: string; narration: boolean } {
+  return {
+    text: (p.textContent ?? '').trim(),
+    narration: textNodes(p).every((node) => {
+      const italic = node.parentElement?.closest('em, i');
+      return italic !== null && italic !== undefined && p.contains(italic);
+    }),
+  };
+}
+
+/** 인물 하나가 말한 덩어리. 프로필 그림과, 그 그림과 이름, 대사를 함께 감싼 가장 작은 요소입니다. */
+export interface SpeakerBlock {
+  avatar: HTMLImageElement;
+  block: Element;
+  /** 그림 옆의 이름. 문단 밖에 있는 첫 글이고, 없으면 그림의 alt입니다. 둘 다 없으면 null입니다. */
+  name: string | null;
+  /** 이 인물의 문단. 문단 요소가 없는 덩어리는 이름을 뺀 글 전체를 대사 한 문단으로 봅니다. */
+  paragraphs: { text: string; narration: boolean }[];
+}
+
+/** 이름으로 받는 글의 길이. 이보다 길면 이름이 아니라 글로 보고 버립니다. */
+const NAME_MAX = 24;
+
+/**
+ * 말풍선 하나를 인물 단위로 나눕니다. 인물이 여럿인 말풍선은 인물마다 프로필 그림 버튼, 이름, 대사 문단이 한 덩어리로 이어진다고 봅니다
+ * (tests/scene-watch.test.ts의 모양. 실제 제타의 여러 인물 말풍선은 아직 보지 못했습니다).
+ * 그림 버튼에서 위로 올라가며 문단을 처음 품는 요소를 그 인물의 덩어리로 잡습니다. 그 요소가 다른 인물의 그림까지 품으면
+ * 인물마다 나눌 수 없는 구조이므로 null을 돌려줍니다. 부른 쪽은 그때 턴 전체를 한 덩어리로 읽던 예전 방법으로 돌아갑니다.
+ * 덩어리 밖의 문단(서술 블록)은 여기에 담지 않습니다.
+ */
+export function speakerBlocks(item: Element): SpeakerBlock[] | null {
+  const avatars = [...item.querySelectorAll<HTMLImageElement>(ZETA.avatarImage)];
+  const withParagraphs = item.querySelector('p') !== null;
+  const out: SpeakerBlock[] = [];
+  for (const avatar of avatars) {
+    const button = avatar.closest('button') ?? avatar;
+    let found: Element | null = null;
+    for (let at = button.parentElement; at && item.contains(at); at = at.parentElement) {
+      if (at.querySelectorAll(ZETA.avatarImage).length > 1) break;
+      const holds = withParagraphs ? at.querySelector('p') !== null : textNodes(at).some((node) => !button.contains(node));
+      if (holds) {
+        found = at;
+        break;
+      }
+      if (at === item) break;
+    }
+    if (!found) return null;
+    out.push({ avatar, block: found, ...speakerText(found, button, avatar) });
+  }
+  return out;
+}
+
+function speakerText(block: Element, button: Element, avatar: HTMLImageElement): Pick<SpeakerBlock, 'name' | 'paragraphs'> {
+  const loose = textNodes(block).filter((node) => !button.contains(node) && !node.parentElement?.closest('p'));
+  const hasParagraphs = block.querySelector('p') !== null;
+  // 문단이 없는 덩어리에서 글이 하나뿐이면 그것은 이름이 아니라 대사입니다.
+  const label = hasParagraphs || loose.length > 1 ? (loose[0]?.nodeValue ?? '').trim() : '';
+  const alt = (avatar.getAttribute('alt') ?? '').trim();
+  const name = label && Array.from(label).length <= NAME_MAX ? label : alt && Array.from(alt).length <= NAME_MAX ? alt : null;
+  const paragraphs = [...block.querySelectorAll('p')].map(readParagraph).filter((paragraph) => paragraph.text !== '');
+  if (hasParagraphs) return { name, paragraphs };
+  // 문단 요소가 없으면 이름으로 잡은 글을 빼고 나머지를 대사로 봅니다.
+  const text = loose
+    .slice(label && name === label ? 1 : 0)
+    .map((node) => (node.nodeValue ?? '').trim())
+    .filter(Boolean)
+    .join('\n');
+  return { name, paragraphs: text ? [{ text, narration: false }] : [] };
 }
 
 /** 전체 화면의 상대 그림을 받을 너비. 화면에는 170px 안팎으로 그리므로 고해상도 화면에서도 흐리지 않게 넉넉히 받습니다. */

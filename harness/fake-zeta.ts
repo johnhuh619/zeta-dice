@@ -7,13 +7,44 @@
  * input 이벤트가 와야 값을 받아들이고, 프로그램이 value만 바꾸면 다음 다시 그리기 때 앱의 값으로 되돌립니다.
  * "입력 인식" 설정으로 앱이 어떤 입력까지 받아들일지 바꿀 수 있습니다.
  *   all: 모든 input 이벤트 / trusted: 브라우저가 낸 입력만 / keys: 키 입력(한 글자씩)과 붙여넣기만
+ *
+ * 캐릭터의 답변은 인물이 여럿일 수 있습니다. 인물마다 프로필 그림 버튼, 이름, 대사 문단을 한 덩어리로 그립니다
+ * (tests/scene-watch.test.ts의 가정과 같은 모양. 실제 제타의 여러 인물 말풍선은 아직 보지 못했습니다).
+ * "다음 답변" 설정이나 window.__harnessTurn으로 다음 답변의 인물(한 명, 두 명, 세 명, 서술만)을 고릅니다.
  */
 
 type InputMode = 'all' | 'trusted' | 'keys';
 
 interface UserMessage { role: 'user'; key: string; index: number; text: string }
-interface AiMessage { role: 'ai'; key: string; index: number; narration: string; speech: string[] }
+/** 답변에서 말하는 인물 하나. color는 가짜 프로필 그림의 바탕색입니다. */
+interface Speaker { name: string; color?: string; speech: string[] }
+/** speech는 인물 하나(이름 "캐릭터")의 대사입니다. cast가 있으면 speech 대신 인물마다 그립니다. */
+interface AiMessage { role: 'ai'; key: string; index: number; narration: string; speech: string[]; cast?: Speaker[] }
 type Message = UserMessage | AiMessage;
+/** 다음 답변의 모양. cast가 빈 배열이면 서술만 있는 답변입니다. */
+interface Turn { narration?: string; cast?: Speaker[] }
+
+/** "다음 답변" 설정의 보기 */
+const TURNS: Record<string, Turn | null> = {
+  one: null,
+  two: {
+    narration: '옥상 문이 열리고 바람이 들이친다.',
+    cast: [
+      { name: '이시아', color: '#5b8bd6', speech: ['*난간에 기대며*', '순순히 얘기 좀 할까? 시간 없거든.'] },
+      { name: '이든', color: '#d65b6e', speech: ['내려와. 거기서 버티면 다쳐.'] },
+    ],
+  },
+  three: {
+    narration: '급수탑 위의 남자가 천천히 일어섰다.',
+    cast: [
+      { name: '이시아', color: '#5b8bd6', speech: ['순순히 얘기 좀 할까?'] },
+      { name: '로완', color: '#7fb36a', speech: ['둘 다 비켜. 이건 내 일이야.'] },
+      { name: '이든', color: '#d65b6e', speech: ['*칼끝을 낮추며*', '마지막으로 묻는다. 길을 열 거야, 말 거야?'] },
+    ],
+  },
+  narration: { narration: '문 너머는 캄캄했다. 어디선가 물방울 떨어지는 소리만 일정하게 울렸다.', cast: [] },
+};
+let nextTurn = 'one';
 
 const state = {
   appValue: '',
@@ -32,9 +63,17 @@ const state = {
   ] as Message[],
 };
 
-const AVATAR = (fill: string) =>
+/** 가짜 프로필 그림. 색이 다른 바탕에 머리와 어깨, 이름의 첫 글자를 그려 인물을 가려 볼 수 있게 합니다. */
+const AVATAR = (fill: string, letter = '') =>
   'data:image/svg+xml,' +
-  encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><circle cx="16" cy="16" r="16" fill="${fill}"/></svg>`);
+  encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><circle cx="16" cy="16" r="16" fill="${fill}"/>` +
+      (letter
+        ? `<circle cx="16" cy="11" r="5.2" fill="rgba(255,255,255,0.82)"/><path d="M6.5 29c1-6 4.6-9.4 9.5-9.4s8.5 3.4 9.5 9.4z" fill="rgba(255,255,255,0.82)"/>` +
+          `<text x="16" y="28" font-size="7" font-weight="700" text-anchor="middle" fill="${fill}" font-family="sans-serif">${escapeHtml(letter)}</text>`
+        : '') +
+      '</svg>',
+  );
 
 const ICON = {
   webtoon: '<svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="3" width="14" height="14" rx="3"/><path d="M3 9h14M9 9v8"/></svg>',
@@ -70,14 +109,18 @@ function buildItem(m: Message): HTMLElement {
       `<button type="button" class="avatar"><img width="32" height="32" alt="유저" src="${AVATAR('#6b5bd6')}"></button>` +
       `</div></div>`;
   } else {
+    const cast: Speaker[] = m.cast ?? (m.speech.length ? [{ name: '캐릭터', color: '#d68a5b', speech: m.speech }] : []);
     item.innerHTML =
       `<div class="msg"><div class="row row-narration"><div class="narration">` +
       `<div class="chat chat-narration">${paragraphs(`*${m.narration}*`, 'em-narration')}</div></div></div>` +
-      (m.speech.length
-        ? `<div class="row row-ai"><button type="button" class="avatar"><img width="32" height="32" alt="캐릭터" src="${AVATAR('#d68a5b')}"></button>` +
-          `<div class="col"><span class="nick">캐릭터</span><div class="bubble bubble-ai"><div class="chat">` +
-          `${m.speech.map((s) => paragraphs(s, 'em-user')).join(' ')}</div></div></div></div>`
-        : '') +
+      cast
+        .map(
+          (who) =>
+            `<div class="row row-ai"><button type="button" class="avatar"><img width="32" height="32" alt="${escapeHtml(who.name)}" src="${AVATAR(who.color ?? '#d68a5b', m.cast ? Array.from(who.name)[0] : '')}"></button>` +
+            `<div class="col"><span class="nick">${escapeHtml(who.name)}</span><div class="bubble bubble-ai"><div class="chat">` +
+            `${who.speech.map((s) => paragraphs(s, 'em-user')).join(' ')}</div></div></div></div>`,
+        )
+        .join('') +
       `</div>`;
   }
   return item;
@@ -121,7 +164,12 @@ function send(): void {
     const item = appendMessage(reply);
     setTimeout(() => {
       // 화면을 찍는 스크립트가 긴 대사를 넣어 볼 수 있게 window.__harnessReply로 답을 바꿀 수 있습니다.
-      reply.speech = [(window as unknown as { __harnessReply?: string }).__harnessReply ?? '...그래, 알았어.'];
+      // window.__harnessTurn이나 "다음 답변" 설정으로 인물이 여럿인 답변, 서술만 있는 답변을 만듭니다.
+      const hooks = window as unknown as { __harnessReply?: string; __harnessTurn?: Turn };
+      const turn = hooks.__harnessTurn ?? TURNS[nextTurn] ?? null;
+      if (turn?.narration) reply.narration = turn.narration;
+      if (turn?.cast) reply.cast = turn.cast;
+      else reply.speech = [hooks.__harnessReply ?? '...그래, 알았어.'];
       const fresh = buildItem(reply);
       item.replaceWith(fresh);
       state.generating = false;
@@ -224,6 +272,7 @@ function buildTools(): HTMLElement {
     `<label>입력 인식 <select data-tool="mode"><option value="all">모든 input 이벤트</option><option value="trusted">브라우저 입력만</option><option value="keys">키 입력만</option></select></label>` +
     `<label>너비 <select data-tool="width"><option value="720">720px</option><option value="480">480px</option><option value="360">360px</option></select></label>` +
     `<label>방 <select data-tool="room"><option value="harness-room-a">방 A</option><option value="harness-room-b">방 B</option></select></label>` +
+    `<label>다음 답변 <select data-tool="turn"><option value="one">한 명</option><option value="two">두 명</option><option value="three">세 명</option><option value="narration">서술만</option></select></label>` +
     `<button type="button" data-tool="reset">저장 지우기</button>` +
     `<span class="readout">앱이 받은 입력: <output id="app-value"></output></span>` +
     `<span class="readout">저장된 운: <output id="stored-luck"></output></span>`;
@@ -251,6 +300,7 @@ function buildTools(): HTMLElement {
     if (select.dataset.tool === 'mode') state.inputMode = select.value as InputMode;
     if (select.dataset.tool === 'width') document.documentElement.style.setProperty('--frame-width', `${select.value}px`);
     if (select.dataset.tool === 'room') harnessChrome().setRoom(select.value);
+    if (select.dataset.tool === 'turn') nextTurn = select.value;
   });
   return tools;
 }
@@ -306,4 +356,6 @@ mount();
   setInputMode: (mode: InputMode) => (state.inputMode = mode),
   redrawComposer,
   recreateBubbles,
+  /** 다음 답변의 모양을 고릅니다(one, two, three, narration). */
+  setNextTurn: (name: string) => (nextTurn = name in TURNS ? name : 'one'),
 };

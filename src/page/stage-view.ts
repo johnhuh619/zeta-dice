@@ -1,7 +1,7 @@
 import { answerById } from '../core/dice';
 import { MAX_LUCK } from '../core/dice-table';
 import { ENCOUNTER_COPY, type EncounterKind } from '../core/encounter';
-import type { CanRoll, DieSide, JourneyDot, StageRoll, StageScene, StageState, ThemeId } from '../core/stage-state';
+import { CAST_MAX, type CanRoll, type CastMember, type DieSide, type JourneyDot, type StageRoll, type StageScene, type StageState, type ThemeId } from '../core/stage-state';
 import { stripVerdicts } from '../core/verdict';
 import { closeIcon, luckPip } from '../frame/icons';
 import { createShadowHost } from '../frame/shadow';
@@ -9,7 +9,7 @@ import type { DiceSound, TableMark, TableRoll, TableStage } from '../stage3d/mai
 import type { StageView } from './stage-controller';
 import { fillPlate } from './encounter-plate';
 import { curseIcon, journeyDot, soundIcon } from './stage-icons';
-import { FULL_HEADROOM, PAD, fullLayoutFor, type StageLayout } from './stage-layout';
+import { FULL_HEADROOM, PAD, cueRoom, fullLayoutFor, type StageLayout } from './stage-layout';
 import type { StageLib } from './stage-loader';
 import { ENC_GLOW_MS, ENC_STAMP_AT_MS, ENC_STAMP_MS, STAGE_CSS, WIPE_BANDS, WIPE_IN_MS, WIPE_OUT_MS } from './stage-styles';
 import { lookOf, mePortraitFile } from './stage-themes';
@@ -151,6 +151,14 @@ export class MarginStageView implements StageView {
   private readonly meCard: HTMLElement;
   private readonly foeSay: HTMLElement;
   private readonly meSay: HTMLElement;
+  /** 위 필름 띠 안의 조연 줄들과, 우측에서 상대 그림 곁에 겹쳐 놓는 조연의 얼굴들 */
+  private readonly cues: HTMLElement;
+  private readonly castFaces: HTMLElement;
+  /** 지금 위 필름 띠에 놓을 수 있는 조연 줄의 수. 창 높이로 정합니다. */
+  private cueRoom = 2;
+  private castKey = '';
+  /** 화면 낭독기에 줄 상대의 말. 인물이 여럿이면 이름을 붙여 말한 순서대로 잇습니다. */
+  private foeSpoken = '';
   private readonly hintLine: HTMLElement;
   private readonly coachLine: HTMLElement;
   private readonly encounterChip: HTMLElement;
@@ -214,9 +222,9 @@ export class MarginStageView implements StageView {
     this.root.className = 'root';
     this.root.innerHTML =
       '<div class="backdrop tall" aria-hidden="true"></div>' +
-      '<div class="scene-m" aria-hidden="true">' + card('foe-m', '') + '<p class="foe-num m" hidden></p></div>' +
+      '<div class="scene-m" aria-hidden="true">' + card('foe-m', '') + '<div class="cast-m"></div><p class="foe-num m" hidden></p></div>' +
       '<div class="full" aria-hidden="true"><div class="backdrop wide"></div><div class="light"></div>' + FRAME +
-      '<i class="bar top"></i><i class="bar bottom"></i>' +
+      '<i class="bar top"><span class="cues"></span></i><i class="bar bottom"></i>' +
       panel('foe') + '<div class="say foe-say" hidden><p></p></div>' +
       panel('me') + '<div class="say me-say" hidden><p></p></div>' +
       '<p class="enc-stamp"></p><div class="vfx"></div><p class="foe-num f" hidden></p></div>' +
@@ -251,6 +259,8 @@ export class MarginStageView implements StageView {
     this.meCard = find('.me-f');
     this.foeSay = find('.foe-say');
     this.meSay = find('.me-say');
+    this.cues = find('.cues');
+    this.castFaces = find('.cast-m');
     this.hintLine = find('.hint');
     this.coachLine = find('.coach');
     this.encounterChip = find('.enc');
@@ -426,7 +436,7 @@ export class MarginStageView implements StageView {
       // 상대의 말풍선이 열리고 말이 한 글자씩 써집니다. 화면 낭독기에는 다 쓴 말을 한 번에 줍니다.
       later(sayOpen, () => {
         this.foeSay.dataset.stage = 'open';
-        this.live.textContent = '상대의 말: ' + (this.foeSay.textContent ?? '').trim();
+        this.live.textContent = this.foeSpoken;
       });
       const total = typeMs(chars.length, enc ? ENC_TYPE_MAX_MS : TYPE_MAX_MS);
       typeOut(chars, sayOpen + TYPE_START_MS, total);
@@ -580,18 +590,47 @@ export class MarginStageView implements StageView {
       this.mePortrait = me;
       setPortrait(this.meCard, me);
     }
+    // 우측에서는 조연의 얼굴을 상대 그림의 왼쪽 아래에 작게 겹쳐 둡니다. 말한 순서대로 왼쪽부터입니다.
+    const { others } = castOf(scene.foe);
+    const key = JSON.stringify(others.map((member) => [member.name, member.portrait]));
+    if (key !== this.castKey) {
+      this.castKey = key;
+      this.castFaces.replaceChildren(
+        ...others.map((member) => {
+          const face = castFace(this.doc, member);
+          face.title = member.name ?? '';
+          return face;
+        }),
+      );
+    }
   }
 
   /**
    * 전체 화면의 두 말풍선을 채웁니다. 글이 없으면 말풍선을 두지 않습니다.
    * 두 말 모두 도입에서 한 글자씩 써집니다. 다 쓴 글로 말풍선의 크기와 줄바꿈을 먼저 잡아 두고 말풍선과 글자만 감춰 둡니다.
+   *
+   * 인물이 여럿이면 말풍선의 말은 주인공의 것이고 맨 앞에 이름표가 붙습니다(이름표는 써지지 않고 말풍선과 함께 보입니다).
+   * 조연의 말은 위 필름 띠 안에 한 줄씩 놓입니다(cues). 서술만 있는 턴이면 말풍선의 글을 기울여 서술로 보입니다.
    */
   private fillSays(scene: StageScene | null): void {
     const foeLine = this.foeSay.firstElementChild as HTMLElement;
-    this.foeSay.hidden = !fillSay(foeLine, scene?.foe.line ?? '');
+    const line = scene?.foe.line ?? '';
+    this.foeSay.hidden = !fillSay(foeLine, line);
     this.typing = this.foeSay.hidden ? [] : splitChars(foeLine);
     if (this.typing.length > 0) this.foeSay.dataset.stage = 'wait';
     else delete this.foeSay.dataset.stage;
+    const { lead, others, narrated } = castOf(scene?.foe);
+    const cues = this.foeSay.hidden ? [] : others.slice(-this.cueRoom);
+    if (narrated) this.foeSay.dataset.kind = 'narration';
+    else delete this.foeSay.dataset.kind;
+    const said = (foeLine.textContent ?? '').trim();
+    const named = (name: string | null | undefined, text: string) => (name ? name + ': ' : '') + text;
+    this.foeSpoken =
+      cues.length > 0
+        ? '상대의 말. ' + [...cues.map((member) => named(member.name, member.line ?? '')), named(lead?.name, said)].join(' ')
+        : '상대의 말: ' + said;
+    if (cues.length > 0 && lead?.name) foeLine.prepend(nameTag(this.doc, lead.name));
+    this.cues.replaceChildren(...cues.map((member, i) => cueRow(this.doc, member, i)));
     delete this.meSay.dataset.flash;
     // 시도에 이미 지문이 붙어 있으면 걷어 내고 유저가 쓴 글만 보여 줍니다.
     const meLine = this.meSay.firstElementChild as HTMLElement;
@@ -700,6 +739,7 @@ export class MarginStageView implements StageView {
     style.setProperty('--fm', full.frame + 'px');
     style.setProperty('--word-fs', full.word + 'px');
     style.setProperty('--fx0', full.table.left + 'px');
+    this.cueRoom = cueRoom(full.bar);
     style.setProperty('--fy0', full.table.top + 'px');
     style.setProperty('--fw', full.table.width + 'px');
     style.setProperty('--fh', full.table.height + 'px');
@@ -854,6 +894,58 @@ export function safePortrait(url: string | null | undefined): string | null {
   } catch {
     return null;
   }
+}
+
+/** 이름표와 조연의 말에 받는 글자 수. 프레임이 이미 줄여 보내지만, 예전 판이나 잘못된 값에 화면이 밀리지 않게 한 번 더 자릅니다. */
+const NAME_CHARS = 24;
+const CUE_CHARS = 80;
+const clip = (value: unknown, max: number): string | null => {
+  if (typeof value !== 'string' || value.trim() === '') return null;
+  const letters = Array.from(value.trim());
+  return letters.length > max ? letters.slice(0, max).join('') + '…' : letters.join('');
+};
+
+/**
+ * 장면의 인물 목록을 판에서 쓸 모양으로 고릅니다. 마지막이 주인공(lead)이고, 그 앞이 조연(others, 말한 순서)입니다.
+ * 인물 목록이 없으면(예전 프레임, 인물마다 나눠 읽지 못한 턴) 주인공도 조연도 없어 예전처럼 그립니다.
+ * narrated는 말한 인물이 없는 턴(서술만 있는 턴)이라 말풍선의 글이 서술이라는 뜻입니다.
+ */
+export function castOf(foe: StageScene['foe'] | undefined): { lead: CastMember | null; others: CastMember[]; narrated: boolean } {
+  if (!foe || !Array.isArray(foe.cast)) return { lead: null, others: [], narrated: false };
+  const list = foe.cast
+    .filter((member): member is CastMember => typeof member === 'object' && member !== null)
+    .slice(-CAST_MAX)
+    .map((member) => ({ name: clip(member.name, NAME_CHARS), portrait: safePortrait(member.portrait), line: clip(member.line, CUE_CHARS) }));
+  return { lead: list[list.length - 1] ?? null, others: list.slice(0, -1), narrated: list.length === 0 && Boolean(foe.line) };
+}
+
+/** 이름표. 인물이 여럿일 때 누가 한 말인지 알려 줍니다. 글은 textContent로 넣습니다. */
+function nameTag(doc: Document, name: string): HTMLElement {
+  const tag = doc.createElement('b');
+  tag.className = 'who';
+  tag.textContent = name;
+  return tag;
+}
+
+/** 조연의 작은 얼굴. 그림이 없거나 읽지 못하면 사람 윤곽입니다. */
+function castFace(doc: Document, member: CastMember): HTMLElement {
+  const holder = doc.createElement('div');
+  holder.innerHTML = card('face', '');
+  const face = holder.firstElementChild as HTMLElement;
+  setPortrait(face, member.portrait);
+  return face;
+}
+
+/** 위 필름 띠 안의 조연 한 줄: 작은 얼굴, 이름표, 짧은 말. i는 위에서부터의 차례로, 놓이는 때를 조금씩 늦춥니다. */
+function cueRow(doc: Document, member: CastMember, i: number): HTMLElement {
+  const row = doc.createElement('p');
+  row.className = 'cue';
+  row.style.setProperty('--i', String(i));
+  const said = doc.createElement('span');
+  said.className = 'said';
+  said.textContent = member.line ?? '';
+  row.append(castFace(doc, member), ...(member.name ? [nameTag(doc, member.name)] : []), said);
+  return row;
 }
 
 /**

@@ -418,6 +418,53 @@ try {
   await wide.emulateMedia({ reducedMotion: 'no-preference' });
   await sendNow();
 
+  // ── 여러 인물: 마지막에 말한 인물(주인공)이 큰 패널과 말풍선을 갖고, 조연의 말은 위 필름 띠에 한 줄씩 놓입니다 ──
+  const chatFrame = () => wide.frames().find((f) => f.url().startsWith('https://frame.pingpong.ai/'));
+  /** 가짜 제타의 다음 답변 모양을 고르고 메시지를 보내, 그 답변이 화면에 올 때까지 기다립니다. */
+  const castTurn = async (name) => {
+    await wide.waitForTimeout(1500);
+    await chatFrame().evaluate((n) => window.__harness.setNextTurn(n), name);
+    await wideText.fill('*주위를 둘러본다*');
+    await wide.waitForTimeout(300);
+    await sendNow();
+    await wide.waitForTimeout(1600);
+  };
+  /** 전체 화면으로 한 번 굴리고, 상대의 말풍선이 열린 뒤 보이는 것을 읽고, 결과를 닫고 보냅니다. */
+  const castRoll = async () => {
+    await wideText.fill('*칼끝을 마주 겨눈다*');
+    await wide.waitForTimeout(400);
+    await pad.dispatchEvent('pointerdown', { button: 0 });
+    await stage.locator('.foe-say[data-stage="open"]').waitFor({ state: 'attached', timeout: 3000 }).catch(() => {});
+    const seen = await stage.locator('.root').evaluate((root) => ({
+      cues: [...root.querySelectorAll('.cues .cue')].map((row) => [row.querySelector('.who')?.textContent, row.querySelector('.said')?.textContent]),
+      lead: root.querySelector('.foe-say .who')?.textContent ?? null,
+      kind: root.querySelector('.foe-say').dataset.kind ?? null,
+      letters: [...root.querySelectorAll('.foe-say .ch')].map((ch) => ch.textContent).join(''),
+      portrait: root.querySelector('.foe-f img')?.getAttribute('alt') ?? '',
+      empty: root.querySelector('.foe-f').dataset.empty,
+      live: root.querySelector('.sr').textContent,
+    }));
+    await stripDone();
+    await wide.waitForTimeout(480);
+    await pad.dispatchEvent('pointerdown', { button: 0 });
+    await waitFull(false, 1000);
+    await sendNow();
+    return seen;
+  };
+  await castTurn('three');
+  const three = await castRoll();
+  check(
+    JSON.stringify(three.cues) === JSON.stringify([['이시아', '순순히 얘기 좀 할까?'], ['로완', '둘 다 비켜. 이건 내 일이야.']]),
+    '인물이 셋이면 조연 둘의 말이 위 필름 띠에 이름표와 함께 말한 순서대로 놓여요',
+    JSON.stringify(three.cues),
+  );
+  check(three.lead === '이든' && three.letters === '마지막으로 묻는다. 길을 열 거야, 말 거야?', '주인공(마지막에 말한 인물)의 말만 이름표를 붙여 말풍선에 써요', JSON.stringify([three.lead, three.letters]));
+  check(three.live.startsWith('상대의 말. 이시아: ') && three.live.endsWith('이든: 마지막으로 묻는다. 길을 열 거야, 말 거야?'), '화면 낭독기에는 이름을 붙여 말한 순서대로 읽어 줘요', three.live);
+  await castTurn('narration');
+  const told = await castRoll();
+  check(told.kind === 'narration' && told.cues.length === 0 && told.lead === null && told.empty === 'true', '서술만 있는 턴이면 사람 윤곽과 기울인 서술 말풍선이에요', JSON.stringify(told));
+  await chatFrame().evaluate(() => window.__harness.setNextTurn('one'));
+
   // ── 우측: 팝업에서 우측을 고르면 전체 화면을 쓰지 않고, 여백에 테마의 배경과 상대 그림이 떠오릅니다 ──
   await worker.evaluate(() => chrome.storage.local.set({ 'stage-full': 'off', 'theme:wide-room': 'east' }));
   await wide.waitForTimeout(500);
