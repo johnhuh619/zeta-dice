@@ -1,13 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { JUDGE_IDS } from '../src/core/encounter';
-import { JEV_ENDPOINT, JEV_TIMEOUT_MS, buildJudgeBody } from '../src/core/jev';
+import { JEV_ENDPOINT, JEV_TIMEOUT_MS, JUDGE_IDS, buildJudgeBody } from '../src/background/judges/jev';
 import { installFakeChrome, type FakeChrome } from './fake-chrome';
 
 /**
- * 백그라운드(src/background.ts)의 길 정하기와 판단 요청을 고정합니다.
+ * 백그라운드(src/background/main.ts)의 길 정하기와 판단 요청을 고정합니다.
  * 백그라운드는 import될 때 리스너를 다므로, 테스트마다 가짜 chrome을 넣은 뒤 새로 불러옵니다.
  * 메시지 이름과 페이로드 모양, 저장소 키('tab:<탭 id>', 'encounter-enabled', 'encounter-key')를 글자 그대로 단언합니다.
  * 2단계에서 경로 표와 판단 모델 묶음(judges)으로 바꿔도 이 모양은 그대로여야 합니다.
+ * 예외는 판단 요청(encounter-judge)의 답 하나입니다. 계약을 바꿔 점수 대신 판단(종류와 세기)을 싣습니다.
  */
 
 const flush = async () => {
@@ -20,7 +20,11 @@ const fromTab = (tabId: number, frameId = 0): chrome.runtime.MessageSender => ({
 const fromPopup: chrome.runtime.MessageSender = { id: 'fake-extension-id' };
 
 const answers = Object.fromEntries(JUDGE_IDS.map((id, i) => [id, { noul: i / 10 }]));
-const scores = Object.fromEntries(JUDGE_IDS.map((id, i) => [id, i / 10]));
+/**
+ * 위 점수(closed 0, demand 0.1, ..., threat 0.7, danger 0.8)에서 나오는 판단. 위협과 신체적 위험이 "예"라 강한 위기입니다.
+ * 판단 요청의 답은 예전에 점수를 그대로 실었고, 2단계에서 판단만 싣도록 계약을 바꿨습니다.
+ */
+const judged = { kind: 'crisis', level: 'strong' };
 
 function jsonResponse(status: number, body: unknown) {
   return {
@@ -39,7 +43,7 @@ describe('백그라운드', () => {
     fake = installFakeChrome();
     fetchMock = vi.fn(async () => jsonResponse(200, { answers }));
     vi.stubGlobal('fetch', fetchMock);
-    await import('../src/background');
+    await import('../src/background/main');
   });
 
   afterEach(() => {
@@ -226,7 +230,7 @@ describe('백그라운드', () => {
       for (const value of [undefined, true, 'false', 0]) {
         if (value === undefined) delete fake.local['encounter-enabled'];
         else fake.local['encounter-enabled'] = value;
-        expect(await ask().response).toEqual({ ok: true, scores });
+        expect(await ask().response).toEqual({ ok: true, judged });
       }
       expect(fetchMock).toHaveBeenCalledTimes(4);
     });
@@ -235,7 +239,7 @@ describe('백그라운드', () => {
       fake.local['encounter-key'] = '  k-secret  ';
       const text = '  너, 지금 나한테 거짓말한 거야?  ';
       const result = ask(text);
-      expect(await result.response).toEqual({ ok: true, scores });
+      expect(await result.response).toEqual({ ok: true, judged });
       expect(fetchMock).toHaveBeenCalledTimes(1);
       const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
       expect(url).toBe(JEV_ENDPOINT);

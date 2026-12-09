@@ -1,4 +1,4 @@
-import type { JudgeScores } from '../core/encounter';
+import type { Judgement } from '../core/encounter';
 import type { CanRoll, StageRoll, StageState } from './stage-dto';
 
 /**
@@ -151,8 +151,14 @@ export interface StageReady {
 }
 
 /**
- * encounter-judge의 답. 묻지 못한 이유는 팝업에 보여 주려고 함께 돌려줍니다.
+ * encounter-judge의 답. 판단 공급자(background/judges/)가 낸 판단만 싣습니다. 승부처가 아니면 judged가 null입니다.
+ * 어떤 모델에 무엇을 물었는지(질문과 점수)는 싣지 않으므로, 모델을 바꿔도 이 모양은 그대로입니다.
+ * 묻지 못한 이유는 팝업에 보여 주려고 함께 돌려줍니다.
  * off: 인카운터가 꺼져 있음 · nokey: 판단 모델의 키가 없음 · key: 키가 거절됨 · timeout: 늦음 · error: 그 밖의 실패
  * 프레임은 ok가 아니면 기본 규칙(core/encounter-local.ts)으로 판단합니다.
+ *
+ * 이 답은 예전에 판단 모델의 점수(질문마다 0~1)를 실었는데, 판단을 싣도록 바꿨습니다. 위의 "페이로드 모양은 바꾸지 않는다"의 예외입니다.
+ * 익스텐션을 다시 올리면 열려 있던 탭의 옛 스크립트는 chrome API가 바로 던져 백그라운드에 닿지 못하고(shared/bridge.ts),
+ * 그때 프레임은 답을 실패(error)로 보고 기본 규칙으로 판단합니다. 그래서 옛 프레임이 새 모양의 답을 받는 일은 없습니다.
  */
-export type JudgeReply = { ok: true; scores: JudgeScores } | { ok: false; reason: 'off' | 'nokey' | 'key' | 'timeout' | 'error' };
+export type JudgeReply = { ok: true; judged: Judgement | null } | { ok: false; reason: 'off' | 'nokey' | 'key' | 'timeout' | 'error' };

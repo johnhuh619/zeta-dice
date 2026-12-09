@@ -4,7 +4,6 @@ import {
   endEncounter,
   localAllowed,
   normalizeEncounter,
-  judgeReply,
   raiseEncounter,
   type ActiveEncounter,
   type EncounterStatus,
@@ -26,7 +25,7 @@ import { messageIndex, messageText } from '../zeta/selectors';
  *
  * 기본은 켜짐이고, 팝업에서 끄면 아무것도 읽지 않습니다.
  * 판단은 먼저 백그라운드에 부탁합니다. 백그라운드는 유저가 판단 모델의 키를 넣었을 때만 방금 도착한 캐릭터의 답변 글 하나를
- * 판단 모델에 보냅니다. 유저의 글과 지난 대화는 보내지 않습니다.
+ * 판단 모델에 보내고, 그 답을 종류와 세기(Judgement)로 바꿔 돌려줍니다. 유저의 글과 지난 대화는 보내지 않습니다.
  * 키가 없거나 판단 모델이 답하지 않으면, 이 프레임 안에서 기본 규칙(core/encounter-local.ts)으로 판단하고 작게만 알립니다.
  * 기본 규칙은 바깥으로 아무것도 보내지 않습니다.
  */
@@ -118,13 +117,13 @@ export interface TurnJudgement {
 
 /**
  * 백그라운드의 답과 답변의 문단으로 이 턴을 판단합니다.
- *   - 판단 모델이 답했으면 그 답을 따릅니다. 승부처가 아니라고 했으면 기본 규칙으로 다시 보지 않습니다.
+ *   - 판단 모델이 답했으면 그 판단을 따릅니다. 승부처가 아니라고 했으면(null) 기본 규칙으로 다시 보지 않습니다.
  *   - 키가 없으면(nokey, off) 기본 규칙으로 판단합니다.
  *   - 키가 거절됐거나, 늦었거나, 실패했으면 그 턴은 기본 규칙이 대신합니다. 판단 모델을 쓰던 유저에게도 아무것도 뜨지 않는 것보다
  *     작은 알림이 낫고, 기본 규칙은 작게만 알리므로 틀려도 대화를 크게 끊지 않습니다.
  */
 export function judgeTurn(reply: JudgeReply, lines: readonly ReplyLine[]): TurnJudgement {
-  if (reply.ok) return { judged: judgeReply(reply.scores), by: 'model' };
+  if (reply.ok) return { judged: reply.judged, by: 'model' };
   const judged = judgeLocal(lines);
   if (reply.reason === 'off' || reply.reason === 'nokey') return { judged, by: 'local' };
   return { judged, by: 'local', modelError: reply.reason };

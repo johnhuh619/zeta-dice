@@ -1,5 +1,5 @@
 
-// 인카운터 판단 질문(src/core/jev-questions.json)을 저장해 둔 답변에 물어, 지연과 점수를 잽니다. 익스텐션에는 들어가지 않습니다.
+// 인카운터 판단 질문(src/background/judges/jev-questions.json)을 저장해 둔 답변에 물어, 지연과 점수를 잽니다. 익스텐션에는 들어가지 않습니다.
 // 쓰는 법: node scripts/jev-rule-probe.mjs [--out 파일]
 // 답변은 docs/tests/2026-12-09-jev-linguistic-probe.json의 86개입니다. 키는 jev-probe.mjs와 같은 곳에서 읽습니다.
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -8,7 +8,7 @@ import { join } from 'node:path';
 
 const ENDPOINT = 'https://api.typesafe.ai/v1/systemone';
 const MODEL = 'jev-1.14.0';
-const QUESTIONS = JSON.parse(readFileSync('src/core/jev-questions.json', 'utf8'));
+const QUESTIONS = JSON.parse(readFileSync('src/background/judges/jev-questions.json', 'utf8'));
 const MAX_CHARS = 1200;
 
 function readKey() {

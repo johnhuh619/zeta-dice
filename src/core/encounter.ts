@@ -2,25 +2,16 @@ import { isEncounterKind, isEncounterLevel, type EncounterKind, type EncounterLe
 
 /**
  * 인카운터: 캐릭터의 답변이 승부처일 때 굴리기를 권하는 장치의 규칙입니다.
- * 판단은 두 가지입니다. 유저가 키를 넣었으면 바깥의 판단 모델(jev)이 하고, 여기서 그 답을 종류와 세기로 바꿉니다.
+ * 판단은 두 가지입니다. 유저가 키를 넣었으면 백그라운드의 판단 공급자(src/background/judges/)가 바깥의 판단 모델에 묻고,
+ * 그 답을 종류와 세기(Judgement)로 바꿔 보내 줍니다. 모델의 질문과 점수는 그 안에만 있고 여기까지 오지 않습니다.
  * 키가 없거나 판단 모델이 답하지 않으면 이 기기 안의 기본 규칙(encounter-local.ts)이 하고, 언제나 작게만 알립니다.
- * 여기서는 그 밖에 화면 연출과 작은 알림을 얼마나 자주 쓸지를 정합니다.
+ * 여기서는 판단의 모양과, 화면 연출과 작은 알림을 얼마나 자주 쓸지를 정합니다.
  * 화면도 저장소도 모르는 순수 함수만 둡니다.
  *
  * 규칙의 근거와 시험 기록은 docs/research/2026-12-09-인카운터-판단-규칙-문헌.md에 있습니다.
- * 처음 규칙("긴장된 순간인가")은 긴장이 이어지는 장면에서 거의 모든 답변을 통과시켰습니다. 그래서 장면의 분위기 대신
- * 답변의 마지막 말이 유저에게 무엇을 하게 하는지(대화 분석의 응답 의무)와, 잘못 대응했을 때 잃는 것(TRPG의 판정 조건)을 묻습니다.
  */
 
-/** 판단 모델에 묻는 질문의 이름. 질문 글은 src/core/jev-questions.json에 있습니다. */
-export const JUDGE_IDS = ['closed', 'demand', 'force', 'account', 'sanction', 'stakes', 'inner', 'threat', 'danger'] as const;
-export type JudgeId = (typeof JUDGE_IDS)[number];
-/** 판단 모델이 각 질문에 "예"라고 본 정도(0~1) */
-export type JudgeScores = Record<JudgeId, number>;
-
-/** 이 값 이상이면 "예"로 봅니다. 모델이 예 쪽으로 기운 것을 그대로 따르고, 문턱을 맞추지 않았습니다. */
-export const YES_AT = 0.5;
-
+/** 한 답변의 판단: 어떤 종류의 승부처이고 얼마나 크게 알릴지. 판단 모델과 기본 규칙이 같은 모양으로 냅니다. */
 export interface Judgement {
   kind: EncounterKind;
   level: EncounterLevel;
@@ -28,29 +19,6 @@ export interface Judgement {
 
 /** 누가 판단했는지. model: 판단 모델(jev) · local: 이 기기 안의 기본 규칙 */
 export type JudgeSource = 'model' | 'local';
-
-/**
- * 판단 모델의 답을 인카운터의 종류와 세기로 바꿉니다. 띄우지 않을 답변이면 null입니다.
- *
- * 1. 이 답변 안에서 긴장이 풀리고 매듭지어졌으면 띄우지 않습니다. (Barthes의 "닫는" 기능)
- * 2. 불리한 일이 새로 벌어졌고 신체적 위험이 있으면 위기입니다. 위기는 누가 요구해서가 아니라 사건이 벌어져서 생기므로 요구를 묻지 않습니다.
- * 3. 그 밖에는 마지막 말이 유저에게 대답이나 행동을 직접 요구하고(인접쌍의 첫 부분),
- *    잘못 대응하면 되돌리기 어려운 결과가 걸려 있어야 합니다(D&D DMG: 실패에 의미 있는 결과가 있을 때만 굴린다).
- * 4. 그중 거절하거나 흘려들을 수 없게 몰아붙이거나(DAMSL의 Action-directive, 문미의 "-든가", 양자택일, 시한),
- *    해명할 길이 없다는 투로 따지거나(Clayman & Heritage의 how-could-you형), 조건부 불이익을 밝혔으면 강하게 알립니다.
- * 5. 몰아붙이지는 않지만 유저만 답할 수 있는 속마음이나 결정을 묻는 답변은 약하게 알립니다(Heritage의 인식 영역).
- * 따지거나 불이익을 밝혔으면 대립, 그렇지 않으면 기회입니다.
- */
-export function judgeReply(s: JudgeScores, yes = YES_AT): Judgement | null {
-  const on = (id: JudgeId) => s[id] >= yes;
-  if (on('closed')) return null;
-  if (on('threat') && on('danger')) return { kind: 'crisis', level: 'strong' };
-  if (!on('demand') || !on('stakes')) return null;
-  const kind: EncounterKind = on('account') || on('sanction') ? 'clash' : 'chance';
-  if (on('force') || on('account') || on('sanction')) return { kind, level: 'strong' };
-  if (on('inner')) return { kind, level: 'weak' };
-  return null;
-}
 
 /** 지금 떠 있는 인카운터 */
 export interface ActiveEncounter {

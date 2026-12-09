@@ -20,7 +20,7 @@ await build({
   entryPoints: {
     frame: 'src/frame/main.ts',
     page: 'src/page/main.ts',
-    background: 'src/background.ts',
+    background: 'src/background/main.ts',
     popup: 'src/popup/popup.ts',
   },
   outdir: 'dist',
