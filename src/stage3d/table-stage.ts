@@ -74,7 +74,7 @@ const MARK_COLORS: Record<TableMark, number> = {
 type Die = DieBody & DieMotion;
 
 export function createTableStage(container: HTMLElement, callbacks: TableCallbacks = {}, options: TableOptions = {}): TableStage {
-  /** 판이 쓰는 난수. 넣지 않으면 부를 때마다 Math.random을 읽습니다(예전과 같은 순서로 씁니다). */
+  /** 판이 쓰는 난수. 넣지 않으면 부를 때마다 Math.random을 읽습니다. */
   const random = options.random ?? (() => Math.random());
   const between = (min: number, max: number) => min + random() * (max - min);
   /** 처음 모습은 기본 테마입니다. 주사위 재질은 setTheme이 바꿉니다. */
