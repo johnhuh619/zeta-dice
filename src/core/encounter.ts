@@ -185,8 +185,7 @@ export function endEncounter(state: EncounterState, how: 'rolled' | 'ignored' | 
 
 /* ---------- 팝업의 "마지막 판단" ---------- */
 
-/** 마지막 판단을 적어 두는 저장소 이름. 채팅 프레임이 적고 팝업이 읽습니다. 키는 contract/storage-keys.ts에 있고 여기서 다시 내보냅니다. */
-export { ENCOUNTER_STATUS_KEY } from '../contract/storage-keys';
+/* 마지막 판단은 채팅 프레임이 적고 팝업이 읽습니다. 저장소 키(ENCOUNTER_STATUS_KEY)는 contract/storage-keys.ts에 있습니다. */
 /** 판단 모델에 묻지 못한 까닭. key: 키가 거절됨 · timeout: 늦음 · error: 그 밖의 실패 */
 export type ModelError = 'key' | 'timeout' | 'error';
 

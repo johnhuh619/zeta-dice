@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as keys from '../src/contract/storage-keys';
-import { ENCOUNTER_STATUS_KEY } from '../src/core/encounter';
-import { ME_PORTRAIT_KEY, STAGE_FULL_KEY, THEME_KEY_PREFIX, isScenePrefKey, scenePrefKeys, themeKey } from '../src/core/scene-prefs';
-import { ENCOUNTER_ENABLED_KEY, encounterEnabled, encounterKey } from '../src/frame/encounter-watch';
-import { ENABLED_KEY, loadEnabled, loadRoom, loadValue, roomKey, saveRoom, saveValue, watchStorage } from '../src/frame/storage';
+import { ENABLED_KEY, ENCOUNTER_ENABLED_KEY, ENCOUNTER_STATUS_KEY, ME_PORTRAIT_KEY, STAGE_FULL_KEY, THEME_KEY_PREFIX, encounterKey, roomKey, themeKey } from '../src/contract/storage-keys';
+import { isScenePrefKey, scenePrefKeys } from '../src/core/scene-prefs';
+import { encounterEnabled } from '../src/frame/encounter-watch';
+import { loadEnabled, loadRoom, loadValue, saveRoom, saveValue, watchStorage } from '../src/frame/storage';
 import { normalizeRoom } from '../src/core/room-state';
 import { readStagePrefs } from '../src/page/stage-prefs';
 import { installFakeChrome, type FakeChrome } from './fake-chrome';

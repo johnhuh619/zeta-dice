@@ -1,5 +1,5 @@
 import { DEFAULT_SCENE, type FullMode } from '../contract/stage-dto';
-import { ME_PORTRAIT_KEY, STAGE_FULL_KEY, THEME_KEY_PREFIX, themeKey } from '../contract/storage-keys';
+import { ME_PORTRAIT_KEY, STAGE_FULL_KEY, themeKey } from '../contract/storage-keys';
 import { THEME_IDS, type ThemeId } from './theme';
 
 /**
@@ -9,12 +9,10 @@ import { THEME_IDS, type ThemeId } from './theme';
  *
  * 굴림 화면(전체 화면)은 와이드(always, 매 굴림을 전체 화면으로)와 우측(off, 오른쪽 여백의 판에서만) 둘만 고릅니다.
  * 처음 값은 와이드입니다. 예전에 있던 "큰 승부만"(big)이 저장돼 있으면 와이드로 읽습니다.
- * 키 이름은 contract/storage-keys.ts에 있고, 팝업과 채팅 프레임이 여기서 함께 가져가도록 다시 내보냅니다.
+ * 키 이름은 contract/storage-keys.ts에 있습니다.
  */
 
 export type MePortrait = 'f' | 'm';
-
-export { ME_PORTRAIT_KEY, STAGE_FULL_KEY, THEME_KEY_PREFIX, themeKey };
 
 /** 팝업에서 고르는 굴림 화면. 앞의 것이 처음 값입니다. */
 export const FULL_MODES = ['always', 'off'] as const satisfies readonly FullMode[];

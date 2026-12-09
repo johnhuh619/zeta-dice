@@ -4,7 +4,8 @@ import { findTextarea } from '../zeta/selectors';
 import { askBackground, type EncounterHost } from './encounter-watch';
 import { insertVerdict, removeVerdicts, type InsertResult } from './insert-verdict';
 import { watchAnySend, watchSends, type PendingVerdict } from './send-watch';
-import { loadRoom, loadValue, roomKey, saveRoom, saveValue } from './storage';
+import { roomKey } from '../contract/storage-keys';
+import { loadRoom, loadValue, saveRoom, saveValue } from './storage';
 
 /**
  * 프레임의 앱(DiceApp)이 바깥 세계와 닿는 자리들입니다.

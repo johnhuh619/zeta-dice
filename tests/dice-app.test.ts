@@ -3,13 +3,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { VERDICT_CLEAN } from '../src/core/dice-table';
 import type { RoomState } from '../src/core/room-state';
 import { DiceApp } from '../src/frame/dice-app';
-import { ENCOUNTER_ENABLED_KEY, encounterEnabled } from '../src/frame/encounter-watch';
-import { encounterKey, readTail } from '../src/frame/encounter-watch';
+import { ENABLED_KEY, ENCOUNTER_ENABLED_KEY, encounterKey } from '../src/contract/storage-keys';
+import { encounterEnabled, readTail } from '../src/frame/encounter-watch';
 import { trackComposition } from '../src/frame/insert-verdict';
 import { chromePorts } from '../src/frame/ports';
 import { watchRoomId } from '../src/frame/room-link';
 import type { StageRequests } from '../src/frame/stage-link';
-import { ENABLED_KEY, loadEnabled, loadValue, watchStorage } from '../src/frame/storage';
+import { loadEnabled, loadValue, watchStorage } from '../src/frame/storage';
 import { fakeChrome, fakeStage, type FakeChrome, type FakeStage } from './dice-app-fakes';
 import { loadSnapshot } from './dom-fixture';
 

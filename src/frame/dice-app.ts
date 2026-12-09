@@ -1,5 +1,5 @@
 import { answerById } from '../core/dice';
-import { ENCOUNTER_STATUS_KEY } from '../core/encounter';
+import { ENCOUNTER_STATUS_KEY, encounterKey } from '../contract/storage-keys';
 import { recordForMessage, type PendingRoll } from '../core/room-state';
 import type { CanRoll } from '../contract/stage-dto';
 import { toStageRoll, toStageState } from '../core/stage-map';
@@ -8,7 +8,7 @@ import type { RollReply } from '../contract/messages';
 import { ENCOUNTER_FX_SKIP_WINDOW_MS } from '../contract/timing';
 import { removeBadges, scanBadges, type FoundVerdict } from './badges';
 import { ensureDiceButton, removeDiceButtons } from './dice-button';
-import { EncounterWatch, encounterKey } from './encounter-watch';
+import { EncounterWatch } from './encounter-watch';
 import { announceText, type PanelView, type ResultStatus } from './panel-view';
 import { ResultStrip, type StripAction } from './result-strip';
 import { RollPanel, type PanelAction } from './roll-panel';

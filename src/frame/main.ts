@@ -3,8 +3,9 @@ import { trackComposition } from './insert-verdict';
 import { chromePorts } from './ports';
 import { watchRoomId } from './room-link';
 import { connectStage } from './stage-link';
-import { ENCOUNTER_ENABLED_KEY, encounterEnabled } from './encounter-watch';
-import { ENABLED_KEY, loadEnabled, loadValue, watchStorage } from './storage';
+import { ENABLED_KEY, ENCOUNTER_ENABLED_KEY } from '../contract/storage-keys';
+import { encounterEnabled } from './encounter-watch';
+import { loadEnabled, loadValue, watchStorage } from './storage';
 import { OBSERVED_ATTRIBUTES } from '../zeta/selectors';
 
 /**

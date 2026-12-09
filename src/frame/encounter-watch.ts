@@ -32,11 +32,9 @@ import { messageIndex, messageText } from '../zeta/selectors';
  */
 
 /**
- * 팝업의 인카운터 스위치와 방마다의 인카운터 상태의 키. contract/storage-keys.ts에 있고, 채팅 프레임의 다른 파일이 여기서 가져가므로 다시 내보냅니다.
- * 스위치는 저장된 값이 없으면 켜짐입니다. 유저가 끈 적이 있을 때만 false가 저장되어 있습니다.
+ * 저장된 인카운터 스위치 값을 읽습니다. false일 때만 꺼짐입니다. 유저가 끈 적이 있을 때만 false가 저장되어 있습니다.
+ * 스위치와 방마다의 인카운터 상태의 키는 contract/storage-keys.ts에 있습니다.
  */
-export { ENCOUNTER_ENABLED_KEY, encounterKey };
-/** 저장된 스위치 값을 읽습니다. false일 때만 꺼짐입니다. */
 export const encounterEnabled = onUnlessFalse;
 /** 답변이 다 나온 뒤 이만큼 그대로면 끝난 것으로 봅니다. 덜 나온 문장으로 묻지 않으려는 것입니다. */
 export const SETTLE_MS = 600;

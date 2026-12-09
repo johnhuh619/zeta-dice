@@ -5,10 +5,8 @@ import { ENABLED_KEY, onUnlessFalse, roomKey } from '../contract/storage-keys';
  * chrome.storage.local에 방마다 운, 대기 중인 판정, 굴림 기록을 저장합니다.
  * 익스텐션을 다시 불러오면 기존 콘텐츠 스크립트에서 chrome API가 끊기므로,
  * 모든 호출은 실패해도 조용히 넘어갑니다.
- * 키 이름은 contract/storage-keys.ts에 있습니다. 채팅 프레임의 다른 파일이 여기서 가져가므로 다시 내보냅니다.
+ * 키 이름은 contract/storage-keys.ts에 있습니다.
  */
-
-export { ENABLED_KEY, roomKey };
 
 export async function loadRoom(roomId: string): Promise<RoomState> {
   try {
