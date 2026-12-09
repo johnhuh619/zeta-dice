@@ -225,7 +225,7 @@ export class MarginStageView implements StageView {
       '<p class="caption" hidden><b></b><span class="word"><i class="vs"></i><i class="layer" aria-hidden="true"></i><span></span></span></p>' +
       '<p class="hint" hidden></p>' +
       '<p class="coach" hidden>눌러서 굴리기</p>' +
-      '<p class="enc" hidden><span class="tag"></span>' +
+      '<p class="enc" hidden><span class="tag"></span><span class="note" aria-hidden="true">굴려 볼까요?</span>' +
       '<button type="button" class="enc-skip" aria-label="이번 인카운터 넘기기" title="넘기기">' + closeIcon() + '</button></p>' +
       '<div class="board"><div class="stage"></div></div>' +
       '<button type="button" class="pad" aria-label="주사위 굴리기. 누를 때마다 다시 돌고, 멈추면 눈이 나와요"></button>' +
@@ -647,6 +647,7 @@ export class MarginStageView implements StageView {
     const copy = ENCOUNTER_COPY[encounter.kind];
     this.root.dataset.enc = encounter.kind;
     this.root.dataset.encLevel = encounter.level;
+    this.encounterChip.dataset.fx = String(encounter.fx);
     fillPlate(this.encounterTag, encounter.kind);
     this.encounterChip.title = copy.title + ' ' + copy.invite;
     this.syncCoach();

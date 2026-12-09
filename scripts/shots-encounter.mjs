@@ -142,15 +142,19 @@ try {
   await page.waitForTimeout(3600);
   await wide.worker.evaluate(() => chrome.storage.local.remove('stage-full'));
 
-  // 약한 인카운터: 연출 없이 판 위에 옅은 낱말만 놓이고, 버튼에는 속이 빈 점이 켜집니다.
-  await page.goto('https://zeta-ai.io/ko/rooms/enc-weak');
-  await page.locator('zeta-dice-stage[data-on="true"]').waitFor({ timeout: 10000 });
-  await page.waitForTimeout(800);
-  await plant(page, wide.worker, 'enc-weak', 'chance', 'weak');
-  await page.waitForTimeout(1200);
-  const weakFx = await page.locator('zeta-dice-fx').count();
-  await page.screenshot({ path: out + '/weak-1-rest.png' });
-  if (weakFx !== 0) throw new Error('약한 인카운터인데 등장 연출이 지나갔어요');
+  // 약한 인카운터(키 없이 쓰는 기본 규칙은 늘 이것): 연출 없이 판 위에 테두리 명판만 놓이고, 버튼에는 속이 빈 점이 켜집니다.
+  // 기본 규칙은 기회와 대립만 가리므로 둘을 찍습니다. 판 쪽을 크게 잘라 한 장 더 둡니다.
+  for (const [kind, name] of [['chance', 'weak'], ['clash', 'weak-clash']]) {
+    await page.goto('https://zeta-ai.io/ko/rooms/enc-' + name);
+    await page.locator('zeta-dice-stage[data-on="true"]').waitFor({ timeout: 10000 });
+    await page.waitForTimeout(800);
+    await plant(page, wide.worker, 'enc-' + name, kind, 'weak');
+    await page.waitForTimeout(1200);
+    const weakFx = await page.locator('zeta-dice-fx').count();
+    await page.screenshot({ path: out + '/' + name + '-1-rest.png' });
+    await page.screenshot({ path: out + '/' + name + '-2-zoom.png', clip: { x: 990, y: 440, width: 320, height: 280 } });
+    if (weakFx !== 0) throw new Error('약한 인카운터인데 등장 연출이 지나갔어요');
+  }
 
   // 좁은 창: 판이 없어도 등장 연출은 지나가고, 주사위 버튼에 점이 남습니다.
   const narrow = await open({ width: 760, height: 820 });

@@ -210,20 +210,34 @@ ${encounterVars((kind) => '.root[data-roll-enc="' + kind + '"]', '--renc')}
 /* 판 위의 명판 하나(위기, 대립, 기회)와 넘기기. 누른 자리의 안내가 뜨는 동안에는 자리를 내줍니다. */
 .enc {
   position: absolute; left: calc(var(--bx) + 10px); bottom: calc(${HUD_HEIGHT}px + var(--h) + 8px); margin: 0;
-  height: ${CAPTION_ROOM - 8}px; display: inline-flex; align-items: center; gap: 12px; white-space: nowrap; pointer-events: auto;
+  height: ${CAPTION_ROOM - 8}px; display: inline-flex; align-items: center; gap: 10px; white-space: nowrap; pointer-events: auto;
   transition: bottom 260ms var(--ease), left 260ms var(--ease);
 }
 .enc[hidden] { display: none; }
 ${plateCss('.enc .tag')}
 /* 작은 명판에서는 흰 글자의 겹 찍기가 번져 보여 뺍니다. 뒤의 검은 판은 남깁니다. */
 .enc .tag { position: relative; font-size: 16px; rotate: -3deg; text-shadow: none; }
-/* 약한 인카운터: 채우지 않은 테두리 명판과 종류 색의 글자. 판 모서리의 장식은 켜지 않습니다. */
-.root[data-enc-level="weak"] .enc .tag { color: rgb(var(--enc)); text-shadow: none; }
-.root[data-enc-level="weak"] .enc .tag::before { background: rgba(10, 10, 14, 0.72); box-shadow: inset 0 0 0 1.5px rgb(var(--enc)); }
-.root[data-enc-level="weak"] .enc .tag::after { display: none; }
-/* 방금 뜬 인카운터: 등장 연출의 큰 명판이 비켜난 뒤에 작은 명판이 판 위에 찍히고, 넘기기가 뒤따라 나옵니다. */
-.enc[data-fresh="true"] .tag { animation: tag-slam 360ms cubic-bezier(0.2, 0.8, 0.2, 1) 620ms backwards; }
-.enc[data-fresh="true"] .enc-skip { animation: caption-in 220ms var(--ease) 820ms backwards; }
+/* 명판 옆의 한마디. 무엇을 하라는 표시인지 알려 줍니다. 명판보다 한 단계 옅게 둡니다. */
+.enc .note { font-size: 12.5px; font-weight: 600; letter-spacing: -0.01em; color: rgba(255, 255, 255, 0.66); text-shadow: 0 1px 10px rgba(0, 0, 0, 0.7); }
+/*
+ * 약한 인카운터(키 없이 쓰는 기본 규칙은 늘 이것입니다): 속이 어두운 명판에 종류 색의 테두리와 글자, 왼쪽 가장자리에 종류 색의 굵은 띠.
+ * 채운 명판보다 조용하지만 같은 모양이라 같은 표시로 읽힙니다. 판 모서리의 장식은 켜지 않습니다.
+ */
+.root[data-enc-level="weak"] .enc .tag { color: rgb(var(--enc)); }
+.root[data-enc-level="weak"] .enc .tag::before {
+  background: rgba(10, 10, 14, 0.82); box-shadow: inset 0 0 0 1.5px rgba(var(--enc), 0.85), inset 5px 0 0 rgb(var(--enc)), 0 10px 22px -10px rgba(0, 0, 0, 0.8);
+}
+.root[data-enc-level="weak"] .enc .tag { padding-left: 0.62em; }
+.root[data-enc-level="weak"] .enc .tag::after { translate: 0.12em 0.12em; }
+/*
+ * 방금 뜬 인카운터. 등장 연출을 쓴 것은 큰 명판이 비켜난 뒤(0.62초)에 작은 명판이 찍히듯 내려앉고, 한마디와 넘기기가 뒤따릅니다.
+ * 연출이 없는 것(작게 알림, 연출을 아낀 크게 알림)은 기다리지 않고 바로 옆에서 미끄러져 들어옵니다.
+ */
+.enc[data-fresh="true"] .tag { animation: tag-in 260ms var(--ease) backwards; }
+.enc[data-fresh="true"] .note, .enc[data-fresh="true"] .enc-skip { animation: caption-in 220ms var(--ease) 120ms backwards; }
+.enc[data-fresh="true"][data-fx="true"] .tag { animation: tag-slam 360ms cubic-bezier(0.2, 0.8, 0.2, 1) 620ms backwards; }
+.enc[data-fresh="true"][data-fx="true"] .note, .enc[data-fresh="true"][data-fx="true"] .enc-skip { animation-delay: 820ms; }
+@keyframes tag-in { from { opacity: 0; translate: -10px 0; } }
 @keyframes tag-slam { 0% { opacity: 0; scale: 1.8; rotate: -9deg; } 50% { opacity: 1; scale: 0.94; rotate: -2deg; } 100% { scale: 1; rotate: -3deg; } }
 /* 넘기기: 명판 옆의 작은 사선 단추. 누르는 자리는 보이는 단추보다 사방 6px 넓습니다. */
 .enc-skip {
@@ -555,7 +569,7 @@ ${plateCss('.enc-stamp')}
   .aura, .enc { transition: none; }
   .root[data-enc-level="strong"] .aura::before { animation: none; opacity: 0.8; }
   .root[data-roll-enc] .aura { animation: none; }
-  .enc[data-fresh] .tag, .enc[data-fresh] .enc-skip { animation: none; }
+  .enc[data-fresh] .tag, .enc[data-fresh] .note, .enc[data-fresh] .enc-skip { animation: none !important; }
   .root .wipe { display: none; }
   .full, .full *, .root[data-full="true"] .board, .root[data-full="true"] .caption *, .root[data-full="true"] .caption *::before, .root[data-full="true"] .caption *::after { animation: none; }
 }
