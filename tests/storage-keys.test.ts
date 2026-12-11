@@ -38,7 +38,9 @@ describe('저장소 키 글자', () => {
     expect(STAGE_FULL_KEY).toBe('stage-full');
     expect(THEME_KEY_PREFIX).toBe('theme:');
     expect(themeKey('abc')).toBe('theme:abc');
-    expect(scenePrefKeys('abc')).toEqual(['me-portrait', 'stage-full', 'theme:abc']);
+    expect(keys.autoThemeKey('abc')).toBe('theme-auto:abc');
+    expect(keys.plotThemeKey('p-1')).toBe('plot-theme:p-1');
+    expect(scenePrefKeys('abc')).toEqual(['me-portrait', 'stage-full', 'theme:abc', 'theme-auto:abc']);
     expect(scenePrefKeys(null)).toEqual(['me-portrait', 'stage-full']);
   });
 
@@ -79,6 +81,11 @@ describe('저장소 키 글자', () => {
   it('session 저장소의 탭마다의 방 id는 tab:<탭 id>예요', () => {
     expect(keys.tabKey(1)).toBe('tab:1');
     expect(keys.tabKey(123456)).toBe('tab:123456');
+  });
+
+  it('session 저장소의 탭마다의 방 제목은 tab-title:<탭 id>예요', () => {
+    expect(keys.tabTitleKey(1)).toBe('tab-title:1');
+    expect(keys.tabTitleKey(123456)).toBe('tab-title:123456');
   });
 
   it('스위치는 false일 때만 꺼짐이에요', () => {

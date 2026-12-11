@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { JEV_ENDPOINT, JEV_TIMEOUT_MS, JUDGE_IDS, buildJudgeBody } from '../src/background/judges/jev';
+import { PLOT_API } from '../src/background/plot-info';
 import { pickKey } from '../src/background/judges';
 import { installFakeChrome, type FakeChrome } from './fake-chrome';
 
@@ -360,6 +361,179 @@ describe('백그라운드', () => {
     it('판단 요청은 탭으로 중계하지 않아요', async () => {
       await ask().response;
       expect(fake.tabSent).toEqual([]);
+    });
+  });
+
+  describe('테마 고르기(theme-pick)', () => {
+    const PLOT = '3b0e84b9-1111-4222-8333-444455556666';
+    /** 캐릭터 그림을 올린 사람의 id. 플롯이 아니라 공개 플롯 API가 404로 답합니다(실제 방에서 본 경우). */
+    const UPLOADER = '47cdc800-264c-4a4c-8633-d4b0ba6a0571';
+    const OTHER_PLOT = '7687b185-5705-4472-8fb8-7a177312ecb5';
+    const FACE = 'https://image.zeta-ai.io/profile-image/' + PLOT + '/face.webp';
+    const UPLOADED = 'https://image.zeta-ai.io/profile-image/' + UPLOADER + '/face.png';
+    const plot = { name: '강호십존', hashtags: ['무협', '무림', 'hl'], shortDescription: '강호의 열 고수', characters: [{ imageUrl: FACE }] };
+    /** 프레임은 채팅의 그림 주소(w=32)를 보냅니다. 백그라운드는 쿼리를 떼고 견줍니다. */
+    const pick = (plotId: string | null = PLOT, faces: string[] = [FACE + '?w=32']) => fake.dispatch({ type: 'theme-pick', plotId, faces }, fromTab(5));
+    const urls = () => fetchMock.mock.calls.map((call) => String(call[0]));
+    const SEARCH = PLOT_API + 'search?';
+    const jevAnswer = { answers: { theme: { probabilities: { battle: 0.7, east: 0.3 } } } };
+    /** 바깥 페이지가 알려 준 방 제목. 지금 탭의 방(tab:5)과 같은 방의 것이어야 씁니다. */
+    const knowTitle = (title: string, roomId = 'room-1') => {
+      fake.session['tab:5'] = 'room-1';
+      fake.session['tab-title:5'] = { roomId, title };
+    };
+
+    beforeEach(() => {
+      fetchMock.mockImplementation(async (url: string) =>
+        url === PLOT_API + PLOT ? jsonResponse(200, plot) : url.startsWith(PLOT_API) ? jsonResponse(404, {}) : jsonResponse(200, jevAnswer),
+      );
+    });
+
+    it('키가 없으면 공개 플롯 정보만 읽고 해시태그 낱말 규칙으로 골라요. jev로는 보내지 않아요', async () => {
+      const result = pick();
+      expect(result.kept).toBe(true);
+      expect(await result.response).toEqual({ ok: true, theme: 'east', by: 'local', plotId: PLOT });
+      expect(urls()).toEqual([PLOT_API + PLOT]);
+      expect(fake.local['plot-theme:' + PLOT]).toMatchObject({ theme: 'east', by: 'local' });
+    });
+
+    it('키가 있으면 플롯의 공개 정보를 jev에 보내 골라요. 캐릭터 그림 주소는 보내지 않아요', async () => {
+      fake.local['encounter-key'] = 'my-key';
+      expect(await pick().response).toEqual({ ok: true, theme: 'battle', by: 'model', plotId: PLOT });
+      expect(urls()).toEqual([PLOT_API + PLOT, JEV_ENDPOINT]);
+      const body = JSON.parse(fetchMock.mock.calls[1]![1].body);
+      expect(body.state).toEqual({ plot_name: '강호십존', hashtags: '무협, 무림, hl', description: '강호의 열 고수' });
+    });
+
+    it('인카운터를 꺼 두어도 키가 있으면 jev가 골라요', async () => {
+      fake.local['encounter-enabled'] = false;
+      fake.local['encounter-key'] = 'my-key';
+      expect(await pick().response).toEqual({ ok: true, theme: 'battle', by: 'model', plotId: PLOT });
+    });
+
+    it('jev가 답하지 않으면 낱말 규칙으로 골라요', async () => {
+      fake.local['encounter-key'] = 'my-key';
+      fetchMock.mockImplementation(async (url: string) => (url === PLOT_API + PLOT ? jsonResponse(200, plot) : jsonResponse(500, {})));
+      expect(await pick().response).toEqual({ ok: true, theme: 'east', by: 'local', plotId: PLOT });
+    });
+
+    it('jev가 고른 플롯은 다시 묻지 않고, 키 없이 고른 것은 키가 생기면 다시 물어요', async () => {
+      fake.local['plot-theme:' + PLOT] = { theme: 'noir', by: 'model', at: 1 };
+      expect(await pick().response).toEqual({ ok: true, theme: 'noir', by: 'model', plotId: PLOT });
+      expect(fetchMock).not.toHaveBeenCalled();
+
+      fake.local['plot-theme:' + PLOT] = { theme: 'east', by: 'local', at: 1 };
+      expect(await pick().response).toEqual({ ok: true, theme: 'east', by: 'local', plotId: PLOT });
+      expect(fetchMock).not.toHaveBeenCalled();
+      fake.local['encounter-key'] = 'my-key';
+      expect(await pick().response).toEqual({ ok: true, theme: 'battle', by: 'model', plotId: PLOT });
+      expect(fake.local['plot-theme:' + PLOT]).toMatchObject({ theme: 'battle', by: 'model' });
+    });
+
+    it('그림 주소의 id가 플롯이 아니면 방 제목으로 검색해, 캐릭터 그림이 같은 플롯을 골라요', async () => {
+      knowTitle('강호십존');
+      const found = { ...plot, characters: [{ imageUrl: UPLOADED }] };
+      fetchMock.mockImplementation(async (url: string) => {
+        if (url.startsWith(SEARCH)) return jsonResponse(200, { plots: [{ id: OTHER_PLOT, name: '강호십존 외전' }, { id: PLOT, name: '강호십존' }], nextCursor: null });
+        if (url === PLOT_API + PLOT) return jsonResponse(200, found);
+        return jsonResponse(404, {});
+      });
+      expect(await pick(UPLOADER, [UPLOADED + '?w=32']).response).toEqual({ ok: true, theme: 'east', by: 'local', plotId: PLOT });
+      // 이름이 방 제목과 똑같은 플롯을 먼저 봅니다.
+      expect(urls()).toEqual([PLOT_API + UPLOADER, SEARCH + 'keyword=%EA%B0%95%ED%98%B8%EC%8B%AD%EC%A1%B4&limit=10', PLOT_API + PLOT]);
+      expect(fake.local['plot-theme:' + PLOT]).toMatchObject({ theme: 'east', by: 'local' });
+      expect(fake.local['plot-theme:' + UPLOADER]).toBeUndefined();
+    });
+
+    it('그 id의 플롯이 있어도 캐릭터 그림이 다르면 그 플롯으로 고르지 않아요', async () => {
+      knowTitle('강호십존');
+      const stranger = 'https://image.zeta-ai.io/profile-image/' + OTHER_PLOT + '/someone.webp';
+      fetchMock.mockImplementation(async (url: string) => {
+        if (url.startsWith(SEARCH)) return jsonResponse(200, { plots: [{ id: PLOT, name: '강호십존' }] });
+        return url === PLOT_API + PLOT ? jsonResponse(200, plot) : jsonResponse(404, {});
+      });
+      expect(await pick(PLOT, [stranger]).response).toEqual({ ok: false, reason: 'notitle' });
+      expect(urls()).toEqual([PLOT_API + PLOT, SEARCH + 'keyword=%EA%B0%95%ED%98%B8%EC%8B%AD%EC%A1%B4&limit=10']);
+      expect(fake.local['plot-theme:' + PLOT]).toBeUndefined();
+    });
+
+    it('방 제목으로 찾지 못하면 적어 두고, 제목이 바뀔 때까지 같은 제목으로 다시 검색하지 않아요', async () => {
+      // 방을 옮긴 직후라 바깥 페이지에 앞 방의 제목이 남아 있던 경우입니다.
+      knowTitle('앞 방의 제목');
+      const found = { ...plot, characters: [{ imageUrl: UPLOADED }] };
+      fetchMock.mockImplementation(async (url: string) => {
+        if (url.startsWith(SEARCH)) return jsonResponse(200, { plots: url.includes('keyword=%EA%B0%95') ? [{ id: PLOT, name: '강호십존' }] : [{ id: OTHER_PLOT, name: '앞 방의 제목' }] });
+        if (url === PLOT_API + PLOT) return jsonResponse(200, found);
+        if (url === PLOT_API + OTHER_PLOT) return jsonResponse(200, plot);
+        return jsonResponse(404, {});
+      });
+      expect(await pick(UPLOADER, [UPLOADED]).response).toEqual({ ok: false, reason: 'notitle' });
+      expect(fake.session['tab-title:5']).toEqual({ roomId: 'room-1', title: '앞 방의 제목', missed: '앞 방의 제목' });
+      const searched = () => urls().filter((url) => url.startsWith(SEARCH)).length;
+      expect(searched()).toBe(1);
+      expect(await pick(UPLOADER, [UPLOADED]).response).toEqual({ ok: false, reason: 'notitle' });
+      expect(searched()).toBe(1);
+
+      fake.dispatch({ type: 'room-title', roomId: 'room-1', title: '강호십존' }, fromTab(5));
+      await flush();
+      expect(await pick(UPLOADER, [UPLOADED]).response).toEqual({ ok: true, theme: 'east', by: 'local', plotId: PLOT });
+      expect(searched()).toBe(2);
+    });
+
+    it('방 제목을 아직 모르거나 다른 방의 제목이면 검색하지 않고 notitle로 답해요', async () => {
+      expect(await pick(UPLOADER, [UPLOADED]).response).toEqual({ ok: false, reason: 'notitle' });
+      knowTitle('강호십존', 'room-0');
+      expect(await pick(UPLOADER, [UPLOADED]).response).toEqual({ ok: false, reason: 'notitle' });
+      expect(urls().some((url) => url.startsWith(SEARCH))).toBe(false);
+    });
+
+    it('플롯 정보를 읽지 못하면 전에 고른 것을, 그것도 없으면 찾지 못했다고 답해요', async () => {
+      knowTitle('강호십존');
+      fetchMock.mockImplementation(async () => jsonResponse(404, {}));
+      expect(await pick().response).toEqual({ ok: false, reason: 'notitle' });
+      // 키가 생겨 다시 물었는데 읽지 못하면, 키 없이 골라 둔 것을 그대로 씁니다.
+      fake.local['plot-theme:' + PLOT] = { theme: 'east', by: 'local', at: 1 };
+      fake.local['encounter-key'] = 'my-key';
+      expect(await pick().response).toEqual({ ok: true, theme: 'east', by: 'local', plotId: PLOT });
+    });
+
+    it('플롯 id 모양이 아니고 제타의 캐릭터 그림도 없으면 아무 데도 보내지 않아요', async () => {
+      expect(await pick('../rooms/abc', []).response).toEqual({ ok: false, reason: 'error' });
+      expect(await pick(null, ['https://example.com/face.webp', 'javascript:alert(1)']).response).toEqual({ ok: false, reason: 'error' });
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it('팝업이 보낸 테마 요청은 받지 않아요', async () => {
+      const result = fake.dispatch({ type: 'theme-pick', plotId: PLOT, faces: [FACE] }, fromPopup);
+      expect(result.kept).toBe(false);
+      await flush();
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('방 제목(room-title)', () => {
+    it('바깥 페이지가 알려 준 방 제목을 session 저장소의 tab-title:<탭 id>에 방 id와 함께 적어요', async () => {
+      const result = fake.dispatch({ type: 'room-title', roomId: 'room-1', title: '자고 일어나니 모습이 바뀌어 있었다' }, fromTab(5));
+      expect(result.kept).toBe(false);
+      await flush();
+      expect(fake.session).toEqual({ 'tab-title:5': { roomId: 'room-1', title: '자고 일어나니 모습이 바뀌어 있었다' } });
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it('긴 제목은 100자까지만 적고, 모양이 다르거나 팝업이 보낸 것은 적지 않아요', async () => {
+      fake.dispatch({ type: 'room-title', roomId: 'room-1', title: '가'.repeat(150) }, fromTab(5));
+      fake.dispatch({ type: 'room-title', roomId: 'room-2', title: 42 }, fromTab(6));
+      fake.dispatch({ type: 'room-title', roomId: 'room-3', title: '제목' }, fromPopup);
+      await flush();
+      expect(fake.session).toEqual({ 'tab-title:5': { roomId: 'room-1', title: '가'.repeat(100) } });
+    });
+
+    it('탭이 닫히면 그 탭의 방 제목도 지워요', async () => {
+      fake.session['tab:5'] = 'room-1';
+      fake.session['tab-title:5'] = { roomId: 'room-1', title: '제목' };
+      fake.removeTab(5);
+      await flush();
+      expect(fake.session).toEqual({});
     });
   });
 });

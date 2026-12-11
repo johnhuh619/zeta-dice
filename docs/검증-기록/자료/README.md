@@ -11,6 +11,8 @@
 | [2026-12-09-jev-linguistic-probe.json](2026-12-09-jev-linguistic-probe.json) | 답변 86개의 원문, 작성자 표시(심다은 방 30개에 Y 승부처, B 애매, N 아님), 처음 질문 넷(old), 첫 시험의 질문 여섯(ling), 문헌에서 옮긴 질문 아홉(lit)의 점수. scripts/jev-rule-probe.mjs가 이 답변을 읽습니다. | 04의 4-3 |
 | [2026-12-09-jev-rule-probe.json](2026-12-09-jev-rule-probe.json) | 지금 익스텐션이 묻는 질문 아홉의 점수와 두 단 규칙의 판단(86개). scripts/jev-rule-probe.mjs --out으로 만듦. local-rule-probe.mjs와 encounter-label-score.mjs가 읽습니다. | 04의 4-5 |
 | [2026-12-09-local-rule-probe.json](2026-12-09-local-rule-probe.json) | 키 없는 기본 규칙을 같은 86개에 돌린 결과. scripts/local-rule-probe.mjs --out으로 만듦. 안의 source 필드는 만들 때의 경로(docs/tests/…)를 그대로 두었습니다. | 04의 4-6 |
+| [2026-12-11-plot-face-probe.json](2026-12-11-plot-face-probe.json) | 인기 플롯 249개의 인물 그림 주소에 플롯 id 규칙을 돌린 결과(플롯마다 인물 수, 그 플롯의 id를 가진 그림 수, 규칙이 고른 id). scripts/plot-face-probe.mjs --out으로 만듦 | 09의 9-1 |
+| [2026-12-11-theme-probe.json](2026-12-11-theme-probe.json) | 같은 249개에 jev의 테마 질문을 물은 확률과 지연, 보낸 이름과 해시태그와 소개의 앞 120자. scripts/theme-probe.mjs --out으로 만듦. local 필드는 처음 낱말 규칙의 것이고, 지금 규칙은 scripts/theme-rule-probe.mjs가 다시 셉니다. | 09의 9-2, 9-3 |
 | [2026-12-09-encounter-labeling.html](2026-12-09-encounter-labeling.html) | 사람이 답변 42개에 승부처 표시를 매기는 페이지. 브라우저에서 열어 표시하면 encounter-labels.json을 내려받고, node scripts/encounter-label-score.mjs <그 파일>로 규칙과 견줍니다. 아직 표시 결과는 없습니다. | 04의 4-7 |
 
 ## 바깥 자료의 복사본

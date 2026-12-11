@@ -4,13 +4,13 @@ import type { EncounterKind } from '../../core/encounter-kinds';
 import type { Judge } from './index';
 
 /**
- * 판단 모델 jev에 묻고, 그 답을 인카운터 판단(종류와 세기)으로 바꾸는 일을 이 파일 하나가 맡습니다.
+ * 판단 모델 jev에 묻고, 그 답을 인카운터 판단(종류와 세기)으로 바꾸는 일을 이 파일이 맡습니다.
  * 질문 아홉은 jev-questions.json에 있습니다. scripts/jev-rule-probe.mjs가 같은 파일을 읽어 저장해 둔 답변에 물어 봅니다.
  * 질문의 이름(JUDGE_IDS)과 그 점수를 판단으로 바꾸는 규칙(judgeReply)은 이 질문 묶음에 딸린 것이라 여기에 둡니다.
  * 밖으로는 판단만 나갑니다. 다른 모델로 바꾸려면 judges/ 안에 공급자를 하나 더 만들고 index.ts에서 고르면 됩니다.
  *
  * 앞부분(요청 만들기, 답 읽기, 점수를 판단으로 바꾸기)은 chrome도 네트워크도 모르는 순수 함수입니다.
- * 실제로 부르는 일은 맨 아래 jevJudge가 합니다.
+ * 실제로 부르는 일은 맨 아래 askJev 하나가 합니다. 테마 고르기(jev-theme.ts)도 같은 함수로 묻습니다.
  */
 
 export const JEV_ENDPOINT = 'https://api.typesafe.ai/v1/systemone';
@@ -79,31 +79,41 @@ export function judgeReply(s: JudgeScores, yes = YES_AT): Judgement | null {
   return null;
 }
 
+/** jev에 묻지 못한 까닭. 401과 403은 key, JEV_TIMEOUT_MS 안에 답이 없으면 timeout, 그 밖은 error입니다. */
+export type JevFailure = 'key' | 'timeout' | 'error';
+
 /**
- * 이 키로 jev에 묻는 판단 공급자. 캐릭터의 답변 하나를 보내고, 돌아온 점수를 판단으로 바꿔 돌려줍니다.
- * 늦거나 실패하면 조용히 포기하고 그 까닭을 돌려줍니다. 401과 403은 key, JEV_TIMEOUT_MS 안에 답이 없으면 timeout, 그 밖은 error입니다.
+ * 이 키로 jev에 한 번 묻고 답(JSON)을 돌려줍니다. 익스텐션에서 jev로 나가는 요청은 모두 이 함수를 지납니다.
+ * 늦거나 실패하면 조용히 포기하고 그 까닭을 돌려줍니다.
  */
+export async function askJev(key: string, body: string): Promise<{ ok: true; data: unknown } | { ok: false; reason: JevFailure }> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), JEV_TIMEOUT_MS);
+  try {
+    const response = await fetch(JEV_ENDPOINT, {
+      method: 'POST',
+      headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
+      body,
+      signal: controller.signal,
+    });
+    if (response.status === 401 || response.status === 403) return { ok: false, reason: 'key' };
+    if (!response.ok) return { ok: false, reason: 'error' };
+    return { ok: true, data: await response.json() };
+  } catch {
+    return { ok: false, reason: controller.signal.aborted ? 'timeout' : 'error' };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** 이 키로 jev에 묻는 판단 공급자. 캐릭터의 답변 하나를 보내고, 돌아온 점수를 판단으로 바꿔 돌려줍니다. */
 export function jevJudge(key: string): Judge {
   return {
     async judge(text) {
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), JEV_TIMEOUT_MS);
-      try {
-        const response = await fetch(JEV_ENDPOINT, {
-          method: 'POST',
-          headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
-          body: buildJudgeBody(text),
-          signal: controller.signal,
-        });
-        if (response.status === 401 || response.status === 403) return { ok: false, reason: 'key' };
-        if (!response.ok) return { ok: false, reason: 'error' };
-        const scores = parseJudgeReply(await response.json());
-        return scores ? { ok: true, judged: judgeReply(scores) } : { ok: false, reason: 'error' };
-      } catch {
-        return { ok: false, reason: controller.signal.aborted ? 'timeout' : 'error' };
-      } finally {
-        clearTimeout(timer);
-      }
+      const asked = await askJev(key, buildJudgeBody(text));
+      if (!asked.ok) return asked;
+      const scores = parseJudgeReply(asked.data);
+      return scores ? { ok: true, judged: judgeReply(scores) } : { ok: false, reason: 'error' };
     },
   };
 }

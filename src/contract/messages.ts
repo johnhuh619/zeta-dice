@@ -1,4 +1,6 @@
 import type { Judgement } from '../core/encounter';
+import type { ThemePicker } from '../core/plot-theme';
+import type { ThemeId } from '../core/theme';
 import type { CanRoll, StageRoll, StageState } from './stage-dto';
 
 /**
@@ -35,6 +37,8 @@ interface Entry {
 export interface Protocol {
   /** 바깥 페이지 → 백그라운드: 주소가 바뀌어 방 id가 정해졌어요. */
   'room-changed': { req: { roomId: string | null }; reply: void; from: 'page'; to: 'background' };
+  /** 바깥 페이지 → 백그라운드: 이 방의 제목(플롯 이름)이에요. 테마를 고를 때 플롯을 공개 검색으로 찾는 데 씁니다. */
+  'room-title': { req: { roomId: string; title: string }; reply: void; from: 'page'; to: 'background' };
   /** 채팅 프레임 → 백그라운드: 이 탭의 방 id를 알려 주세요. */
   'get-room': { req: {}; reply: RoomReply; from: 'frame'; to: 'background' };
   /** 백그라운드 → 채팅 프레임: 이 탭의 방 id예요. */
@@ -71,6 +75,11 @@ export interface Protocol {
   'stage-full': { req: { on: boolean }; reply: void; from: 'page'; to: 'frame' };
   /** 채팅 프레임 → 백그라운드: 이 답변이 승부처인지 판단 모델에 물어봐 주세요. */
   'encounter-judge': { req: { text: string }; reply: JudgeReply; from: 'frame'; to: 'background' };
+  /**
+   * 채팅 프레임 → 백그라운드: 이 방의 플롯에 맞는 테마를 골라 주세요.
+   * plotId는 캐릭터 그림 주소에서 읽은 id(없으면 null), faces는 화면에 보이는 캐릭터 그림 주소들입니다.
+   */
+  'theme-pick': { req: { plotId: string | null; faces: string[] }; reply: ThemePickReply; from: 'frame'; to: 'background' };
 }
 
 /** 표의 모든 줄이 Entry 모양인지 확인합니다. 어긋나면 여기서 컴파일되지 않습니다. */
@@ -106,6 +115,7 @@ export interface Route<K extends MessageType = MessageType> {
  */
 export const ROUTES: { readonly [K in MessageType]: Route<K> } = {
   'room-changed': { from: 'page', to: 'background' },
+  'room-title': { from: 'page', to: 'background' },
   'get-room': { from: 'frame', to: 'background' },
   room: { from: 'background', to: 'frame' },
   'get-tab-room': { from: 'popup', to: 'background' },
@@ -121,6 +131,7 @@ export const ROUTES: { readonly [K in MessageType]: Route<K> } = {
   'stage-dismiss': { from: 'page', to: 'frame' },
   'stage-full': { from: 'page', to: 'frame' },
   'encounter-judge': { from: 'frame', to: 'background' },
+  'theme-pick': { from: 'frame', to: 'background' },
 };
 
 /** 표에 있는 메시지 이름인지. 받은 메시지는 모양을 믿을 수 없으므로 이것으로 먼저 거릅니다. */
@@ -162,3 +173,11 @@ export interface StageReady {
  * 그때 프레임은 답을 실패(error)로 보고 기본 규칙으로 판단합니다. 그래서 옛 프레임이 새 모양의 답을 받는 일은 없습니다.
  */
 export type JudgeReply = { ok: true; judged: Judgement | null } | { ok: false; reason: 'off' | 'nokey' | 'key' | 'timeout' | 'error' };
+
+/**
+ * theme-pick의 답. 고른 테마와 누가 골랐는지(model: 판단 모델 jev, local: 해시태그 낱말 규칙)입니다.
+ * plotId는 찾아낸 플롯입니다. 화면의 캐릭터 그림과 같은 그림을 가진 플롯만 찾아낸 것으로 칩니다.
+ * 찾지 못했으면 ok가 false입니다. notitle은 그림 주소로 찾지 못했고 방 제목으로도 아직 찾지 못한 경우입니다(제목을 아직 모르거나, 지금 제목으로 찾아보고 못 찾음).
+ * 제목이 바뀌면 다시 찾으므로 잠시 뒤 다시 물을 수 있습니다. error는 다시 묻지 않습니다. 그때 프레임은 기본 테마를 씁니다.
+ */
+export type ThemePickReply = { ok: true; theme: ThemeId; by: ThemePicker; plotId: string } | { ok: false; reason: 'error' | 'notitle' };

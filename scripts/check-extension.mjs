@@ -1,6 +1,7 @@
 // dist/를 Chromium에 실제 익스텐션으로 로드해 확인합니다(PRD 8장 7번과 방 id 전달 경로).
 // 실제 제타에는 접속하지 않습니다. zeta-ai.io와 frame.pingpong.ai 주소는 이 스크립트가 가짜 페이지로
 // 응답하고, 그 밖의 모든 요청은 막습니다. 가짜 프레임은 연습용 페이지의 fake-zeta.js를 씁니다.
+import { readFileSync } from 'node:fs';
 import { createChecker, launchExtension, outerPage } from './lib/ext-env.mjs';
 
 const ROOM_URL = 'https://zeta-ai.io/ko/rooms/test-room-1';
@@ -18,6 +19,19 @@ const JEV_URL = 'https://api.typesafe.ai/v1/systemone';
 const jevCalls = [];
 const jevScores = { closed: 0.05, demand: 0.95, force: 0.9, account: 0.8, sanction: 0.2, stakes: 0.7, inner: 0.9, threat: 0.1, danger: 0.05 };
 const jevAnswer = { model: 'jev-test', answers: Object.fromEntries(Object.entries(jevScores).map(([id, noul]) => [id, { noul }])) };
+/** 테마 자동 선택: 제타의 공개 플롯 API와 그림 서버. 실제로 내보내지 않고 여기서 답합니다. */
+const PLOT_API = 'https://api.zeta-ai.io/v1/plots/';
+const TEST_PLOT = '3b0e84b9-1111-4222-8333-444455556666';
+const MY_PROFILE = '7687b185-5705-4472-8fb8-7a177312ecb5';
+const plotCalls = [];
+/** 공개 플롯 API의 답. 캐릭터 그림이 아래에서 채팅에 넣는 그림과 같아야 백그라운드가 그 방의 플롯으로 봅니다. */
+const plotAnswer = {
+  name: '강호십존',
+  hashtags: ['무협', '무림', 'hl'],
+  shortDescription: '강호의 열 고수',
+  characters: [{ imageUrl: 'https://image.zeta-ai.io/profile-image/' + TEST_PLOT + '/face.webp' }],
+};
+const facePng = readFileSync('dist/icons/icon-48.png');
 /**
  * dist를 익스텐션으로 올린 Chromium을 그 창 크기로 띄웁니다.
  * 화면 없는 Chromium은 창 크기를 바꾼 뒤에 다른 출처 프레임 안의 마우스 클릭을 전하지 못할 때가 있어서,
@@ -32,6 +46,11 @@ function launch(viewport) {
         jevCalls.push({ auth: route.request().headers().authorization, body: route.request().postDataJSON() });
         return route.fulfill({ json: jevAnswer });
       }
+      if (url.startsWith(PLOT_API)) {
+        plotCalls.push(url);
+        return route.fulfill({ json: plotAnswer });
+      }
+      if (url.startsWith('https://image.zeta-ai.io/')) return route.fulfill({ contentType: 'image/png', body: facePng });
       blocked.push(url);
     },
   });
@@ -143,9 +162,10 @@ try {
   check(await popup.locator('#theme-select').isDisabled(), '제타 대화방이 아닌 탭에서는 테마를 고를 수 없어요');
   check(/제타 대화방에서/.test((await popup.locator('#theme-state').textContent()) ?? ''), '테마 줄이 대화방에서 고르라고 알려 줘요');
   check(
-    (await popup.locator('#portrait-pick input[value="f"]').isChecked()) && (await popup.locator('#full-pick input[value="always"]').isChecked()),
-    '내 그림은 기본 여자, 굴림 화면은 와이드가 처음 값이에요',
+    (await popup.locator('#portrait-pick input[value="zeta"]').isChecked()) && (await popup.locator('#full-pick input[value="always"]').isChecked()),
+    '내 그림은 제타 프로필, 굴림 화면은 와이드가 처음 값이에요',
   );
+  check((await popup.locator('#portrait-pick input').count()) === 3, '내 그림은 제타 프로필, 기본 여자, 기본 남자 셋 가운데 골라요');
   check((await popup.locator('#full-pick input').count()) === 2, '굴림 화면은 와이드와 우측 둘만 골라요');
   await popup.locator('#portrait-pick label', { hasText: '기본 남자' }).click();
   await popup.locator('#full-pick label', { hasText: '우측' }).click();
@@ -159,6 +179,11 @@ try {
   await popup.locator('#theme-select:not([disabled])').waitFor({ timeout: 3000 }).catch(() => {});
   check(await popup.locator('#theme-select').isEnabled(), '제타 대화방이 활성 탭이면 이 방의 테마를 고를 수 있어요');
   check(await popup.locator('#portrait-pick input[value="m"]').isChecked(), '다시 열어도 고른 내 그림이 보여요');
+  check(
+    (await popup.locator('#theme-select').inputValue()) === 'auto' && (await popup.locator('#theme-select option').first().textContent()) === '자동(플롯에 맞춰)',
+    '테마의 처음 값은 자동(플롯에 맞춰)이에요',
+  );
+  check(/고르기 전에는 기본 테마/.test((await popup.locator('#theme-state').textContent()) ?? ''), '아직 고르지 못한 방이면 그렇다고 알려 줘요');
   await popup.locator('#theme-select').selectOption('noir');
   await popup.waitForTimeout(200);
   scene = await sceneSettings();
@@ -515,6 +540,39 @@ try {
   await sendNow();
   await worker.evaluate(() => chrome.storage.local.remove(['stage-full', 'theme:wide-room']));
   await wide.waitForTimeout(300);
+
+  // ── 플롯에 맞춘 테마와 내 프로필 그림 ──
+  // 가짜 제타의 그림은 data: 주소라 플롯을 알 수 없습니다. 캐릭터와 내 그림을 실제 제타의 그림 주소 꼴로 바꿔 넣으면,
+  // 프레임이 캐릭터 그림에서 플롯 id를 읽고, 백그라운드가 공개 플롯 API(여기서 답함)의 해시태그로 테마를 고릅니다. 키가 없으므로 낱말 규칙입니다.
+  check(plotCalls.length === 0 && (await stage.locator('.root').getAttribute('data-theme')) === 'default', '플롯을 모르면 공개 플롯 API를 부르지 않고 기본 테마예요', JSON.stringify(plotCalls));
+  await worker.evaluate(() => chrome.storage.local.remove('me-portrait'));
+  const plotFace = 'https://image.zeta-ai.io/profile-image/' + TEST_PLOT + '/face.webp?w=32';
+  const myFace = 'https://image.zeta-ai.io/profile-image/' + MY_PROFILE + '/me.webp?w=32';
+  const swapFaces = (selector, src) =>
+    wideFrame.locator(selector).evaluateAll((imgs, next) => {
+      for (const img of imgs) {
+        const copy = img.cloneNode();
+        copy.src = next;
+        img.replaceWith(copy);
+      }
+    }, src);
+  await swapFaces('.row-ai .avatar img', plotFace);
+  await swapFaces('.row-user .avatar img', myFace);
+  await wide.waitForTimeout(800);
+  const autoTheme = (await worker.evaluate(() => chrome.storage.local.get('theme-auto:wide-room')))['theme-auto:wide-room'];
+  check(
+    autoTheme?.theme === 'east' && autoTheme?.by === 'local' && autoTheme?.plotId === TEST_PLOT,
+    '캐릭터 그림에서 플롯을 알아내, 해시태그(무협)로 동양 테마를 골라 이 방에 적어 둬요',
+    JSON.stringify(autoTheme),
+  );
+  check(plotCalls.length === 1 && plotCalls[0] === PLOT_API + TEST_PLOT, '내 그림의 id는 플롯으로 세지 않고, 공개 플롯 API를 그 플롯으로 한 번만 불러요', JSON.stringify(plotCalls));
+  check(jevCalls.length === 0, '키가 없으면 테마를 고를 때도 판단 모델로 보내지 않아요');
+  check((await stage.locator('.root').getAttribute('data-theme')) === 'east', '자동으로 고른 테마가 판에 전해져요');
+  const meFace = await stage.locator('.me-f img').getAttribute('src');
+  check(meFace === myFace.replace('w=32', 'w=384'), '내 그림 자리에 내 메시지의 제타 프로필 그림을 써요', meFace);
+  await worker.evaluate(() => chrome.storage.local.set({ 'me-portrait': 'f' }));
+  await wide.waitForTimeout(300);
+  check((await stage.locator('.me-f img').getAttribute('src'))?.endsWith('pt-default-f.webp'), '기본 여자 그림을 고르면 내 프로필 그림 대신 그것을 써요');
 
   // ── 인카운터: 처음에는 켜져 있되 키가 없어 기기 안에서만 판단합니다. 키를 넣으면 도착한 답변 하나를 판단 모델에 묻고, 승부처면 등장 연출과 함께 판에 알립니다 ──
   const encounterOf = async (room) => (await worker.evaluate((key) => chrome.storage.local.get(key), 'enc:' + room))['enc:' + room];

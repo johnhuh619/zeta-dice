@@ -199,6 +199,8 @@
   var ENCOUNTER_STATUS_KEY = "encounter-status";
   var THEME_KEY_PREFIX = "theme:";
   var themeKey = (roomId) => THEME_KEY_PREFIX + roomId;
+  var AUTO_THEME_KEY_PREFIX = "theme-auto:";
+  var autoThemeKey = (roomId) => AUTO_THEME_KEY_PREFIX + roomId;
   var onUnlessFalse = (value) => value !== false;
 
   // src/contract/stage-dto.ts
@@ -221,29 +223,49 @@
     east: "동양"
   };
 
+  // src/core/plot-theme.ts
+  var PLOT_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  function isPlotId(value) {
+    return typeof value === "string" && PLOT_ID.test(value);
+  }
+  function normalizePicked(value) {
+    if (!value || typeof value !== "object") return null;
+    const { theme, by, plotId, from } = value;
+    if (!THEME_IDS.includes(theme)) return null;
+    if (by !== "model" && by !== "local") return null;
+    return {
+      theme,
+      by,
+      ...isPlotId(plotId) ? { plotId } : {},
+      ...typeof from === "string" && from !== "" && from.length <= 300 ? { from } : {}
+    };
+  }
+
   // src/core/scene-prefs.ts
+  var AUTO_THEME = "auto";
   var FULL_MODES = ["always", "off"];
   var DEFAULT_FULL = "always";
-  var ME_PORTRAITS = ["f", "m"];
+  var ME_PORTRAITS = ["zeta", "f", "m"];
   var FULL_LABELS = { always: "와이드", off: "우측" };
-  var PORTRAIT_LABELS = { f: "기본 여자", m: "기본 남자" };
-  function normalizeTheme(value) {
-    return THEME_IDS.includes(value) ? value : DEFAULT_SCENE.theme;
+  var PORTRAIT_LABELS = { zeta: "제타 프로필", f: "기본 여자", m: "기본 남자" };
+  function normalizeThemePref(value) {
+    return THEME_IDS.includes(value) ? value : AUTO_THEME;
   }
   function normalizeFull(value) {
     return FULL_MODES.includes(value) ? value : DEFAULT_FULL;
   }
   function normalizePortrait(value) {
-    return ME_PORTRAITS.includes(value) ? value : DEFAULT_SCENE.me.portrait;
+    return ME_PORTRAITS.includes(value) ? value : "zeta";
   }
   function scenePrefKeys(roomId) {
-    return roomId ? [ME_PORTRAIT_KEY, STAGE_FULL_KEY, themeKey(roomId)] : [ME_PORTRAIT_KEY, STAGE_FULL_KEY];
+    return roomId ? [ME_PORTRAIT_KEY, STAGE_FULL_KEY, themeKey(roomId), autoThemeKey(roomId)] : [ME_PORTRAIT_KEY, STAGE_FULL_KEY];
   }
   function readScenePrefs(items, roomId) {
     return {
-      theme: roomId ? normalizeTheme(items[themeKey(roomId)]) : DEFAULT_SCENE.theme,
+      theme: roomId ? normalizeThemePref(items[themeKey(roomId)]) : DEFAULT_SCENE.theme,
       full: normalizeFull(items[STAGE_FULL_KEY]),
-      portrait: normalizePortrait(items[ME_PORTRAIT_KEY])
+      portrait: normalizePortrait(items[ME_PORTRAIT_KEY]),
+      picked: roomId ? normalizePicked(items[autoThemeKey(roomId)]) : null
     };
   }
 
@@ -278,6 +300,7 @@
   var themeSelect = document.querySelector("#theme-select");
   var themeState = document.querySelector("#theme-state");
   var portraitPick = document.querySelector("#portrait-pick");
+  var portraitState = document.querySelector("#portrait-state");
   var fullPick = document.querySelector("#full-pick");
   var fullState = document.querySelector("#full-state");
   var percent = (chance) => `${Math.round(chance * 100)}%`;
@@ -301,10 +324,16 @@
       stageState.textContent = on ? "넓은 창에서 채팅 오른쪽 여백에 주사위 판이 보여요." : "판을 접었어요. 입력창 위의 패널 안에서 굴려요.";
     }
   }
-  function withRo(word) {
+  function finalOf(word) {
     const last = word.charCodeAt(word.length - 1) - 44032;
-    const final = last >= 0 && last < 11172 ? last % 28 : 0;
+    return last >= 0 && last < 11172 ? last % 28 : 0;
+  }
+  function withRo(word) {
+    const final = finalOf(word);
     return word + (final === 0 || final === 8 ? "로" : "으로");
+  }
+  function quotedWithEul(word) {
+    return '"' + word + '"' + (finalOf(word) === 0 ? "를" : "을");
   }
   var JUDGE_NAMES = { model: "판단 모델", local: "기본 규칙" };
   function keyInUse(ownKey, demoOn) {
@@ -349,6 +378,21 @@
     always: "굴릴 때마다 화면 가득 장면을 보여 줘요. 상대의 말과 내 시도가 말풍선으로 붙어요.",
     off: "오른쪽 여백의 판에서만 굴려요. 상대의 말과 내 시도는 판에 넘기지 않아요."
   };
+  var PORTRAIT_LINES = {
+    zeta: "내 메시지 옆의 제타 프로필 그림을 써요. 찾지 못하면 기본 여자 그림이에요.",
+    f: "익스텐션의 기본 여자 그림을 써요.",
+    m: "익스텐션의 기본 남자 그림을 써요."
+  };
+  var THEME_CHOICES = [AUTO_THEME, ...THEME_IDS];
+  var themeChoiceLabel = (pref) => pref === AUTO_THEME ? "자동(플롯에 맞춰)" : THEME_LABELS[pref];
+  function themeLine(roomId, prefs) {
+    if (!roomId) return "제타 대화방에서 고를 수 있어요.";
+    if (prefs.theme !== AUTO_THEME) return "이 방에서 굴릴 때 배경과 판이 이 테마로 바뀌어요.";
+    const { picked } = prefs;
+    if (!picked) return "캐릭터의 그림에서 플롯을 알아내, 플롯의 공개 정보(이름, 해시태그, 소개)를 보고 골라요. 고르기 전에는 기본 테마예요.";
+    const who = picked.by === "model" ? "판단 모델(jev)" : "해시태그 낱말 규칙";
+    return "이 방의 플롯을 보고 " + who + "이 " + quotedWithEul(THEME_LABELS[picked.theme]) + " 골랐어요. 다른 테마로 바꿀 수 있어요.";
+  }
   async function activeRoom() {
     try {
       const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
@@ -382,10 +426,10 @@
     const prefs = readScenePrefs(await chrome.storage.local.get(scenePrefKeys(roomId)), roomId);
     if (themeSelect) {
       themeSelect.replaceChildren(
-        ...THEME_IDS.map((id) => {
+        ...THEME_CHOICES.map((id) => {
           const option = document.createElement("option");
           option.value = id;
-          option.textContent = THEME_LABELS[id];
+          option.textContent = themeChoiceLabel(id);
           return option;
         })
       );
@@ -393,13 +437,18 @@
       themeSelect.disabled = roomId === null;
       themeSelect.addEventListener("change", () => {
         if (!roomId) return;
-        void chrome.storage.local.set({ [themeKey(roomId)]: themeSelect.value });
+        const theme = themeSelect.value;
+        if (themeState) themeState.textContent = themeLine(roomId, { theme, picked: prefs.picked });
+        void chrome.storage.local.set({ [themeKey(roomId)]: theme });
       });
     }
-    if (themeState) {
-      themeState.textContent = roomId ? "이 방에서 굴릴 때 배경과 판이 이 테마로 바뀌어요." : "제타 대화방에서 고를 수 있어요.";
-    }
+    if (themeState) themeState.textContent = themeLine(roomId, prefs);
+    const paintPortrait = (portrait) => {
+      if (portraitState) portraitState.textContent = PORTRAIT_LINES[portrait];
+    };
+    paintPortrait(prefs.portrait);
     renderSeg(portraitPick, "me-portrait", ME_PORTRAITS, PORTRAIT_LABELS, prefs.portrait, (value) => {
+      paintPortrait(value);
       void chrome.storage.local.set({ [ME_PORTRAIT_KEY]: value });
     });
     const paintFull = (mode) => {

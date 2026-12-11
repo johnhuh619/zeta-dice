@@ -1,7 +1,8 @@
-import { ROUTES, isMessageType, type ExtMessage, type JudgeReply, type MessageOf, type MessageType, type Protocol } from '../contract/messages';
-import { tabKey } from '../contract/storage-keys';
+import { ROUTES, isMessageType, type ExtMessage, type JudgeReply, type MessageOf, type MessageType, type Protocol, type ThemePickReply } from '../contract/messages';
+import { tabKey, tabTitleKey } from '../contract/storage-keys';
 import { answer, type Answer } from '../shared/bridge';
 import { judge } from './judges';
+import { pickTheme } from './theme-pick';
 
 /**
  * 바깥 페이지가 알려 준 방 id를 탭마다 기억했다가 채팅 프레임에 전달합니다.
@@ -11,8 +12,13 @@ import { judge } from './judges';
  * 어디로 전할지는 메시지 계약의 길 표(contract/messages.ts의 ROUTES)를 보고 정하고, 받은 쪽의 답을 그대로 보낸 쪽에 돌려줍니다.
  *
  * 프레임이 부탁한 인카운터 판단은 판단 공급자(judges/)에게 넘기고, 그 판단(종류와 세기)을 돌려줍니다.
- * 익스텐션이 바깥으로 보내는 요청은 판단 공급자의 것 하나뿐이고, 유저가 팝업에서 자기 키를 넣었거나 체험용 키를 켰을 때만 나갑니다.
- * 인카운터는 기본으로 켜져 있지만, 키가 없으면 프레임이 기기 안의 기본 규칙으로 판단하므로 바깥으로 아무것도 나가지 않습니다.
+ * 프레임이 부탁한 테마 고르기는 theme-pick.ts가 맡습니다. 바깥 페이지가 알려 준 방 제목은 탭마다 기억해 두었다가 그때 씁니다.
+ *
+ * 익스텐션이 바깥으로 보내는 요청은 둘입니다.
+ *   - 제타의 공개 플롯 API(api.zeta-ai.io): 테마를 자동으로 고를 때 플롯 id나 방 제목으로 플롯의 공개 정보를 읽습니다. 대화 내용은 싣지 않습니다.
+ *   - 판단 모델 jev(api.typesafe.ai): 유저가 팝업에서 자기 키를 넣었거나 체험용 키를 켰을 때만 나갑니다.
+ *     인카운터는 캐릭터의 마지막 답변 글을, 테마는 플롯의 공개 정보를 보냅니다.
+ * 키가 없으면 인카운터와 테마 모두 기기 안의 규칙으로 고르므로 jev로는 아무것도 나가지 않습니다.
  */
 
 /** 그 탭에서 바깥 페이지가 알려 준 방 id. 제타 대화방이 아니거나 모르면 null입니다. */
@@ -38,6 +44,10 @@ const handlers: { [K in ToBackground]: (message: MessageOf<K>, tabId: number | u
       // 아직 프레임 스크립트가 없으면, 프레임이 시작할 때 get-room으로 물어봅니다.
     });
   },
+  'room-title'(message, tabId) {
+    if (tabId === undefined || typeof message.roomId !== 'string' || typeof message.title !== 'string') return;
+    void chrome.storage.session.set({ [tabTitleKey(tabId)]: { roomId: message.roomId, title: message.title.slice(0, 100) } });
+  },
   'get-room'(_message, tabId) {
     if (tabId === undefined) return { roomId: null };
     return chrome.storage.session
@@ -53,6 +63,9 @@ const handlers: { [K in ToBackground]: (message: MessageOf<K>, tabId: number | u
   },
   'encounter-judge'(message) {
     return judge(message.text).catch((): JudgeReply => ({ ok: false, reason: 'error' }));
+  },
+  'theme-pick'(message, tabId) {
+    return pickTheme(message, tabId).catch((): ThemePickReply => ({ ok: false, reason: 'error' }));
   },
 };
 
@@ -88,5 +101,5 @@ chrome.runtime.onMessage.addListener((message: ExtMessage | undefined, sender, s
 });
 
 chrome.tabs.onRemoved.addListener((tabId) => {
-  void chrome.storage.session.remove(tabKey(tabId));
+  void chrome.storage.session.remove([tabKey(tabId), tabTitleKey(tabId)]);
 });

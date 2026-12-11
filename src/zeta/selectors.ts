@@ -19,6 +19,11 @@ export const ZETA = {
   avatarImage: 'button img',
   /** 바깥 페이지에서 본 채팅 칸. 이 주소의 iframe이고, 그 오른쪽이 판을 올리는 여백입니다. */
   chatFrame: 'iframe[src*="frame.pingpong.ai"]',
+  /**
+   * 바깥 페이지 위쪽의 방 제목(플롯 이름). 누르면 플롯 프로필로 가는 버튼이고, 접근성 이름이 "Open plot profile"입니다(2026-12-12 실제 제타에서 확인).
+   * 테마를 고를 때 그림 주소로 플롯을 찾지 못하면 이 제목으로 공개 검색을 합니다.
+   */
+  roomTitle: 'button[aria-label="Open plot profile"]',
 } as const;
 
 /**
@@ -62,6 +67,12 @@ export function findTextarea(root: ParentNode): HTMLTextAreaElement | null {
 
 export function findSendButton(root: ParentNode): HTMLButtonElement | null {
   return root.querySelector<HTMLButtonElement>(ZETA.sendButton);
+}
+
+/** 바깥 페이지의 방 제목. 띄어쓰기를 하나로 줄이고 100자까지 읽습니다. 없으면 null입니다. */
+export function readRoomTitle(root: ParentNode): string | null {
+  const title = (root.querySelector(ZETA.roomTitle)?.textContent ?? '').replace(/\s+/g, ' ').trim();
+  return title ? title.slice(0, 100) : null;
 }
 
 export function listMessageItems(root: ParentNode): HTMLElement[] {

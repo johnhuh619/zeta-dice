@@ -59,3 +59,33 @@ describe('전체 화면에 장면 넘기기', () => {
     view.remove();
   });
 });
+
+describe('내 그림', () => {
+  const PHOTO = 'https://image.zeta-ai.io/profile-image/7687b185-5705-4472-8fb8-7a177312ecb5/me.webp?w=384';
+  const meImg = ($: (selector: string) => HTMLElement) => $('.me-f img') as HTMLImageElement;
+
+  it('제타 프로필 그림이 오면 그것을 쓰고, 없으면 고른 기본 그림이에요', () => {
+    const { view, $ } = makeView();
+    view.render({ ...STATE, scene: { ...STATE.scene, me: { portrait: 'm', attempt: null, photo: PHOTO } } });
+    expect(meImg($).getAttribute('src')).toBe(PHOTO);
+    view.render({ ...STATE, scene: { ...STATE.scene, me: { portrait: 'm', attempt: null } } });
+    expect(meImg($).getAttribute('src')).toBe('chrome-extension://test/themes/pt-default-m.webp');
+    view.remove();
+  });
+
+  it('제타 프로필 그림을 읽지 못하면 고른 기본 그림으로 돌아가요', () => {
+    const { view, $ } = makeView();
+    view.render({ ...STATE, scene: { ...STATE.scene, me: { portrait: 'f', attempt: null, photo: PHOTO } } });
+    const img = meImg($);
+    img.onerror?.(new Event('error'));
+    expect(img.getAttribute('src')).toBe('chrome-extension://test/themes/pt-default-f.webp');
+    view.remove();
+  });
+
+  it('http(s)나 data 그림이 아닌 주소는 쓰지 않아요', () => {
+    const { view, $ } = makeView();
+    view.render({ ...STATE, scene: { ...STATE.scene, me: { portrait: 'f', attempt: null, photo: 'javascript:alert(1)' } } });
+    expect(meImg($).getAttribute('src')).toBe('chrome-extension://test/themes/pt-default-f.webp');
+    view.remove();
+  });
+});

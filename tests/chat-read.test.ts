@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it } from 'vitest';
 import { readLastCharacterTurn } from '../src/zeta/chat-read';
-import { messageIndex } from '../src/zeta/selectors';
+import { messageIndex, readRoomTitle } from '../src/zeta/selectors';
 
 /**
  * 인카운터(readTail)와 장면(readFoe)이 함께 쓰는 턴 읽기에서, 두 쪽이 달리 보는 곳만 확인합니다.
@@ -81,5 +81,18 @@ describe('마지막 캐릭터 턴 읽기', () => {
     const turn = readLastCharacterTurn(document, { skipTrailingUser: false });
     expect(turn.kind === 'character' && indexes(turn.items)).toEqual([14]);
     expect(turn.kind === 'character' && turn.asked).toBeNull();
+  });
+});
+
+describe('바깥 페이지의 방 제목', () => {
+  it('플롯 프로필 단추의 글자를 띄어쓰기를 줄여 100자까지 읽고, 없으면 null이에요', () => {
+    document.body.innerHTML = '<header><button type="button" aria-label="Open plot profile"> 자고 일어나니\n  모습이 바뀌어 있었다 </button></header>';
+    expect(readRoomTitle(document)).toBe('자고 일어나니 모습이 바뀌어 있었다');
+    document.body.innerHTML = '<button type="button" aria-label="Open plot profile">' + '가'.repeat(150) + '</button>';
+    expect(readRoomTitle(document)).toBe('가'.repeat(100));
+    document.body.innerHTML = '<button type="button" aria-label="Open plot profile">  </button>';
+    expect(readRoomTitle(document)).toBeNull();
+    document.body.innerHTML = '';
+    expect(readRoomTitle(document)).toBeNull();
   });
 });

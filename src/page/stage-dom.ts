@@ -137,19 +137,28 @@ export function castFace(doc: Document, member: CastMember): HTMLElement {
  * 인물 그림을 넣습니다. 다 읽을 때까지와 읽지 못했을 때는 사람 윤곽을 보여 줍니다.
  * 상대 그림은 채팅 프레임(다른 출처) 안의 그림이라 바깥 페이지에서 읽히지 않을 수 있습니다. 그때도 자리는 비지 않습니다.
  */
-export function setPortrait(figure: HTMLElement, src: string | null): void {
+/**
+ * 인물 카드에 그림을 넣습니다. 그림을 읽지 못하면 fallback이 있으면 그 그림으로, 없으면 사람 윤곽으로 둡니다.
+ * fallback은 내 그림에 씁니다. 제타 프로필 그림을 읽지 못하면 익스텐션 안의 기본 그림으로 돌아갑니다.
+ */
+export function setPortrait(figure: HTMLElement, src: string | null, fallback?: string): void {
   const img = figure.querySelector('img') as HTMLImageElement;
   figure.dataset.empty = 'true';
   img.onload = null;
   img.onerror = null;
   if (!src) {
-    img.removeAttribute('src');
+    if (fallback) setPortrait(figure, fallback);
+    else img.removeAttribute('src');
     return;
   }
   img.onload = () => {
     if (img.getAttribute('src') === src) figure.dataset.empty = String(img.naturalWidth === 0);
   };
   img.onerror = () => {
+    if (fallback && fallback !== src && img.getAttribute('src') === src) {
+      setPortrait(figure, fallback);
+      return;
+    }
     figure.dataset.empty = 'true';
   };
   img.setAttribute('src', src);

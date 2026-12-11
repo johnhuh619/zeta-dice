@@ -4,7 +4,7 @@
   "version": "1.0.0",
   "description": "제타 웹 채팅 입력창에 12면체 주사위를 더해, 시도의 성패를 주사위가 정하게 해요.",
   "permissions": ["storage"],
-  "host_permissions": ["https://zeta-ai.io/*", "https://frame.pingpong.ai/*", "https://api.typesafe.ai/*"],
+  "host_permissions": ["https://zeta-ai.io/*", "https://frame.pingpong.ai/*", "https://api.zeta-ai.io/*", "https://api.typesafe.ai/*"],
   "background": { "service_worker": "background.js" },
   "action": {
     "default_title": "운명의 주사위",

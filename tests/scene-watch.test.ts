@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { VERDICT_FAIL } from '../src/core/dice-table';
-import { ATTEMPT_DELAY_MS, SceneWatch, readFoe } from '../src/frame/scene-watch';
+import { ATTEMPT_DELAY_MS, SceneWatch, readFoe, readRoomFaces } from '../src/frame/scene-watch';
+import type { ThemePickReply } from '../src/contract/messages';
 import { loadSnapshot } from './dom-fixture';
 
 const FACE = 'https://image.zeta-ai.io/profile/dana.webp';
@@ -214,7 +215,7 @@ describe('장면 들고 있기', () => {
     const { watch, loaded } = setup();
     type('*넌지시 영화를 보러 가자고 한다.*');
     await watch.setRoom('room-1');
-    expect(loaded).toEqual([['me-portrait', 'stage-full', 'theme:room-1']]);
+    expect(loaded).toEqual([['me-portrait', 'stage-full', 'theme:room-1', 'theme-auto:room-1']]);
     expect(watch.current()).toEqual({
       theme: 'default',
       full: 'always',
@@ -304,5 +305,207 @@ describe('장면 들고 있기', () => {
       foe: { portrait: FACE, line: null, cast: [{ name: '캐릭터', portrait: FACE, line: null }] },
       me: { portrait: 'f', attempt: null },
     });
+  });
+});
+
+describe('플롯에 맞춘 테마와 내 프로필 그림', () => {
+  const PLOT = '3b0e84b9-1111-4222-8333-444455556666';
+  const OTHER_PLOT = '7687b185-5705-4472-8fb8-7a177312ecb5';
+  /** 제타의 캐릭터 그림 주소. 채팅에서는 w=32로 받고, 판에 넘길 때는 w=384로 키웁니다. */
+  const plotFace = (id: string, n = 1) => 'https://image.zeta-ai.io/profile-image/' + id + '/face-' + n + '.webp?w=32';
+  /** 대조에 쓰는 그림 주소(쿼리를 뗀 것) */
+  const path = (url: string) => url.replace(/\?.*$/, '');
+  const big = (url: string) => url.replace('w=32', 'w=384');
+  /** 내 프로필 그림. 다른 id 아래에 있어도 플롯 id로 세지 않아야 합니다. */
+  const MINE = 'https://image.zeta-ai.io/profile-image/' + OTHER_PLOT + '/me.webp?w=32';
+  const myItem = (index: number, text: string, src: string) =>
+    '<div data-index="' + index + '" data-key="message-u' + index + '"><div><div><span>유저</span><div><div>' + text + '</div></div></div>' +
+    avatar(src) + '</div></div>';
+  const flush = async () => {
+    for (let i = 0; i < 10; i += 1) await Promise.resolve();
+  };
+
+  function setupAuto(stored: Record<string, unknown> = {}, answer: ThemePickReply | null = { ok: true, theme: 'east', by: 'model', plotId: PLOT }) {
+    const changed = vi.fn();
+    const saved: [string, unknown][] = [];
+    const pickTheme = vi.fn(async () => answer);
+    const watch = new SceneWatch({
+      doc: document,
+      load: async (keys) => Object.fromEntries(keys.filter((key) => key in stored).map((key) => [key, stored[key]])),
+      save: (key, value) => saved.push([key, value]),
+      pickTheme,
+      changed,
+    });
+    return { watch, changed, saved, pickTheme };
+  }
+
+  beforeEach(() => {
+    document.body.innerHTML = PAGE;
+    add(myItem(10, '오늘 뭐 해?', MINE));
+    add(replyItem(11, '소파에 기대 하품을 한다.', '글쎄. 네가 정해.', plotFace(PLOT, 1)));
+    add(myItem(12, '문을 연다', MINE));
+    add(replyItem(13, '문 너머는 캄캄했다.', '거기 누구야.', plotFace(PLOT, 2)));
+  });
+
+  it('캐릭터 그림에서 플롯 id를, 내 메시지에서 내 그림을 읽어요. 내 그림의 id는 세지 않아요', () => {
+    expect(readRoomFaces(document)).toEqual({ plotId: PLOT, faces: [path(plotFace(PLOT, 2)), path(plotFace(PLOT, 1))], mine: big(MINE) });
+  });
+
+  it('캐릭터 그림에 플롯 id가 없으면 그림만 보내 묻고, 찾지 못하면 기본 테마로 둬요', async () => {
+    document.body.innerHTML = PAGE;
+    add(userItem(10, '오늘 뭐 해?'));
+    add(replyItem(11, '소파에 기대 하품을 한다.', '글쎄. 네가 정해.'));
+    expect(readRoomFaces(document)).toEqual({ plotId: null, faces: [FACE], mine: null });
+    const { watch, saved, pickTheme } = setupAuto({}, { ok: false, reason: 'error' });
+    await watch.setRoom('room-1');
+    await flush();
+    expect(pickTheme).toHaveBeenCalledWith(null, [FACE]);
+    expect(saved).toEqual([]);
+    expect(watch.current().theme).toBe('default');
+  });
+
+  it('캐릭터 그림이 제타의 그림 서버에 없으면 플롯을 찾을 길이 없어 묻지 않아요', async () => {
+    document.body.innerHTML = PAGE;
+    add(userItem(10, '오늘 뭐 해?'));
+    add(replyItem(11, '소파에 기대 하품을 한다.', '글쎄. 네가 정해.', 'https://example.com/dana.webp'));
+    expect(readRoomFaces(document)).toEqual({ plotId: null, faces: [], mine: null });
+    const { watch, pickTheme } = setupAuto();
+    await watch.setRoom('room-1');
+    await flush();
+    expect(pickTheme).not.toHaveBeenCalled();
+    expect(watch.current().theme).toBe('default');
+  });
+
+  it('자동 테마면 그 플롯의 테마를 한 번만 묻고, 방마다 적어 두고 판에 다시 보내요', async () => {
+    const { watch, changed, saved, pickTheme } = setupAuto();
+    await watch.setRoom('room-1');
+    // 고르는 동안은 기본 테마입니다.
+    expect(watch.current().theme).toBe('default');
+    await flush();
+    expect(pickTheme).toHaveBeenCalledWith(PLOT, [path(plotFace(PLOT, 2)), path(plotFace(PLOT, 1))]);
+    expect(watch.current().theme).toBe('east');
+    expect(saved).toEqual([['theme-auto:room-1', { theme: 'east', by: 'model', plotId: PLOT, from: PLOT }]]);
+    expect(changed).toHaveBeenCalledTimes(1);
+    watch.observe();
+    watch.observe();
+    await flush();
+    expect(pickTheme).toHaveBeenCalledTimes(1);
+  });
+
+  it('이 방에 적어 둔 테마가 같은 플롯의 것이면 들어오자마자 쓰고 다시 묻지 않아요', async () => {
+    const { watch, pickTheme } = setupAuto({ 'theme-auto:room-1': { theme: 'noir', by: 'local', plotId: PLOT } });
+    await watch.setRoom('room-1');
+    await flush();
+    expect(watch.current().theme).toBe('noir');
+    expect(pickTheme).not.toHaveBeenCalled();
+  });
+
+  it('적어 둔 플롯과 화면의 플롯이 다르면 다시 물어요', async () => {
+    const { watch, pickTheme } = setupAuto({ 'theme-auto:room-1': { theme: 'noir', by: 'local', plotId: OTHER_PLOT } });
+    await watch.setRoom('room-1');
+    // 묻는 동안은 적어 둔 테마를 씁니다.
+    expect(watch.current().theme).toBe('noir');
+    await flush();
+    expect(pickTheme).toHaveBeenCalledWith(PLOT, expect.any(Array));
+    expect(watch.current().theme).toBe('east');
+  });
+
+  it('직접 고른 테마면 묻지 않고, 자동으로 바꾸면 그때 물어요', async () => {
+    const { watch, pickTheme } = setupAuto({ 'theme:room-1': 'romance' });
+    await watch.setRoom('room-1');
+    await flush();
+    expect(pickTheme).not.toHaveBeenCalled();
+    expect(watch.current().theme).toBe('romance');
+    watch.onStored('theme:room-1', 'auto');
+    await flush();
+    expect(pickTheme).toHaveBeenCalledWith(PLOT, expect.any(Array));
+    expect(watch.current().theme).toBe('east');
+  });
+
+  it('고르지 못하면 기본 테마로 두고, 같은 플롯을 다시 묻지 않아요', async () => {
+    const { watch, saved, pickTheme } = setupAuto({}, null);
+    await watch.setRoom('room-1');
+    await flush();
+    watch.observe();
+    await flush();
+    expect(pickTheme).toHaveBeenCalledTimes(1);
+    expect(watch.current().theme).toBe('default');
+    expect(saved).toEqual([]);
+  });
+
+  it('그림 주소에 플롯 id가 없어도 캐릭터 그림을 보내 묻고, 찾아낸 플롯과 물은 것을 함께 적어요', async () => {
+    const UPLOAD = 'https://image.zeta-ai.io/profile-image-generation/47cdc800-264c-4a4c-8633-d4b0ba6a0571/face.png?w=32';
+    document.body.innerHTML = PAGE;
+    add(myItem(10, '문을 연다', MINE));
+    add(replyItem(11, '교실 문이 열렸다.', '누구야, 당신……', UPLOAD));
+    const { watch, saved, pickTheme } = setupAuto({}, { ok: true, theme: 'academy', by: 'local', plotId: PLOT });
+    await watch.setRoom('room-1');
+    await flush();
+    expect(pickTheme).toHaveBeenCalledWith(null, [path(UPLOAD)]);
+    expect(saved).toEqual([['theme-auto:room-1', { theme: 'academy', by: 'local', plotId: PLOT, from: path(UPLOAD) }]]);
+    watch.observe();
+    await flush();
+    expect(pickTheme).toHaveBeenCalledTimes(1);
+  });
+
+  it('방 제목을 아직 몰라 못 고르면 잠시 뒤 다시 묻고, 다섯 번에서 멈춰요', async () => {
+    vi.useFakeTimers();
+    const { watch, pickTheme } = setupAuto({}, { ok: false, reason: 'notitle' });
+    await watch.setRoom('room-1');
+    await flush();
+    watch.observe();
+    await flush();
+    expect(pickTheme).toHaveBeenCalledTimes(1);
+    for (let i = 0; i < 6; i += 1) {
+      vi.advanceTimersByTime(3100);
+      watch.observe();
+      await flush();
+    }
+    expect(pickTheme).toHaveBeenCalledTimes(5);
+    expect(watch.current().theme).toBe('default');
+  });
+
+  it('방이 조용해 화면이 바뀌지 않아도, 방 제목을 알게 되면 다시 물어 골라요', async () => {
+    vi.useFakeTimers();
+    const { watch, pickTheme } = setupAuto();
+    pickTheme.mockResolvedValueOnce({ ok: false, reason: 'notitle' });
+    await watch.setRoom('room-1');
+    await flush();
+    expect(pickTheme).toHaveBeenCalledTimes(1);
+    expect(watch.current().theme).toBe('default');
+    vi.advanceTimersByTime(3100);
+    await flush();
+    expect(pickTheme).toHaveBeenCalledTimes(2);
+    expect(watch.current().theme).toBe('east');
+  });
+
+  it('고르는 사이에 방을 옮기면 앞 방의 답은 버려요', async () => {
+    const { watch, saved } = setupAuto({ 'theme:room-2': 'academy' });
+    await watch.setRoom('room-1');
+    await watch.setRoom('room-2');
+    await flush();
+    expect(saved).toEqual([]);
+    expect(watch.current().theme).toBe('academy');
+  });
+
+  it('제타 프로필을 고르면 내 그림 주소를 넘기고, 기본 그림을 고르면 넘기지 않아요', async () => {
+    const { watch } = setupAuto();
+    await watch.setRoom('room-1');
+    expect(watch.current().me).toMatchObject({ portrait: 'f', photo: big(MINE) });
+    watch.onStored('me-portrait', 'm');
+    expect(watch.current().me.portrait).toBe('m');
+    expect(watch.current().me.photo).toBeUndefined();
+    watch.onStored('me-portrait', 'zeta');
+    expect(watch.current().me.photo).toBe(big(MINE));
+  });
+
+  it('내 메시지가 화면에서 사라져도 이 방에 있는 동안은 내 그림을 기억하고, 방을 옮기면 잊어요', async () => {
+    const { watch } = setupAuto();
+    await watch.setRoom('room-1');
+    for (const index of [10, 12]) document.querySelector('[data-index="' + index + '"]')!.remove();
+    watch.observe();
+    expect(watch.current().me.photo).toBe(big(MINE));
+    await watch.setRoom('room-2');
+    expect(watch.current().me.photo).toBeUndefined();
   });
 });

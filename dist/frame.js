@@ -173,6 +173,8 @@
   var encounterKey = (roomId) => "enc:" + roomId;
   var THEME_KEY_PREFIX = "theme:";
   var themeKey = (roomId) => THEME_KEY_PREFIX + roomId;
+  var AUTO_THEME_KEY_PREFIX = "theme-auto:";
+  var autoThemeKey = (roomId) => AUTO_THEME_KEY_PREFIX + roomId;
   var onUnlessFalse = (value) => value !== false;
 
   // src/core/encounter-kinds.ts
@@ -516,7 +518,12 @@
     /** 메시지 안의 프로필 이미지 버튼 */
     avatarImage: "button img",
     /** 바깥 페이지에서 본 채팅 칸. 이 주소의 iframe이고, 그 오른쪽이 판을 올리는 여백입니다. */
-    chatFrame: 'iframe[src*="frame.pingpong.ai"]'
+    chatFrame: 'iframe[src*="frame.pingpong.ai"]',
+    /**
+     * 바깥 페이지 위쪽의 방 제목(플롯 이름). 누르면 플롯 프로필로 가는 버튼이고, 접근성 이름이 "Open plot profile"입니다(2026-12-12 실제 제타에서 확인).
+     * 테마를 고를 때 그림 주소로 플롯을 찾지 못하면 이 제목으로 공개 검색을 합니다.
+     */
+    roomTitle: 'button[aria-label="Open plot profile"]'
   };
   var OBSERVED_ATTRIBUTES = ["data-key", "data-index", "disabled", "readonly"];
   var SAVED_MESSAGE_KEY_PREFIX = "message-";
@@ -1063,6 +1070,7 @@ button[data-level="weak"]::after { background: #1c1c1e; box-shadow: 0 0 0 2px #1
   // src/contract/messages.ts
   var ROUTES = {
     "room-changed": { from: "page", to: "background" },
+    "room-title": { from: "page", to: "background" },
     "get-room": { from: "frame", to: "background" },
     room: { from: "background", to: "frame" },
     "get-tab-room": { from: "popup", to: "background" },
@@ -1077,7 +1085,8 @@ button[data-level="weak"]::after { background: #1c1c1e; box-shadow: 0 0 0 2px #1
     "stage-played": { from: "page", to: "frame" },
     "stage-dismiss": { from: "page", to: "frame" },
     "stage-full": { from: "page", to: "frame" },
-    "encounter-judge": { from: "frame", to: "background" }
+    "encounter-judge": { from: "frame", to: "background" },
+    "theme-pick": { from: "frame", to: "background" }
   };
   function isMessageType(type) {
     return typeof type === "string" && Object.hasOwn(ROUTES, type);
@@ -2022,31 +2031,89 @@ button:disabled { cursor: default; opacity: 0.4; }
   // src/core/theme.ts
   var THEME_IDS = ["default", "romance", "academy", "fantasy", "battle", "noir", "east"];
 
+  // src/core/plot-theme.ts
+  var PLOT_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  function isPlotId(value) {
+    return typeof value === "string" && PLOT_ID.test(value);
+  }
+  function plotIdOf(url) {
+    if (!url) return null;
+    let parsed;
+    try {
+      parsed = new URL(url);
+    } catch {
+      return null;
+    }
+    if (parsed.protocol !== "https:" || !(parsed.hostname === "zeta-ai.io" || parsed.hostname.endsWith(".zeta-ai.io"))) return null;
+    const match = /^\/profile-image\/([^/]+)\//.exec(parsed.pathname);
+    const id = match?.[1]?.toLowerCase() ?? null;
+    return isPlotId(id) ? id : null;
+  }
+  function commonPlotId(urls) {
+    const counts = /* @__PURE__ */ new Map();
+    let best = null;
+    for (const url of urls) {
+      const id = plotIdOf(url);
+      if (!id) continue;
+      const count = (counts.get(id) ?? 0) + 1;
+      counts.set(id, count);
+      if (best === null || count >= (counts.get(best) ?? 0)) best = id;
+    }
+    return best;
+  }
+  function facePath(url) {
+    if (!url) return null;
+    try {
+      const parsed = new URL(url);
+      if (parsed.protocol !== "https:" || !(parsed.hostname === "zeta-ai.io" || parsed.hostname.endsWith(".zeta-ai.io"))) return null;
+      return parsed.origin + parsed.pathname;
+    } catch {
+      return null;
+    }
+  }
+  function normalizePicked(value) {
+    if (!value || typeof value !== "object") return null;
+    const { theme, by, plotId, from } = value;
+    if (!THEME_IDS.includes(theme)) return null;
+    if (by !== "model" && by !== "local") return null;
+    return {
+      theme,
+      by,
+      ...isPlotId(plotId) ? { plotId } : {},
+      ...typeof from === "string" && from !== "" && from.length <= 300 ? { from } : {}
+    };
+  }
+
   // src/core/scene-prefs.ts
+  var AUTO_THEME = "auto";
   var FULL_MODES = ["always", "off"];
   var DEFAULT_FULL = "always";
-  var ME_PORTRAITS = ["f", "m"];
-  function normalizeTheme(value) {
-    return THEME_IDS.includes(value) ? value : DEFAULT_SCENE.theme;
+  var ME_PORTRAITS = ["zeta", "f", "m"];
+  function normalizeThemePref(value) {
+    return THEME_IDS.includes(value) ? value : AUTO_THEME;
   }
   function normalizeFull(value) {
     return FULL_MODES.includes(value) ? value : DEFAULT_FULL;
   }
   function normalizePortrait(value) {
-    return ME_PORTRAITS.includes(value) ? value : DEFAULT_SCENE.me.portrait;
+    return ME_PORTRAITS.includes(value) ? value : "zeta";
   }
   function scenePrefKeys(roomId) {
-    return roomId ? [ME_PORTRAIT_KEY, STAGE_FULL_KEY, themeKey(roomId)] : [ME_PORTRAIT_KEY, STAGE_FULL_KEY];
+    return roomId ? [ME_PORTRAIT_KEY, STAGE_FULL_KEY, themeKey(roomId), autoThemeKey(roomId)] : [ME_PORTRAIT_KEY, STAGE_FULL_KEY];
   }
   function readScenePrefs(items, roomId) {
     return {
-      theme: roomId ? normalizeTheme(items[themeKey(roomId)]) : DEFAULT_SCENE.theme,
+      theme: roomId ? normalizeThemePref(items[themeKey(roomId)]) : DEFAULT_SCENE.theme,
       full: normalizeFull(items[STAGE_FULL_KEY]),
-      portrait: normalizePortrait(items[ME_PORTRAIT_KEY])
+      portrait: normalizePortrait(items[ME_PORTRAIT_KEY]),
+      picked: roomId ? normalizePicked(items[autoThemeKey(roomId)]) : null
     };
   }
+  function resolveTheme(prefs) {
+    return prefs.theme === AUTO_THEME ? prefs.picked?.theme ?? DEFAULT_SCENE.theme : prefs.theme;
+  }
   function isScenePrefKey(key, roomId) {
-    return key === ME_PORTRAIT_KEY || key === STAGE_FULL_KEY || roomId !== null && key === themeKey(roomId);
+    return key === ME_PORTRAIT_KEY || key === STAGE_FULL_KEY || roomId !== null && (key === themeKey(roomId) || key === autoThemeKey(roomId));
   }
 
   // src/core/scene-text.ts
@@ -2125,6 +2192,20 @@ button:disabled { cursor: default; opacity: 0.4; }
       generating
     };
   }
+  function readRoomFaces(doc) {
+    const characterFaces = [];
+    let mine = null;
+    for (const item of sortedMessages(doc)) {
+      if (isUserMessage(item)) {
+        const avatar = lastAvatar(item);
+        mine = (avatar ? avatarUrl(avatar) : null) ?? mine;
+        continue;
+      }
+      for (const img of item.querySelectorAll(ZETA.avatarImage)) characterFaces.push(avatarUrl(img));
+    }
+    const faces = [...new Set(characterFaces.map(facePath).filter((f) => f !== null).reverse())].slice(0, 12);
+    return { plotId: commonPlotId(characterFaces), faces, mine };
+  }
   var SceneWatch = class {
     constructor(host) {
       this.host = host;
@@ -2137,12 +2218,23 @@ button:disabled { cursor: default; opacity: 0.4; }
     foe = { portrait: null, line: null };
     attempt = null;
     timer;
+    /** 화면에서 읽은 이 방의 플롯 id(캐릭터 그림 주소의 id). 모르면 null입니다. */
+    plotId = null;
+    /** 화면에서 읽은 캐릭터 그림 주소들 */
+    faces = [];
+    /** 화면에서 읽은 내 프로필 그림. 내 메시지가 화면에서 사라져도 이 방에 있는 동안은 기억합니다. */
+    photo = null;
+    /** 지금 테마를 묻고 있는 것(from) */
+    asking = null;
+    /** 고르지 못한 것(from)과 다시 물어도 되는 때. 방 제목을 아직 몰라서 못 고른 것만 잠시 뒤 다시 묻습니다(다섯 번까지). */
+    failed = /* @__PURE__ */ new Map();
     /** 판에 넘길 장면 */
     current() {
       const words = this.prefs.full !== "off";
       const { cast } = this.foe;
+      const photo = this.prefs.portrait === "zeta" ? this.photo : null;
       return {
-        theme: this.prefs.theme,
+        theme: resolveTheme(this.prefs),
         full: this.prefs.full,
         foe: {
           portrait: this.foe.portrait,
@@ -2150,7 +2242,8 @@ button:disabled { cursor: default; opacity: 0.4; }
           // 우측(말풍선 없음)이면 인물의 이름과 그림만 넘기고 말은 넘기지 않습니다.
           ...cast ? { cast: cast.map((member) => ({ ...member, line: words ? member.line : null })) } : {}
         },
-        me: { portrait: this.prefs.portrait, attempt: words ? this.attempt : null }
+        // 제타 프로필을 골랐는데 화면에서 찾지 못했으면 기본 여자 그림입니다.
+        me: { portrait: this.prefs.portrait === "m" ? "m" : "f", attempt: words ? this.attempt : null, ...photo ? { photo } : {} }
       };
     }
     /** 방이 바뀌었습니다. 이 방의 테마를 읽고, 앞 방의 글은 버립니다. */
@@ -2158,6 +2251,9 @@ button:disabled { cursor: default; opacity: 0.4; }
       this.roomId = roomId;
       this.cancelTyping();
       this.foe = { portrait: null, line: null };
+      this.plotId = null;
+      this.faces = [];
+      this.photo = null;
       this.prefs = readScenePrefs(this.stored, roomId);
       let items = {};
       try {
@@ -2174,6 +2270,7 @@ button:disabled { cursor: default; opacity: 0.4; }
       if (!isScenePrefKey(key, this.roomId)) return;
       this.stored = { ...this.stored, [key]: value };
       this.prefs = readScenePrefs(this.stored, this.roomId);
+      this.pickIfNeeded();
       this.host.changed();
     }
     /**
@@ -2186,7 +2283,45 @@ button:disabled { cursor: default; opacity: 0.4; }
       const foe = readFoe(this.host.doc);
       if (foe === null) this.foe = { portrait: null, line: null };
       else if (!foe.generating) this.foe = { portrait: foe.portrait, line: foe.line, ...foe.cast ? { cast: foe.cast } : {} };
+      const faces = readRoomFaces(this.host.doc);
+      if (faces.mine) this.photo = faces.mine;
+      if (faces.plotId) this.plotId = faces.plotId;
+      if (faces.faces.length > 0) this.faces = faces.faces;
+      this.pickIfNeeded();
       if (this.timer === void 0) this.attempt = this.readAttempt();
+    }
+    /**
+     * 테마가 자동이고 캐릭터 그림이 보이는데 이 방에서 아직 고르지 않았으면 백그라운드에 고르게 합니다.
+     * 무엇을 보고 물었는지(from: 그림 주소의 id, 없으면 첫 캐릭터 그림)를 함께 적어, 같은 것을 다시 묻지 않습니다.
+     * 고르면 방마다 적어 두고(theme-auto:<방 id>) 판에 다시 보냅니다. 고르는 동안이나 고르지 못하면 기본 테마로 둡니다.
+     */
+    pickIfNeeded() {
+      const { roomId, plotId, faces } = this;
+      const pick = this.host.pickTheme;
+      if (!roomId || !pick || this.prefs.theme !== AUTO_THEME) return;
+      const from = plotId ?? faces[0];
+      if (!from) return;
+      const { picked } = this.prefs;
+      if (picked && (picked.from === from || plotId !== null && picked.plotId === plotId && picked.from === void 0)) return;
+      const failed = this.failed.get(from);
+      if (this.asking === from || failed && Date.now() < failed.until) return;
+      this.asking = from;
+      void pick(plotId, faces).catch(() => null).then((reply) => {
+        if (this.asking === from) this.asking = null;
+        if (!reply || !reply.ok) {
+          const tries = (failed?.tries ?? 0) + 1;
+          const retry = reply?.ok === false && reply.reason === "notitle" && tries < 5;
+          this.failed.set(from, { until: retry ? Date.now() + 3e3 : Infinity, tries });
+          if (retry) setTimeout(() => this.roomId === roomId && this.pickIfNeeded(), 3e3);
+          return;
+        }
+        if (this.roomId !== roomId) return;
+        const value = { theme: reply.theme, by: reply.by, plotId: reply.plotId, from };
+        this.stored = { ...this.stored, [autoThemeKey(roomId)]: value };
+        this.prefs = readScenePrefs(this.stored, roomId);
+        this.host.save?.(autoThemeKey(roomId), value);
+        this.host.changed();
+      });
     }
     /** 입력창에 글을 쓰고 있습니다. 잠시 멈추면 판에 보냅니다. */
     typed() {
@@ -2412,6 +2547,8 @@ button:disabled { cursor: default; opacity: 0.4; }
           const values = await Promise.all(keys.map((key) => ports.values.load(key)));
           return Object.fromEntries(keys.map((key, i) => [key, values[i]]));
         },
+        save: (key, value) => void ports.values.save(key, value),
+        pickTheme: (plotId, faces) => ports.pickTheme(plotId, faces),
         changed: () => this.publish()
       });
       this.sends = new SendTracker(doc, ports.sends, {
@@ -3097,6 +3234,10 @@ button:disabled { cursor: default; opacity: 0.4; }
   }
 
   // src/frame/ports.ts
+  async function askTheme(plotId, faces) {
+    const reply = await ask({ type: "theme-pick", plotId, faces });
+    return reply && typeof reply === "object" && "ok" in reply ? reply : null;
+  }
   function chromePorts(doc) {
     return {
       random: cryptoRandomUint32,
@@ -3111,7 +3252,8 @@ button:disabled { cursor: default; opacity: 0.4; }
         onVerdictSent: (current, sent) => watchSends(doc, current, sent),
         onAnySend: (sent) => watchAnySend(doc, sent)
       },
-      judge: askBackground
+      judge: askBackground,
+      pickTheme: askTheme
     };
   }
 

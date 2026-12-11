@@ -86,6 +86,8 @@ export class DiceApp implements StageRequests {
         const values = await Promise.all(keys.map((key) => ports.values.load(key)));
         return Object.fromEntries(keys.map((key, i) => [key, values[i]]));
       },
+      save: (key, value) => void ports.values.save(key, value),
+      pickTheme: (plotId, faces) => ports.pickTheme(plotId, faces),
       changed: () => this.publish(),
     });
     this.sends = new SendTracker(doc, ports.sends, {

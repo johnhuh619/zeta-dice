@@ -15,6 +15,7 @@ import {
   themeKey,
 } from '../contract/storage-keys';
 import {
+  AUTO_THEME,
   FULL_LABELS,
   FULL_MODES,
   ME_PORTRAITS,
@@ -22,8 +23,11 @@ import {
   readScenePrefs,
   scenePrefKeys,
   type FullChoice,
+  type MePortrait,
+  type ScenePrefs,
+  type ThemePref,
 } from '../core/scene-prefs';
-import { THEME_IDS, THEME_LABELS, type ThemeId } from '../core/theme';
+import { THEME_IDS, THEME_LABELS } from '../core/theme';
 import { ask } from '../shared/bridge';
 import { DEMO_JEV_KEY } from '../shared/demo-key';
 
@@ -50,6 +54,7 @@ const luck = document.querySelector<HTMLElement>('#luck');
 const themeSelect = document.querySelector<HTMLSelectElement>('#theme-select');
 const themeState = document.querySelector<HTMLElement>('#theme-state');
 const portraitPick = document.querySelector<HTMLElement>('#portrait-pick');
+const portraitState = document.querySelector<HTMLElement>('#portrait-state');
 const fullPick = document.querySelector<HTMLElement>('#full-pick');
 const fullState = document.querySelector<HTMLElement>('#full-state');
 
@@ -90,11 +95,21 @@ function renderStageToggle(on: boolean): void {
   }
 }
 
+/** 낱말 끝 글자의 받침 번호. 받침이 없거나 한글이 아니면 0입니다. */
+function finalOf(word: string): number {
+  const last = word.charCodeAt(word.length - 1) - 0xac00;
+  return last >= 0 && last < 11172 ? last % 28 : 0;
+}
+
 /** 낱말 뒤에 "로"나 "으로"를 붙입니다. 받침이 없거나 ㄹ 받침이면 "로"입니다(위기로, 대립으로). */
 function withRo(word: string): string {
-  const last = word.charCodeAt(word.length - 1) - 0xac00;
-  const final = last >= 0 && last < 11172 ? last % 28 : 0;
+  const final = finalOf(word);
   return word + (final === 0 || final === 8 ? '로' : '으로');
+}
+
+/** 따옴표로 감싼 낱말 뒤에 "을"이나 "를"을 붙입니다("학원"을, "로맨스"를). */
+function quotedWithEul(word: string): string {
+  return '"' + word + '"' + (finalOf(word) === 0 ? '를' : '을');
 }
 
 /** 누가 판단했는지 */
@@ -168,6 +183,26 @@ const FULL_LINES: Record<FullChoice, string> = {
   off: '오른쪽 여백의 판에서만 굴려요. 상대의 말과 내 시도는 판에 넘기지 않아요.',
 };
 
+const PORTRAIT_LINES: Record<MePortrait, string> = {
+  zeta: '내 메시지 옆의 제타 프로필 그림을 써요. 찾지 못하면 기본 여자 그림이에요.',
+  f: '익스텐션의 기본 여자 그림을 써요.',
+  m: '익스텐션의 기본 남자 그림을 써요.',
+};
+
+/** 테마 선택에 보이는 이름. 자동이 맨 앞입니다. */
+const THEME_CHOICES: readonly ThemePref[] = [AUTO_THEME, ...THEME_IDS];
+const themeChoiceLabel = (pref: ThemePref) => (pref === AUTO_THEME ? '자동(플롯에 맞춰)' : THEME_LABELS[pref]);
+
+/** 테마 줄. 자동이면 이 방에서 무엇을 누가 골랐는지 알려 줍니다. */
+function themeLine(roomId: string | null, prefs: Pick<ScenePrefs, 'theme' | 'picked'>): string {
+  if (!roomId) return '제타 대화방에서 고를 수 있어요.';
+  if (prefs.theme !== AUTO_THEME) return '이 방에서 굴릴 때 배경과 판이 이 테마로 바뀌어요.';
+  const { picked } = prefs;
+  if (!picked) return '캐릭터의 그림에서 플롯을 알아내, 플롯의 공개 정보(이름, 해시태그, 소개)를 보고 골라요. 고르기 전에는 기본 테마예요.';
+  const who = picked.by === 'model' ? '판단 모델(jev)' : '해시태그 낱말 규칙';
+  return '이 방의 플롯을 보고 ' + who + '이 ' + quotedWithEul(THEME_LABELS[picked.theme]) + ' 골랐어요. 다른 테마로 바꿀 수 있어요.';
+}
+
 /**
  * 팝업을 연 창의 활성 탭이 제타 대화방이면 그 방 id를 돌려줍니다.
  * 탭의 주소는 읽지 않습니다(tabs 권한이 없습니다). 백그라운드가 탭마다 기억한 방 id를 물어봅니다.
@@ -209,10 +244,10 @@ async function setupScene(): Promise<void> {
 
   if (themeSelect) {
     themeSelect.replaceChildren(
-      ...THEME_IDS.map((id) => {
+      ...THEME_CHOICES.map((id) => {
         const option = document.createElement('option');
         option.value = id;
-        option.textContent = THEME_LABELS[id];
+        option.textContent = themeChoiceLabel(id);
         return option;
       }),
     );
@@ -220,16 +255,19 @@ async function setupScene(): Promise<void> {
     themeSelect.disabled = roomId === null;
     themeSelect.addEventListener('change', () => {
       if (!roomId) return;
-      void chrome.storage.local.set({ [themeKey(roomId)]: themeSelect.value as ThemeId });
+      const theme = themeSelect.value as ThemePref;
+      if (themeState) themeState.textContent = themeLine(roomId, { theme, picked: prefs.picked });
+      void chrome.storage.local.set({ [themeKey(roomId)]: theme });
     });
   }
-  if (themeState) {
-    themeState.textContent = roomId
-      ? '이 방에서 굴릴 때 배경과 판이 이 테마로 바뀌어요.'
-      : '제타 대화방에서 고를 수 있어요.';
-  }
+  if (themeState) themeState.textContent = themeLine(roomId, prefs);
 
+  const paintPortrait = (portrait: MePortrait) => {
+    if (portraitState) portraitState.textContent = PORTRAIT_LINES[portrait];
+  };
+  paintPortrait(prefs.portrait);
   renderSeg(portraitPick, 'me-portrait', ME_PORTRAITS, PORTRAIT_LABELS, prefs.portrait, (value) => {
+    paintPortrait(value);
     void chrome.storage.local.set({ [ME_PORTRAIT_KEY]: value });
   });
   const paintFull = (mode: FullChoice) => {

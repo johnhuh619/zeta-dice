@@ -20,6 +20,7 @@
   // src/contract/messages.ts
   var ROUTES = {
     "room-changed": { from: "page", to: "background" },
+    "room-title": { from: "page", to: "background" },
     "get-room": { from: "frame", to: "background" },
     room: { from: "background", to: "frame" },
     "get-tab-room": { from: "popup", to: "background" },
@@ -34,7 +35,8 @@
     "stage-played": { from: "page", to: "frame" },
     "stage-dismiss": { from: "page", to: "frame" },
     "stage-full": { from: "page", to: "frame" },
-    "encounter-judge": { from: "frame", to: "background" }
+    "encounter-judge": { from: "frame", to: "background" },
+    "theme-pick": { from: "frame", to: "background" }
   };
   function isMessageType(type) {
     return typeof type === "string" && Object.hasOwn(ROUTES, type);
@@ -91,8 +93,17 @@
     /** 메시지 안의 프로필 이미지 버튼 */
     avatarImage: "button img",
     /** 바깥 페이지에서 본 채팅 칸. 이 주소의 iframe이고, 그 오른쪽이 판을 올리는 여백입니다. */
-    chatFrame: 'iframe[src*="frame.pingpong.ai"]'
+    chatFrame: 'iframe[src*="frame.pingpong.ai"]',
+    /**
+     * 바깥 페이지 위쪽의 방 제목(플롯 이름). 누르면 플롯 프로필로 가는 버튼이고, 접근성 이름이 "Open plot profile"입니다(2026-12-12 실제 제타에서 확인).
+     * 테마를 고를 때 그림 주소로 플롯을 찾지 못하면 이 제목으로 공개 검색을 합니다.
+     */
+    roomTitle: 'button[aria-label="Open plot profile"]'
   };
+  function readRoomTitle(root) {
+    const title = (root.querySelector(ZETA.roomTitle)?.textContent ?? "").replace(/\s+/g, " ").trim();
+    return title ? title.slice(0, 100) : null;
+  }
 
   // src/core/encounter-colors.ts
   var ENCOUNTER_RGB = {
@@ -1367,19 +1378,24 @@ ${plateCss(".plate")}
     setPortrait(face, member.portrait);
     return face;
   }
-  function setPortrait(figure, src) {
+  function setPortrait(figure, src, fallback) {
     const img = figure.querySelector("img");
     figure.dataset.empty = "true";
     img.onload = null;
     img.onerror = null;
     if (!src) {
-      img.removeAttribute("src");
+      if (fallback) setPortrait(figure, fallback);
+      else img.removeAttribute("src");
       return;
     }
     img.onload = () => {
       if (img.getAttribute("src") === src) figure.dataset.empty = String(img.naturalWidth === 0);
     };
     img.onerror = () => {
+      if (fallback && fallback !== src && img.getAttribute("src") === src) {
+        setPortrait(figure, fallback);
+        return;
+      }
       figure.dataset.empty = "true";
     };
     img.setAttribute("src", src);
@@ -1653,10 +1669,11 @@ ${plateCss(".plate")}
         this.foePortrait = foe;
         for (const each of this.refs.foeCards) setPortrait(each, foe);
       }
-      const me = this.assetUrl(mePortraitFile(scene.me.portrait));
+      const fallback = this.assetUrl(mePortraitFile(scene.me.portrait));
+      const me = safePortrait(scene.me.photo) ?? fallback;
       if (me !== this.mePortrait) {
         this.mePortrait = me;
-        setPortrait(this.refs.meCard, me);
+        setPortrait(this.refs.meCard, me, fallback);
       }
       const { others } = castOf(scene.foe);
       const key = JSON.stringify(others.map((member) => [member.name, member.portrait]));
@@ -2802,15 +2819,30 @@ ${bandRules('.root[data-wipe="out"] .wipe i', WIPE_OUT_STAGGER, false)}
   // src/page/main.ts
   var CHECK_INTERVAL_MS = 1e3;
   var lastReported;
+  var lastTitle;
   var stage = startStage();
   function report() {
     stage.refresh();
     const roomId = parseRoomId(location.href);
-    if (roomId === lastReported) return;
+    if (roomId !== lastReported) reportRoom(roomId);
+    reportTitle(roomId);
+  }
+  function reportRoom(roomId) {
     if (lastReported !== void 0) stage.leave();
     lastReported = roomId;
     tell({ type: "room-changed", roomId }, () => {
       lastReported = void 0;
+    });
+  }
+  function reportTitle(roomId) {
+    if (!roomId) return;
+    const title = readRoomTitle(document);
+    if (!title) return;
+    const key = roomId + "\n" + title;
+    if (key === lastTitle) return;
+    lastTitle = key;
+    tell({ type: "room-title", roomId, title }, () => {
+      lastTitle = void 0;
     });
   }
   report();

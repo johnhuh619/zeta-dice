@@ -51,8 +51,12 @@ export interface StageScene {
    * 서술만 있는 턴이면 빈 배열입니다. 화면을 인물마다 나눠 읽지 못했으면 없습니다(예전 판과 같이 portrait와 line만 씁니다).
    */
   foe: { portrait: string | null; line: string | null; cast?: CastMember[] };
-  /** 나: 기본 그림(f 여자, m 남자)과 입력창에 써 둔 시도. 시도가 없으면 null입니다. */
-  me: { portrait: 'f' | 'm'; attempt: string | null };
+  /**
+   * 나: 기본 그림(f 여자, m 남자)과 입력창에 써 둔 시도. 시도가 없으면 null입니다.
+   * photo는 내 메시지 옆의 제타 프로필 그림 주소입니다. 있으면 판은 이 그림을 쓰고, 읽지 못하면 기본 그림으로 돌아갑니다.
+   * 팝업에서 기본 그림을 골랐거나 화면에서 찾지 못했으면 없습니다. 예전 판은 이 값을 모르고 기본 그림을 씁니다.
+   */
+  me: { portrait: 'f' | 'm'; attempt: string | null; photo?: string | null };
 }
 
 export const DEFAULT_SCENE: StageScene = {

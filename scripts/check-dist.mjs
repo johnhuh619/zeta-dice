@@ -16,8 +16,8 @@ expect(
 );
 expect(
   JSON.stringify([...manifest.host_permissions].sort()) ===
-    JSON.stringify(['https://api.typesafe.ai/*', 'https://frame.pingpong.ai/*', 'https://zeta-ai.io/*']),
-  'host_permissions는 제타의 두 주소와 인카운터 판단 모델의 주소만 써야 해요',
+    JSON.stringify(['https://api.typesafe.ai/*', 'https://api.zeta-ai.io/*', 'https://frame.pingpong.ai/*', 'https://zeta-ai.io/*']),
+  'host_permissions는 제타의 세 주소(페이지, 채팅 프레임, 공개 플롯 API)와 판단 모델의 주소만 써야 해요',
 );
 
 const files = new Set([
@@ -58,17 +58,24 @@ const themeBytes = existsSync(themeDir) ? readdirSync(themeDir).reduce((sum, nam
 expect(themeBytes < 2_000_000, `테마 그림이 2MB를 넘어요(${themeBytes} 바이트)`);
 
 // 원격 코드나 외부 통신이 들어가지 않았는지 묶음 파일을 훑어봅니다.
-// 바깥으로 나가는 요청은 백그라운드의 인카운터 판단 하나뿐이어야 합니다(유저가 켜고 키를 넣었을 때만 나갑니다).
+// 바깥으로 나가는 요청은 백그라운드의 둘뿐이어야 합니다.
+//   - 판단 모델 jev(인카운터 판단과 테마 고르기가 함께 쓰는 askJev 하나). 유저가 키를 넣었거나 체험용 키를 켰을 때만 나갑니다.
+//   - 제타의 공개 플롯 API(테마를 자동으로 고를 때 플롯 id로 공개 정보를 읽음). 대화 내용은 싣지 않습니다.
 const JEV_ENDPOINT = 'https://api.typesafe.ai/v1/systemone';
+const PLOT_API = 'https://api.zeta-ai.io/v1/plots/';
 for (const file of ['frame.js', 'page.js', 'background.js', 'popup.js', 'stage.js']) {
   const code = readFileSync(join(dist, file), 'utf8');
   expect(!/XMLHttpRequest|WebSocket|importScripts|\beval\(/.test(code), `${file}에 외부 통신이나 원격 코드가 있어요`);
   const fetches = code.match(/\bfetch\(/g)?.length ?? 0;
   if (file === 'background.js') {
-    expect(fetches === 1, `background.js의 fetch는 인카운터 판단 하나여야 해요(지금 ${fetches}개)`);
-    expect(/\bfetch\(JEV_ENDPOINT\b/.test(code), 'background.js의 fetch가 판단 모델의 주소가 아닌 곳으로 나가요');
+    expect(fetches === 2, `background.js의 fetch는 판단 모델과 공개 플롯 API 둘이어야 해요(지금 ${fetches}개)`);
+    expect(/\bfetch\(JEV_ENDPOINT\b/.test(code), 'background.js에 판단 모델로 가는 fetch가 없어요');
+    expect(/\bfetch\(PLOT_API\b/.test(code), 'background.js에 공개 플롯 API로 가는 fetch가 없어요');
     const urls = [...new Set(code.match(/https?:\/\/[^\s"'`)]+/g) ?? [])];
-    expect(urls.length === 1 && urls[0] === JEV_ENDPOINT, `background.js에 판단 모델 말고 다른 주소가 있어요: ${urls.join(', ')}`);
+    expect(
+      urls.length === 2 && urls.includes(JEV_ENDPOINT) && urls.includes(PLOT_API),
+      `background.js에 판단 모델과 공개 플롯 API 말고 다른 주소가 있어요: ${urls.join(', ')}`,
+    );
   } else {
     expect(fetches === 0, `${file}에 외부 통신이 있어요`);
   }

@@ -54,10 +54,12 @@ export class SceneLook {
       this.foePortrait = foe;
       for (const each of this.refs.foeCards) setPortrait(each, foe);
     }
-    const me = this.assetUrl(mePortraitFile(scene.me.portrait));
+    // 내 그림: 제타 프로필 그림이 오면 그것을 쓰고, 없거나 읽지 못하면 고른 기본 그림입니다.
+    const fallback = this.assetUrl(mePortraitFile(scene.me.portrait));
+    const me = safePortrait(scene.me.photo) ?? fallback;
     if (me !== this.mePortrait) {
       this.mePortrait = me;
-      setPortrait(this.refs.meCard, me);
+      setPortrait(this.refs.meCard, me, fallback);
     }
     // 우측에서는 조연의 얼굴을 상대 그림의 왼쪽 아래에 작게 겹쳐 둡니다. 말한 순서대로 왼쪽부터입니다.
     const { others } = castOf(scene.foe);

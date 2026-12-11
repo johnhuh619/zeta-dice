@@ -1,5 +1,7 @@
 import { cryptoRandomUint32, type RandomUint32 } from '../core/dice';
 import type { RoomState } from '../core/room-state';
+import type { ThemePickReply } from '../contract/messages';
+import { ask } from '../shared/bridge';
 import { findTextarea } from '../zeta/selectors';
 import { askBackground, type EncounterHost } from './encounter-watch';
 import { insertVerdict, removeVerdicts, type InsertResult } from './insert-verdict';
@@ -52,6 +54,14 @@ export interface FramePorts {
   sends: SendSource;
   /** 인카운터 판단을 백그라운드에 부탁합니다. */
   judge: EncounterHost['judge'];
+  /** 방의 플롯에 맞는 테마를 백그라운드에 부탁합니다. 답이 없으면 null입니다. */
+  pickTheme(plotId: string | null, faces: string[]): Promise<ThemePickReply | null>;
+}
+
+/** 백그라운드에 테마를 부탁합니다. 답이 없으면 null입니다. 던지지 않습니다. */
+export async function askTheme(plotId: string | null, faces: string[]): Promise<ThemePickReply | null> {
+  const reply = await ask({ type: 'theme-pick', plotId, faces });
+  return reply && typeof reply === 'object' && 'ok' in reply ? reply : null;
 }
 
 /** 실제 제타 프레임에서 쓰는 포트들 */
@@ -70,5 +80,6 @@ export function chromePorts(doc: Document): FramePorts {
       onAnySend: (sent) => watchAnySend(doc, sent),
     },
     judge: askBackground,
+    pickTheme: askTheme,
   };
 }

@@ -23,6 +23,7 @@ describe('메시지 길 표', () => {
         'get-tab-room',
         'room',
         'room-changed',
+        'room-title',
         'stage-bet',
         'stage-dismiss',
         'stage-full',
@@ -30,6 +31,7 @@ describe('메시지 길 표', () => {
         'stage-played',
         'stage-poke',
         'stage-roll',
+        'theme-pick',
       ].sort(),
     );
   });
@@ -44,10 +46,12 @@ describe('메시지 길 표', () => {
 
   it('백그라운드가 받거나 보내는 메시지는 정해져 있어요', () => {
     expect(ROUTES['room-changed']).toEqual({ from: 'page', to: 'background' });
+    expect(ROUTES['room-title']).toEqual({ from: 'page', to: 'background' });
     expect(ROUTES['get-room']).toEqual({ from: 'frame', to: 'background' });
     expect(ROUTES.room).toEqual({ from: 'background', to: 'frame' });
     expect(ROUTES['get-tab-room']).toEqual({ from: 'popup', to: 'background' });
     expect(ROUTES['encounter-judge']).toEqual({ from: 'frame', to: 'background' });
+    expect(ROUTES['theme-pick']).toEqual({ from: 'frame', to: 'background' });
   });
 
   it('표에 없는 이름이나 글자가 아닌 것은 메시지 이름이 아니에요', () => {

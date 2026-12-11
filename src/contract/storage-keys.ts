@@ -19,6 +19,7 @@ export const STAGE_ROLLED_KEY = 'stage-rolled';
 export const STAGE_FULL_KEY = 'stage-full';
 /** 내 그림(기본 여자 f, 기본 남자 m). 값을 읽는 규칙은 core/scene-prefs.ts에 있습니다. */
 export const ME_PORTRAIT_KEY = 'me-portrait';
+/* 내 그림의 값에는 제타 프로필(zeta, 처음 값)도 있습니다. 내 메시지 옆의 프로필 그림을 쓰고, 찾지 못하면 기본 여자 그림입니다. */
 /** 팝업의 인카운터 스위치 */
 export const ENCOUNTER_ENABLED_KEY = 'encounter-enabled';
 /** 판단 모델의 키. 유저가 팝업에서 넣을 때만 있고, 백그라운드가 읽습니다. */
@@ -35,13 +36,24 @@ export const roomKey = (roomId: string) => `room:${roomId}`;
 /** 방의 인카운터 상태 */
 export const encounterKey = (roomId: string) => 'enc:' + roomId;
 export const THEME_KEY_PREFIX = 'theme:';
-/** 방의 테마 */
+/** 방의 테마. 저장된 값이 없거나 auto면 플롯에 맞춰 자동으로 고릅니다. */
 export const themeKey = (roomId: string) => THEME_KEY_PREFIX + roomId;
+export const AUTO_THEME_KEY_PREFIX = 'theme-auto:';
+/** 방에서 자동으로 고른 테마와 그 플롯 id. 채팅 프레임이 적고, 팝업이 "자동: 무엇"을 보여 줄 때 읽습니다. */
+export const autoThemeKey = (roomId: string) => AUTO_THEME_KEY_PREFIX + roomId;
+
+/* ---------- chrome.storage.local: 플롯마다의 값 ---------- */
+
+export const PLOT_THEME_KEY_PREFIX = 'plot-theme:';
+/** 플롯마다 고른 테마. 백그라운드가 적고 읽습니다. 같은 플롯을 다시 묻지 않으려는 것입니다. */
+export const plotThemeKey = (plotId: string) => PLOT_THEME_KEY_PREFIX + plotId;
 
 /* ---------- chrome.storage.session ---------- */
 
 /** 탭마다 바깥 페이지가 알려 준 방 id. 백그라운드가 적고 읽습니다. */
 export const tabKey = (tabId: number) => `tab:${tabId}`;
+/** 탭마다 바깥 페이지가 알려 준 방 제목({ roomId, title }). 백그라운드가 테마를 고를 때 읽습니다. */
+export const tabTitleKey = (tabId: number) => `tab-title:${tabId}`;
 
 /* ---------- 읽기 규칙 ---------- */
 
